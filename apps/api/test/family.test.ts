@@ -79,10 +79,10 @@ describe('stats, pride and achievements', () => {
 });
 
 describe('family history text', () => {
-  it('is empty until the high committee writes it; only they can edit', async () => {
+  it('is empty until an admin writes it; members and heads cannot edit', async () => {
     const m = await makeUser('member');
     expect((await api('/texts/history', { token: m.token })).json).toMatchObject({ body: '', updatedAt: null });
-    for (const role of ['member', 'head', 'branch_rep', 'orphans_committee'] as const) {
+    for (const role of ['member', 'head'] as const) {
       const u = await makeUser(role, { branchId: B1 });
       expect((await api('/texts/history', { method: 'PUT', token: u.token, body: { body: 'نص' } })).status).toBe(403);
     }
@@ -92,6 +92,22 @@ describe('family history text', () => {
     expect((await api('/texts/other', { token: m.token })).status).toBe(404);
     const log = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'text.update'`).first<{ n: number }>();
     expect(log!.n).toBe(1);
+  });
+});
+
+describe('family history editing by admins', () => {
+  it('every admin role edits; a save over a newer version is refused; every save is kept', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1 }); const oc = await makeUser('orphans_committee');
+    const base = (await api('/texts/history', { token: rep.token })).json.updatedAt;
+    const r1 = await api('/texts/history', { method: 'PUT', token: rep.token, body: { body: 'نسخة المندوب', baseUpdatedAt: base } });
+    expect(r1.status).toBe(200);
+    // the committee opened the text before the rep saved: refused, nothing lost
+    const stale = await api('/texts/history', { method: 'PUT', token: oc.token, body: { body: 'نسخة اللجنة', baseUpdatedAt: base } });
+    expect(stale.status).toBe(409);
+    expect((await api('/texts/history', { method: 'PUT', token: oc.token, body: { body: 'نسخة اللجنة', baseUpdatedAt: r1.json.updatedAt } })).status).toBe(200);
+    expect((await api('/texts/history', { token: rep.token })).json.body).toBe('نسخة اللجنة');
+    const revs = await env.DB.prepare(`SELECT body FROM app_text_revisions WHERE key = 'history' ORDER BY created_at`).all<{ body: string }>();
+    expect(revs.results.map((x) => x.body).slice(-2)).toEqual(['نسخة المندوب', 'نسخة اللجنة']);
   });
 });
 

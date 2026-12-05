@@ -124,7 +124,8 @@ export const householdStatusSchema = z.object({
   needs: z.array(z.enum(NEEDS)).max(NEEDS.length).default([]),
   note: z.string().trim().max(300, 'الملاحظة طويلة جدًا').nullable().default(null),
 });
-export const appTextSchema = z.object({ body: z.string().trim().max(20000, 'النص طويل جدًا') });
+/** baseUpdatedAt: the version the editor started from; a save over a newer version is refused (several admins edit it). */
+export const appTextSchema = z.object({ body: z.string().trim().max(20000, 'النص طويل جدًا'), baseUpdatedAt: z.string().max(40).nullable().optional() });
 export const APP_TEXT_KEYS = ['history'] as const;
 export const decideSchema = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(500).optional(), role: z.enum(ROLES).optional() });
 export const inviteSchema = z.object({ branchId: id, maxUses: z.number().int().min(1).max(500).default(20), days: z.number().int().min(1).max(60).default(14) });

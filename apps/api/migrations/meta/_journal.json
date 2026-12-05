@@ -29,6 +29,13 @@
       "when": 1796475758920,
       "tag": "0004_landmark",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796475883947,
+      "tag": "0005_text_revisions",
+      "breakpoints": true
     }
   ]
 }

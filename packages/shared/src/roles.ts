@@ -46,7 +46,8 @@ export function canReadNeeds(a: Actor, branchId?: string | null): boolean {
 }
 /** Head of the household (checked by the caller), rep of its branch, or high committee. */
 export const canEditNeeds = (a: Actor, branchId: string) => canEditRegistry(a, branchId);
-export const canEditAppTexts = (a: Actor) => a.role === 'high_committee';
+/** D26 (changed 2026-12-05 by the owner): every admin role writes the family history; each save keeps a revision. */
+export const canEditAppTexts = (a: Actor) => isAdminRole(a.role);
 export const canExport = (a: Actor) => a.role === 'high_committee';
 export const canManageUsers = (a: Actor) => a.role === 'high_committee';
 export function censusScope(a: Actor): 'all' | 'branch' | null {

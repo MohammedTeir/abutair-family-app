@@ -131,9 +131,15 @@ export const family = new Hono<AppEnv>()
     if (!(APP_TEXT_KEYS as readonly string[]).includes(key)) throw notFound();
     if (!canEditAppTexts(a)) throw forbidden();
     const input = parse(appTextSchema, await body(c.req.raw));
-    await run(c.env, 'INSERT INTO app_texts (key, body, updated_by, updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET body = excluded.body, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, input.body, a.userId, nowIso());
+    const cur = await first<{ updated_at: string }>(c.env, 'SELECT updated_at FROM app_texts WHERE key = ?', key);
+    if (input.baseUpdatedAt !== undefined && (cur?.updated_at ?? null) !== input.baseUpdatedAt) {
+      throw new ApiError(409, 'conflict', 'عدّل مشرف آخر النص بعد أن فتحته. انسخ تعديلك، ثم أعد فتح الصفحة.');
+    }
+    const at = nowIso();
+    await run(c.env, 'INSERT INTO app_text_revisions (id, key, body, updated_by, created_at) VALUES (?,?,?,?,?)', crypto.randomUUID(), key, input.body, a.userId, at);
+    await run(c.env, 'INSERT INTO app_texts (key, body, updated_by, updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET body = excluded.body, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, input.body, a.userId, at);
     await audit(c.env, a.userId, 'text.update', 'app_text', key, { length: input.body.length });
-    return c.json({ ok: true });
+    return c.json({ ok: true, updatedAt: at });
   })
   // D23: displacement and needs, coarse area only.
   .get('/households/:id/status', async (c) => {

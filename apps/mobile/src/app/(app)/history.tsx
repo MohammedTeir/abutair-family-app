@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/format';
 import { useSubmit } from '@/hooks/use-submit';
 import { useMe } from '@/hooks/use-me';
 
-/** D26: the family history, written by the owner through the high committee. Never filled in by the app. */
+/** D26: the family history, written by the admins (rep, orphans committee, high committee). Never filled in by the app. */
 export default function History() {
   const { me } = useMe();
   const q = useQuery({ queryKey: ['texts', 'history'], queryFn: () => api<AppText>('/texts/history') });
@@ -22,9 +22,9 @@ export default function History() {
   const t = q.data;
   if (draft !== null) {
     return (
-      <Screen footer={<>{f.formError ? <Text color="danger" accessibilityRole="alert">⚠ {f.formError}</Text> : null}<Button label="حفظ" onPress={() => f.submit({ body: draft })} busy={f.busy} /><Button variant="secondary" label="إلغاء" onPress={() => setDraft(null)} /></>}>
+      <Screen footer={<>{f.formError ? <Text color="danger" accessibilityRole="alert">⚠ {f.formError}</Text> : null}<Button label="حفظ" onPress={() => f.submit({ body: draft, baseUpdatedAt: t?.updatedAt ?? null })} busy={f.busy} /><Button variant="secondary" label="إلغاء" onPress={() => setDraft(null)} /></>}>
         <Stack.Screen options={{ title: 'تحرير تاريخ العائلة' }} />
-        <Notice icon="alert" text="اكتب ما هو موثّق فقط من كبار العائلة والمصادر المعروفة. يظهر النص لكل أفراد العائلة في التطبيق." />
+        <Notice icon="alert" text="اكتب ما هو موثّق فقط من كبار العائلة والمصادر المعروفة. يظهر النص لكل أفراد العائلة. يحرّره كل المشرفين، ويُحفظ كل إصدار باسم كاتبه." />
         <Field label="تاريخ العائلة" value={draft} onChangeText={setDraft} multiline error={f.errors.body} style={{ minHeight: 320 }} />
       </Screen>
     );
@@ -34,7 +34,7 @@ export default function History() {
       <Stack.Screen options={{ title: 'تاريخ العائلة' }} />
       {q.isLoading ? <SkeletonList count={2} /> : q.isError || !t ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
         : !t.body ? (
-          <EmptyState icon="history" title="لم يُكتب تاريخ العائلة بعد" body={canEdit ? 'اكتب أصل العائلة وفروعها كما يرويه كبارها. سيظهر لكل الأفراد.' : 'تكتبه اللجنة العليا بالمعلومات الموثّقة من كبار العائلة.'}
+          <EmptyState icon="history" title="لم يُكتب تاريخ العائلة بعد" body={canEdit ? 'اكتب أصل العائلة وفروعها كما يرويه كبارها. سيظهر لكل الأفراد.' : 'يكتبه مشرفو العائلة بالمعلومات الموثّقة من كبار العائلة.'}
             action={canEdit ? { label: 'كتابة تاريخ العائلة', onPress: () => setDraft('') } : undefined} />
         ) : (
           <>

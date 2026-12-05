@@ -175,7 +175,12 @@ export const householdStatus = sqliteTable('household_status', {
   updatedAt: text('updated_at').notNull().default(now),
 }, (t) => [index('hs_gov').on(t.governorate)]);
 
-/** Editable long texts (family history, D26). Written by the high committee only. */
+/** Every saved version of an app text, so an admin's edit can be recovered (D26). */
+export const appTextRevisions = sqliteTable('app_text_revisions', {
+  id: id(), key: text('key').notNull(), body: text('body').notNull(), updatedBy: text('updated_by'), createdAt: createdAt(),
+}, (t) => [index('atr_key').on(t.key, t.createdAt)]);
+
+/** Editable long texts (family history, D26). Written by admins. */
 export const appTexts = sqliteTable('app_texts', {
   key: text('key').primaryKey(), body: text('body').notNull().default(''), updatedBy: text('updated_by'), updatedAt: text('updated_at').notNull().default(now),
 });

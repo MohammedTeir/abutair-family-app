@@ -96,7 +96,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /tree/:personId` | active (names and vital status only) |
 | `GET /memorial?kind=martyr\|deceased&q&offset`, `GET /memorial/today?date` | active |
 | `GET /stats`, `GET /pride` | active (aggregates; tawjihi listed from 90 up) |
-| `GET /texts/history`, `PUT /texts/history` | read: active · write: high_committee, logged |
+| `GET /texts/history`, `PUT /texts/history` `{body, baseUpdatedAt}` | read: active · write: admin roles, logged, every version kept in `app_text_revisions`, 409 if someone saved first |
 | `GET /households/:id/status`, `PUT /households/:id/status` | read: that household, committees, branch_rep (own branch) · write: head of that household, branch_rep (own branch), high_committee, logged |
 | `GET /households/:id/profile`, `PUT /households/:id/profile` | read: that household, branch_rep (own branch), committees (admin fields only for admins) · write: head of that household, branch_rep (own branch), high_committee, logged |
 | `PUT /admin/households/:id/priority` `{priority, adminNotes}` | branch_rep (own branch), high_committee, logged |
