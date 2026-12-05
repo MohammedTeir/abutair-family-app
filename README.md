@@ -40,7 +40,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | Table | Key columns | Notes |
 |---|---|---|
 | `branches` | id, name | فرع |
-| `persons` | id, full_name, gender, birth_date, father_id, mother_id, is_family_member, vital_status (alive/deceased/martyr), death_date, national_id_enc, notes | Father and mother links build the family tree. Wives from outside the family have `is_family_member = 0` |
+| `persons` | id, full_name, gender, birth_date, father_id, mother_id, is_family_member, vital_status (alive/deceased/martyr), death_date, national_id_enc, notes, education_level, major, quran_hafiz, tawjihi_year, tawjihi_avg_x10 | Father and mother links build the family tree. Wives from outside the family have `is_family_member = 0` |
 | `households` | id, branch_id, head_person_id | أسرة |
 | `houses` | id, household_id, mother_person_id | بيت: one per wife (D4) |
 | `household_members` | person_id (PK), household_id, house_id, relation | A person is in exactly one current household |
@@ -52,7 +52,9 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `invite_codes` | id, code_hash, branch_id, expires_at, max_uses, uses | |
 | `join_requests` | id, user_id, branch_id, person_id, full_name, status, decided_by | |
 | `change_requests` | id, household_id, requested_by, kind, payload (JSON), status, decided_by, reason | Sensitive edits by heads of household |
-| `announcements` | id, kind (death/wedding/meeting/alert/general), title, body, branch_id (null = everyone), image_key, author_id | |
+| `household_status` | household_id (PK), governorate, area (≤40 chars), status, needs (JSON array), note, updated_by, updated_at | Coarse area only (DESIGN D7, D23) |
+| `app_texts` | key (PK, `history`), body, updated_by, updated_at | Family history, written by the high committee (D26) |
+| `announcements` | id, kind (death/wedding/meeting/alert/general/birth/engagement/graduation), title, body, branch_id (null = everyone), image_key, author_id | |
 | `announcement_reactions` | announcement_id, user_id, kind | Condolence or congratulation, one per user |
 | `conversations` | id, kind (channel/group/direct), title, branch_id | The family channel is created by the seed |
 | `conversation_members` | conversation_id, user_id, muted, last_read_at | |
@@ -84,7 +86,12 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /households/:id`, `GET /persons/:id` | fields filtered by role |
 | `GET /directory?q=` | active (names and branch only for members) |
 | `GET /my-household` | active with a linked person |
-| `POST /change-requests` | head (own household) |
+| `POST /change-requests` (kinds: add_newborn, record_death, marriage, divorce, edit_person, achievement) | head (own household) |
+| `GET /tree/:personId` | active (names and vital status only) |
+| `GET /memorial?kind=martyr\|deceased&q&offset`, `GET /memorial/today?date` | active |
+| `GET /stats`, `GET /pride` | active (aggregates; tawjihi listed from 90 up) |
+| `GET /texts/history`, `PUT /texts/history` | read: active · write: high_committee, logged |
+| `GET /households/:id/status`, `PUT /households/:id/status` | read: that household, committees, branch_rep (own branch) · write: head of that household, branch_rep (own branch), high_committee, logged |
 | `GET /announcements?kind&cursor`, `POST /announcements`, `DELETE /announcements/:id`, `POST /announcements/:id/react` | read: active · post: branch_rep (own branch) or high_committee |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id/messages?before`, `POST /conversations/:id/messages`, `GET /conversations/:id/live` (WebSocket) | members of that conversation |
 | `POST /blocks`, `POST /reports` | active |
@@ -99,7 +106,8 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `PATCH /admin/users/:id` (role, status) | high_committee |
 | `GET /admin/reports?status=open\|closed`, `POST /admin/reports/:id/decide` (dismiss, remove_message, block_user) | high_committee, logged |
 | `GET /admin/audit` | high_committee |
-| `GET /admin/export?kind=households\|orphans` (CSV) | high_committee, logged |
+| `GET /admin/needs?governorate&need&status&branchId` | committees, branch_rep (own branch only), logged |
+| `GET /admin/export?kind=households\|orphans\|needs` (CSV) | high_committee, logged |
 | `GET /persons/:id/national-id` | orphans_committee, high_committee, logged |
 
 ## 5. Environment

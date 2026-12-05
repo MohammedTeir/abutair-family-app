@@ -28,6 +28,11 @@ export default function AppLayout() {
       <Stack.Screen name="announcement/new" options={{ presentation: 'modal', title: 'إعلان جديد' }} />
       <Stack.Screen name="chat/new" options={{ presentation: 'modal', title: 'محادثة جديدة' }} />
       <Stack.Screen name="household/request" options={{ presentation: 'modal', title: 'طلب تعديل' }} />
+      <Stack.Screen name="household/status" options={{ presentation: 'modal', title: 'السكن والاحتياجات' }} />
+      <Stack.Screen name="tree/[id]" options={{ title: 'شجرة العائلة' }} />
+      <Stack.Screen name="memorial" options={{ title: 'في الذاكرة' }} />
+      <Stack.Screen name="pride" options={{ title: 'فخر العائلة' }} />
+      <Stack.Screen name="history" options={{ title: 'تاريخ العائلة' }} />
     </Stack>
   );
 }

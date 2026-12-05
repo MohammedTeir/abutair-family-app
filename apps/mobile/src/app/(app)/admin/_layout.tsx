@@ -20,5 +20,6 @@ export default function AdminLayout() {
     <Stack.Screen name="reports" options={{ title: 'بلاغات المحادثات' }} />
     <Stack.Screen name="audit" options={{ title: 'سجل التدقيق' }} />
     <Stack.Screen name="export" options={{ title: 'تصدير البيانات' }} />
+    <Stack.Screen name="needs" options={{ title: 'السكن والاحتياجات' }} />
   </Stack>;
 }

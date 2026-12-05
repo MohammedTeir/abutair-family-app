@@ -21,7 +21,7 @@
 | D4 | Polygamy: one household per husband, one "بيت" per wife with her children inside it. If the husband dies, each widow's بيت becomes its own household headed by her | Matches how families count households and aid |
 | D5 | Orphan = father deceased and age < 18. "Lost mother only" and "lost both parents" are flagged separately | Common local definition. The rule is configurable |
 | D6 | National ID number: optional, encrypted at field level, visible to admins only, hidden behind a tap | Needed by sponsoring organisations; high risk if leaked |
-| D7 | No location of any kind: no GPS, no exact addresses | Safety in a conflict zone |
+| D7 | No precise location: no GPS, no street addresses, no house numbers. **Changed 2026-12-05 (owner approved with the elagha.net ideas):** a household may record a *coarse area* only (governorate + optional neighbourhood or camp name, max 40 characters) for displacement and aid, see D23 | Safety in a conflict zone; aid still needs to know roughly where people are |
 | D8 | Branch reps can see and edit their own branch only. The high committee sees all branches | Least privilege |
 | D9 | No payments in the app. Sponsorships and contributions are records only | Payment rails from Gaza are complicated; this avoids IAP issues |
 | D10 | Existing PostgreSQL database will be imported later with a script (Postgres → D1 transform), run by the owner against production. Real data never passes through chat or dev machines | Privacy (rules 2 and 5) |
@@ -35,6 +35,16 @@
 | D20 | Notification icon: the two figures whose raised arms form a roof, taken from the centre of the logo (option B, chosen 2026-12-05) | Android needs a one-colour shape readable at 24 dp; the full emblem and a handshake were tried and became blobs at that size. Source `design/notification/b-family-roof.svg`, render with `design/tools/notification-icon.mjs` |
 | D18 | Export runs on the phone (CSV → share sheet), never by email or a server link | No web admin (D13); the file is deleted from the app cache after sharing; national ID numbers are never exported |
 | D12 | Built for weak networks: cached content readable offline, queued writes, a data-saver mode, images loaded on tap in data-saver | Intermittent power and internet |
+
+| D21 | Interactive family tree `/tree/[id]`: ancestors by father (up to 10), mother, spouses with marriage status, children, siblings. Tap a name to re-centre. **Names and vital status only** (no dates, IDs, notes), so every active member may browse it | The tree is the family's shared identity; names are already visible in the directory |
+| D22 | «في الذاكرة» `/memorial`: deceased and martyrs, filter and search, newest first. «في مثل هذا اليوم»: death anniversaries by **Gregorian** month and day (dates are stored Gregorian), shown as a home card and on the memorial page. **No daily push**: with many martyrs it would notify every day | Remembrance without notification fatigue. A Hijri anniversary would need Hijri dates in the registry: open item |
+| D23 | Displacement and needs per household (`household_status`): governorate, optional short area name, living status (home, with relatives, shelter, tent, abroad), needs (food, water, medicine, treatment, tent, clothes, money), short note. Edited by the head of household, the branch rep (own branch) or the high committee; read by the household, committees and branch rep (own branch). Never shown to other members. Every update and every dashboard view is audited. Dashboard `/admin/needs`, CSV export `kind=needs` | The committee needs to route aid; members should not see who is in a tent |
+| D24 | Achievements on `persons`: education level (diploma → PhD) and major, Quran hafiz, tawjihi year and average (stored ×10). Entered by the rep, or requested by the head (change request `achievement`, approved by the rep). «فخر العائلة» `/pride` lists hafiz, degrees and **tawjihi averages of 90 and above only**; lower averages are stored but never listed | Celebrates without shaming anyone's grades |
+| D25 | «أرقام العائلة» on the family tab: branches, households, living blood members, in-laws, martyrs, hafiz. Aggregates only, cached 10 minutes. Text under it says the numbers are what the registry holds so far | Honest counts; never invented |
+| D26 | «تاريخ العائلة» `/history`: one long text, **written only by the owner through the high committee**, empty state until then. The app never seeds or drafts it (rule 1) | History must come from the family, not from us |
+| D27 | New announcement kinds: مولود (birth), خطوبة (engagement), تخرّج وتفوّق (graduation, tawjihi). They take congratulations like weddings. Home filter chips added | Matches how the family shares news |
+| D28 | Still excluded from the elagha.net ideas: a prisoners registry, public photo galleries, a public WhatsApp link, ads | Safety (detainee lists are dangerous), D16 no photos, privacy, no ads |
+| D29 | New icons (same 24 px grid and 1.75 stroke): tree, memorial (crescent and star, no candle), tent, aid box, engagement ring, graduation cap, pride medal with a tatreez diamond, Quran on a stand, history scroll, stats. Birth reuses «newborn». Preview: `design/icons-new.png` | One consistent hand-drawn set |
 
 ## 2. Roles and what each one sees
 
@@ -66,19 +76,20 @@ The account and settings screen opens from the avatar in the Home header (a stac
 Notification permission is asked later, after the first announcement is read (rule 4).
 
 ### Tabs
-- **الرئيسية**: announcements feed (filter chips: الكل · وفيات · أفراح · اجتماعات · تنبيهات). Admin-only cards on top: لوحة الحصر, طلبات الانضمام (count). FAB "إعلان جديد" for roles that can post.
+- **الرئيسية**: announcements feed (filter chips: الكل · وفيات · أفراح · مواليد · خطوبات · تخرّج وتفوّق · اجتماعات · تنبيهات). Card «في مثل هذا اليوم» when there are death anniversaries today (D22). Admin-only cards on top: لوحة الحصر, طلبات الانضمام (count). FAB "إعلان جديد" for roles that can post.
   - Announcement detail (condolence or congratulation reactions, no comments at launch)
   - New announcement form (type, audience: all or a branch, text, optional photo)
 - **المحادثات**: list (the family channel is pinned) → conversation → group info, report, block, mute; new chat → pick a person.
-- **العائلة**: search bar + branches list → branch → households → household → person. Fields shown depend on role (section 2).
-- **أسرتي**: my household: houses (بيوت) per wife, members, status badges (أرملة, يتيم, شهيد, متوفى). Actions: add newborn, request a change, record a death (as a request).
+- **العائلة**: search bar, «أرقام العائلة» (D25), links to شجرة العائلة (D21), في الذاكرة (D22), فخر العائلة (D24), تاريخ العائلة (D26), then branches list → branch → households → household → person. Fields shown depend on role (section 2). Every person screen links to their tree.
+- **أسرتي**: my household: houses (بيوت) per wife, members, status badges (أرملة, يتيم, شهيد, متوفى), card «السكن والاحتياجات» (D23). Actions: add newborn, request a change, record a death, add an achievement (all as requests), update living status and needs.
 - **الإدارة** (admin roles):
   - **لوحة الحصر**: totals by branch (households, people, widows, orphans, unsponsored orphans, sponsorships ending in 30 days)
   - **الأيتام**: filterable list (branch, sponsored or not, age, lost father, mother or both) → orphan file: provider (المعيل), sponsors, sponsorship history, documents (later)
   - **الكفالات**: sponsors (person or organisation) → sponsorship form (amount, currency, frequency, start, end)
   - **الطلبات**: join requests and change requests to approve or reject
   - **سجل التدقيق**: audit log (high committee only)
-  - **تصدير**: CSV export, high committee only, logged
+  - **السكن والاحتياجات**: counts by need, governorate and living status; filter; open the household (D23)
+  - **تصدير**: CSV export (households, orphans, needs), high committee only, logged
 
 ### Account (stack)
 Profile · Notifications · Data saver · Text size preview · Privacy policy · Support · **Delete my account** (explains what is deleted and what the registry keeps and why: the person's registry record belongs to the family census, but the login, phone, chats and push tokens are deleted) · Sign out.
@@ -173,6 +184,8 @@ RTL: `I18nManager.forceRTL(true)` at startup. Directional icons (back, chevrons,
 - Logo: family logo in use (D19), sharp at every store size. The name «عائلة أبو طير» is small at home-screen size (48 px), which is normal for a detailed emblem. Notification icon: simplified mark from the logo (D20).
 - Backend is Cloudflare (D14). What Cloudflare does not provide, and still comes from outside: **SMS/WhatsApp OTP** (e.g. Twilio Verify), **push delivery** (Expo push service → APNs/FCM), **crash reports** (Sentry), and the stores. D1 has no row-level security, so **every authorization check lives in the Worker** and is covered by tests per role.
 - Existing data is PostgreSQL; D1 is SQLite. The import script transforms types (UUIDs, timestamps, enums) once. Verify on the real schema when the owner shares it.
+- Death anniversaries use Gregorian dates (D22). If the family wants Hijri anniversaries, the registry needs Hijri death dates or a conversion step. **Ask the owner.**
+- Family history text (D26) is empty until the owner provides it through the high committee.
 - Durable Objects and some limits depend on the Cloudflare plan (Workers Paid is about $5/month). Verify current pricing before Phase 5.
 
 ## 10. Waivers

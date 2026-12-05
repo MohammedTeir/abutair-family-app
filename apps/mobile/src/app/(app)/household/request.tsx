@@ -11,11 +11,12 @@ import { Chip, Notice } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { useOutbox, newClientId } from '@/lib/outbox';
 import { api } from '@/lib/api';
-import { CHANGE_KIND } from '@/lib/labels';
+import { CHANGE_KIND, EDUCATION } from '@/lib/labels';
 import { isIsoDate } from '@/lib/format';
 import { space } from '@/theme';
 
-type Kind = 'add_newborn' | 'record_death' | 'marriage';
+type Kind = 'add_newborn' | 'record_death' | 'marriage' | 'achievement';
+type Level = 'diploma' | 'bachelor' | 'master' | 'phd';
 /** Sensitive changes go to the branch rep for approval (DESIGN §2). Works offline: queued in the outbox. */
 export default function ChangeRequest() {
   const h = useQuery({ queryKey: ['my-household'], queryFn: () => api<HouseholdDetail | null>('/my-household') }).data;
@@ -24,17 +25,23 @@ export default function ChangeRequest() {
   const [kind, setKind] = useState<Kind>('add_newborn');
   const [fullName, setFullName] = useState(''); const [gender, setGender] = useState<'m' | 'f'>('m'); const [date, setDate] = useState('');
   const [motherId, setMotherId] = useState<string | null>(null); const [personId, setPersonId] = useState<string>(); const [vital, setVital] = useState<'deceased' | 'martyr'>('deceased');
+  const [level, setLevel] = useState<Level | null>(null); const [major, setMajor] = useState(''); const [hafiz, setHafiz] = useState(false); const [tYear, setTYear] = useState(''); const [tAvg, setTAvg] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const nameRef = useRef<InputRef>(null); const dateRef = useRef<InputRef>(null);
   const submit = () => {
     const payload = kind === 'add_newborn' ? { fullName, gender, birthDate: date, motherId }
       : kind === 'record_death' ? { personId, vitalStatus: vital, deathDate: date }
+      : kind === 'achievement' ? { personId, ...(level ? { educationLevel: level, major: major.trim() || null } : {}), ...(hafiz ? { quranHafiz: true } : {}), ...(tYear ? { tawjihiYear: Number(tYear), tawjihiAvg: tAvg ? Number(tAvg.replace(',', '.')) : null } : {}) }
       : { wifeName: fullName, wifePersonId: null, startDate: date || null };
     const r = changeRequestSchema.safeParse({ kind, payload });
     const e: Record<string, string> = {};
     if (!r.success) r.error.issues.forEach((i) => { const k = String(i.path[1] ?? i.path[0]); e[k] ??= i.message; });
-    if ((kind !== 'marriage' || date) && date && !isIsoDate(date)) e.birthDate = e.deathDate = e.startDate = 'اكتب التاريخ بالشكل 2026-01-31';
-    if (kind === 'record_death' && !personId) e.personId = 'اختر الفرد';
+    if (kind !== 'achievement' && (kind !== 'marriage' || date) && date && !isIsoDate(date)) e.birthDate = e.deathDate = e.startDate = 'اكتب التاريخ بالشكل 2026-01-31';
+    if ((kind === 'record_death' || kind === 'achievement') && !personId) e.personId = 'اختر الفرد';
+    if (kind === 'achievement' && !level && !hafiz && !tYear) e._ = 'اختر إنجازًا واحدًا على الأقل';
+    if (kind === 'achievement' && tAvg && !tYear) e.tawjihiYear = 'اكتب سنة التوجيهي';
+    if (kind === 'achievement' && tYear && !/^\d{4}$/.test(tYear)) e.tawjihiYear = 'اكتب السنة بأربعة أرقام، مثل 2025';
+    if (kind === 'achievement' && tAvg && Number.isNaN(Number(tAvg.replace(',', '.')))) e.tawjihiAvg = 'اكتب المعدل أرقامًا، مثل 97.4';
     setErrors(e);
     if (Object.keys(e).length) { if (e.fullName || e.wifeName) nameRef.current?.focus(); else if (e.birthDate || e.deathDate || e.startDate) dateRef.current?.focus(); return; }
     useOutbox.getState().add({ id: newClientId(), kind: 'change', path: '/change-requests', body: r.data as unknown as Record<string, unknown>, createdAt: new Date().toISOString() });
@@ -45,7 +52,7 @@ export default function ChangeRequest() {
     <Screen footer={<Button label="أرسل الطلب" onPress={submit} />}>
       <Notice icon="approve" text="يراجع مندوب الفرع الطلب قبل تعديل السجل. ستصلك نتيجة المراجعة." />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {(['add_newborn', 'record_death', 'marriage'] as Kind[]).map((k) => <Chip key={k} label={CHANGE_KIND[k]} selected={kind === k} onPress={() => { setKind(k); setErrors({}); }} />)}
+        {(['add_newborn', 'record_death', 'marriage', 'achievement'] as Kind[]).map((k) => <Chip key={k} label={CHANGE_KIND[k]} selected={kind === k} onPress={() => { setKind(k); setErrors({}); }} />)}
       </View>
       {kind === 'add_newborn' || kind === 'marriage' ? (
         <Field ref={nameRef} label={kind === 'marriage' ? 'اسم الزوجة الرباعي' : 'اسم المولود الرباعي'} value={fullName} onChangeText={setFullName} error={errors.fullName ?? errors.wifeName} />
@@ -65,8 +72,23 @@ export default function ChangeRequest() {
           <View style={{ flexDirection: 'row', gap: space.sm }}><Chip label="متوفى" selected={vital === 'deceased'} onPress={() => setVital('deceased')} /><Chip label="شهيد" selected={vital === 'martyr'} onPress={() => setVital('martyr')} /></View>
         </>
       ) : null}
-      <Field ref={dateRef} label={kind === 'add_newborn' ? 'تاريخ الميلاد' : kind === 'record_death' ? 'تاريخ الوفاة' : 'تاريخ الزواج (اختياري)'} value={date} onChangeText={setDate}
-        error={dateErr} placeholder="2026-01-31" keyboardType="numbers-and-punctuation" style={{ writingDirection: 'ltr' }} hint="السنة-الشهر-اليوم" />
+      {kind === 'achievement' ? (
+        <>
+          <Text variant="label">الفرد</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{members.map((p) => <Chip key={p.id} label={p.fullName} selected={personId === p.id} onPress={() => setPersonId(p.id)} />)}</View>
+          {errors.personId ? <Text variant="caption" color="danger">⚠ {errors.personId}</Text> : null}
+          <Text variant="label">القرآن الكريم</Text>
+          <View style={{ flexDirection: 'row', gap: space.sm }}><Chip label="حافظ للقرآن كاملًا" selected={hafiz} onPress={() => setHafiz(!hafiz)} /></View>
+          <Text variant="label">الشهادة الجامعية</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{(Object.keys(EDUCATION) as Level[]).map((l) => <Chip key={l} label={EDUCATION[l]} selected={level === l} onPress={() => setLevel(level === l ? null : l)} />)}</View>
+          {level ? <Field label="التخصص" value={major} onChangeText={setMajor} error={errors.major} maxLength={80} placeholder="مثل: طب، هندسة مدنية" /> : null}
+          <Field label="سنة التوجيهي (اختياري)" value={tYear} onChangeText={setTYear} error={errors.tawjihiYear} keyboardType="number-pad" maxLength={4} placeholder="2025" style={{ writingDirection: 'ltr' }} />
+          {tYear ? <Field label="معدل التوجيهي" value={tAvg} onChangeText={setTAvg} error={errors.tawjihiAvg} keyboardType="decimal-pad" maxLength={5} placeholder="97.4" style={{ writingDirection: 'ltr' }} hint="تظهر في «فخر العائلة» المعدلات من 90 فأعلى فقط" /> : null}
+          {errors._ ? <Text variant="caption" color="danger" accessibilityRole="alert">⚠ {errors._}</Text> : null}
+        </>
+      ) : null}
+      {kind !== 'achievement' ? <Field ref={dateRef} label={kind === 'add_newborn' ? 'تاريخ الميلاد' : kind === 'record_death' ? 'تاريخ الوفاة' : 'تاريخ الزواج (اختياري)'} value={date} onChangeText={setDate}
+        error={dateErr} placeholder="2026-01-31" keyboardType="numbers-and-punctuation" style={{ writingDirection: 'ltr' }} hint="السنة-الشهر-اليوم" /> : null}
     </Screen>
   );
 }

@@ -10,3 +10,7 @@ INSERT OR IGNORE INTO household_members (person_id, household_id, house_id, rela
 INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('demo-m1','demo-f1','demo-w1','widowed'), ('demo-m2','demo-f1','demo-w2','widowed');
 -- Make the first developer phone an admin after signing in once with OTP_DEV_CODE:
 -- npx wrangler d1 execute abutair --local --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970590000000'"
+-- Family features (local demo only): an achievement, a living status, and an anniversary that falls today.
+UPDATE persons SET quran_hafiz = 1, tawjihi_year = 2033, tawjihi_avg_x10 = 951 WHERE id = 'demo-c1';
+INSERT OR IGNORE INTO persons (id, full_name, gender, vital_status, death_date, father_id) VALUES ('demo-d1', 'اسم تجريبي (متوفى)', 'm', 'deceased', date('now', '-3 years'), NULL);
+INSERT OR IGNORE INTO household_status (household_id, governorate, area, status, needs, note) VALUES ('demo-h1', 'middle', 'منطقة تجريبية', 'tent', '["water","food"]', NULL);

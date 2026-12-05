@@ -29,6 +29,17 @@ export const icons={
   meeting:   {ar:'اجتماع', ctx:'إعلان', d:`<circle cx="6" cy="8.3" r="1.8"/><circle cx="12" cy="6.3" r="1.8"/><circle cx="18" cy="8.3" r="1.8"/><path d="M3 14.2a3 3 0 0 1 6 0M9 12.2a3 3 0 0 1 6 0M15 14.2a3 3 0 0 1 6 0"/><path d="M2.5 17h19"/><path d="M6 17v4M18 17v4"/>`},
   alert:     {ar:'تنبيه', ctx:'إعلان — معيّن تطريز', d:`<path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12z"/><path d="M12 8v5"/>${dot(12,16,1.05)}`},
   announce:  {ar:'إعلان جديد', ctx:'إجراء', d:`<path d="M3.5 10v4h3l8 4.5v-13l-8 4.5z" data-fill/><path d="M18 9a4 4 0 0 1 0 6M20 6.5a7.5 7.5 0 0 1 0 11"/><path d="M6.5 14l1.4 6h2.4l-1-5"/>`},
+  // ---- family features (D21–D26) ----
+  tree:      {ar:'شجرة العائلة', ctx:'عائلة — جدّ وأبناء وأحفاد', d:`<rect x="8.8" y="2.5" width="6.4" height="4.6" rx="1.6" data-fill/><path d="M12 7.1v2.9M6 10h12M6 10v2.5M18 10v2.5"/><rect x="2.8" y="12.5" width="6.4" height="4.6" rx="1.6"/><rect x="14.8" y="12.5" width="6.4" height="4.6" rx="1.6"/><path d="M18 17.1v1.6"/><circle cx="18" cy="20.2" r="1.5"/>`},
+  memorial:  {ar:'في الذاكرة', ctx:'هلال ونجمة — لا شموع', d:`<path d="M13.5 3.2A8.8 8.8 0 1 0 20.8 16 7.2 7.2 0 0 1 13.5 3.2z" data-fill/><path d="M17.6 6.2l.8 1.5 1.5.8-1.5.8-.8 1.5-.8-1.5-1.5-.8 1.5-.8z"/>`},
+  tent:      {ar:'نزوح', ctx:'حالة السكن — خيمة', d:`<path d="M2.5 20.5h19"/><path d="M4 20.5L12 5.2l8 15.3" data-fill/><path d="M12 5.2V3"/><path d="M12 12l-2.8 8.5M12 12l2.8 8.5"/>`},
+  aid:       {ar:'الاحتياجات', ctx:'طرد مساعدات', d:`<path d="M3.5 7.8L12 4l8.5 3.8v8.6L12 20.5l-8.5-4.1z" data-fill/><path d="M3.5 7.8L12 11.8l8.5-4M12 11.8v8.7"/><path d="M7.8 5.9l8.4 4"/>`},
+  engagement:{ar:'خطوبة', ctx:'إعلان — خاتم', d:`<circle cx="12" cy="15.3" r="5.6"/><path d="M9.3 6.3l1.2-2.3h3l1.2 2.3L12 9.6z" data-fill/>`},
+  graduation:{ar:'تخرّج', ctx:'إعلان وإنجاز', d:`<path d="M2.5 9.5L12 5l9.5 4.5L12 14z" data-fill/><path d="M6.5 11.6v4.2c0 1.5 2.5 2.9 5.5 2.9s5.5-1.4 5.5-2.9v-4.2"/><path d="M21.5 9.5V15"/>`},
+  pride:     {ar:'فخر العائلة', ctx:'وسام بمعيّن تطريز', d:`<path d="M8 2.8l2.6 6.4M16 2.8l-2.6 6.4"/><circle cx="12" cy="14.8" r="5.8" data-fill/><path d="M12 11.6l3.2 3.2-3.2 3.2-3.2-3.2z"/>`},
+  quran:     {ar:'حافظ للقرآن', ctx:'مصحف مفتوح على كرسي', d:`<path d="M12 6.4C10 4.9 7 4.4 3.5 4.9v10c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5v-10C17 4.4 14 4.9 12 6.4z" data-fill/><path d="M12 6.4v10"/><path d="M6.5 21l11-4.6M17.5 21l-11-4.6"/>`},
+  history:   {ar:'تاريخ العائلة', ctx:'مخطوطة', d:`<path d="M7.5 5.5h11a2 2 0 0 1 0 4h-1V18a2.5 2.5 0 0 1-2.5 2.5H5.5" data-fill/><path d="M7.5 5.5a2 2 0 0 0-2 2V18a2.5 2.5 0 0 0 5 0v-1.5H8"/><path d="M10.5 10h4M10.5 13h4"/>`},
+  stats:     {ar:'أرقام العائلة', ctx:'أعمدة', d:`<path d="M3 20.5h18"/><rect x="5" y="13" width="3" height="7.5" rx="1"/><rect x="10.5" y="8.5" width="3" height="12" rx="1" data-fill/><rect x="16" y="4.5" width="3" height="16" rx="1"/>`},
   // ---- actions ----
   add:       {ar:'إضافة', ctx:'إجراء', d:`<path d="M12 5v14M5 12h14"/>`},
   search:    {ar:'بحث', ctx:'إجراء', d:`<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20.5 20.5"/><path d="M8 8.2a3.4 3.4 0 0 1 2.5-1.1"/>`},

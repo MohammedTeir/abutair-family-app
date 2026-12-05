@@ -3,7 +3,7 @@ import { Pressable, View, StyleSheet } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
-import { canPostAnnouncement, type Announcement, type RequestRow } from '@abutair/shared';
+import { canPostAnnouncement, type Announcement, type MemorialRow, type RequestRow } from '@abutair/shared';
 import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
 import { Card, Chip, ChipRow, EmptyState, ErrorState, SkeletonList, Avatar } from '@/components/ui';
@@ -11,11 +11,12 @@ import { OfflineBanner, useContentWidth } from '@/components/screen';
 import { api, errorMessage } from '@/lib/api';
 import { ANN } from '@/lib/labels';
 import { relativeTime } from '@/lib/format';
+import { anniversaryText } from '@/lib/memorial';
 import { useMe } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { space, MIN_TOUCH } from '@/theme';
 
-const FILTERS: { key: string | null; label: string }[] = [{ key: null, label: 'الكل' }, { key: 'death', label: 'وفيات' }, { key: 'wedding', label: 'أفراح' }, { key: 'meeting', label: 'اجتماعات' }, { key: 'alert', label: 'تنبيهات' }];
+const FILTERS: { key: string | null; label: string }[] = [{ key: null, label: 'الكل' }, { key: 'death', label: 'وفيات' }, { key: 'wedding', label: 'أفراح' }, { key: 'birth', label: 'مواليد' }, { key: 'engagement', label: 'خطوبات' }, { key: 'graduation', label: 'تخرّج وتفوّق' }, { key: 'meeting', label: 'اجتماعات' }, { key: 'alert', label: 'تنبيهات' }];
 
 export default function Home() {
   const { c } = useTheme(); const { me, isAdmin } = useMe(); const nav = useNavigation(); const { maxWidth } = useContentWidth();
@@ -27,6 +28,7 @@ export default function Home() {
     getNextPageParam: (last) => (last.length === 30 ? last[last.length - 1].createdAt : undefined),
   });
   const requests = useQuery({ queryKey: ['admin', 'requests'], queryFn: () => api<RequestRow[]>('/admin/requests'), enabled: isAdmin && me?.role !== 'orphans_committee' });
+  const anniversaries = useQuery({ queryKey: ['memorial', 'today'], queryFn: () => api<MemorialRow[]>('/memorial/today'), staleTime: 3_600_000 });
   const items = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
   const canPost = !!me && (canPostAnnouncement({ userId: me.id, role: me.role, branchId: me.branchId, personId: me.personId }, me.branchId) || me.role === 'high_committee');
   useLayoutEffect(() => {
@@ -51,6 +53,13 @@ export default function Home() {
             </Card>
           ) : null}
         </View>
+      ) : null}
+      {anniversaries.data?.length ? (
+        <Card onPress={() => router.push('/memorial')} label={`في مثل هذا اليوم: ${anniversaries.data.map((r) => r.fullName).join('، ')}`}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="memorial" color={c.primary} /><Text variant="heading">في مثل هذا اليوم</Text></View>
+          {anniversaries.data.slice(0, 3).map((r) => <Text key={r.id} color="muted" numberOfLines={1}>{r.fullName} · {anniversaryText(r)}</Text>)}
+          {anniversaries.data.length > 3 ? <Text variant="caption" color="primary">و{anniversaries.data.length - 3} آخرون</Text> : null}
+        </Card>
       ) : null}
     </View>
   );

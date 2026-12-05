@@ -8,7 +8,7 @@ import { authed, active, actorFromToken } from '../lib/auth';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
 
-const KIND_LABEL: Record<string, string> = { death: 'وفاة', wedding: 'فرح', meeting: 'اجتماع', alert: 'تنبيه', general: 'إعلان' };
+const KIND_LABEL: Record<string, string> = { death: 'وفاة', wedding: 'فرح', meeting: 'اجتماع', alert: 'تنبيه', general: 'إعلان', birth: 'مولود', engagement: 'خطوبة', graduation: 'تخرّج وتفوّق' };
 const seesAll = (role: string) => role === 'high_committee' || role === 'orphans_committee';
 
 /** One Durable Object per conversation: fans new messages out to connected sockets (hibernation API). */

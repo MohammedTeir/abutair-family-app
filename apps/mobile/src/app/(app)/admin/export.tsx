@@ -13,7 +13,7 @@ import { todayIso } from '@/lib/format';
 /** CSV export (high committee only, server-logged). No national ID numbers are ever exported. The file is deleted after sharing. */
 export default function Export() {
   const [busy, setBusy] = useState<string>();
-  const run = async (kind: 'households' | 'orphans') => {
+  const run = async (kind: 'households' | 'orphans' | 'needs') => {
     setBusy(kind);
     try {
       const csv = await api<string>(`/admin/export?kind=${kind}`, { raw: true });
@@ -30,6 +30,7 @@ export default function Export() {
       <Text variant="heading">ماذا تريد أن تصدّر؟</Text>
       <Button icon="export" label="الأسر (الفرع، رب الأسرة، عدد الأفراد)" onPress={() => run('households')} busy={busy === 'households'} disabled={!!busy} />
       <Button icon="export" variant="secondary" label="الأيتام (الاسم، العمر، الفرع، الكفالة، المعيل)" onPress={() => run('orphans')} busy={busy === 'orphans'} disabled={!!busy} />
+      <Button icon="export" variant="secondary" label="السكن والاحتياجات (الفرع، المحافظة، المنطقة، الاحتياجات)" onPress={() => run('needs')} busy={busy === 'needs'} disabled={!!busy} />
     </Screen>
   );
 }

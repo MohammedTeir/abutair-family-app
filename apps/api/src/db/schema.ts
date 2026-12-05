@@ -21,6 +21,12 @@ export const persons = sqliteTable('persons', {
   deathDate: text('death_date'),
   nationalIdEnc: text('national_id_enc'),
   notes: text('notes'),
+  // Achievements (D24): self-reported via head's change request or entered by a rep.
+  educationLevel: text('education_level', { enum: ['diploma', 'bachelor', 'master', 'phd'] }),
+  major: text('major'),
+  quranHafiz: integer('quran_hafiz', { mode: 'boolean' }).notNull().default(false),
+  tawjihiYear: integer('tawjihi_year'),
+  tawjihiAvg: integer('tawjihi_avg_x10'),
   createdAt: createdAt(),
   updatedAt: text('updated_at').notNull().default(now),
 }, (t) => [index('persons_father').on(t.fatherId), index('persons_mother').on(t.motherId), index('persons_name').on(t.fullName)]);
@@ -111,7 +117,7 @@ export const changeRequests = sqliteTable('change_requests', {
 });
 
 export const announcements = sqliteTable('announcements', {
-  id: id(), kind: text('kind', { enum: ['death', 'wedding', 'meeting', 'alert', 'general'] }).notNull(),
+  id: id(), kind: text('kind', { enum: ['death', 'wedding', 'meeting', 'alert', 'general', 'birth', 'engagement', 'graduation'] }).notNull(),
   title: text('title').notNull(), body: text('body').notNull().default(''), branchId: text('branch_id').references(() => branches.id),
   imageKey: text('image_key'), authorId: text('author_id'), createdAt: createdAt(), deletedAt: text('deleted_at'),
 }, (t) => [index('ann_created').on(t.createdAt)]);
@@ -155,3 +161,20 @@ export const pushTokens = sqliteTable('push_tokens', {
 export const auditLog = sqliteTable('audit_log', {
   id: id(), actorId: text('actor_id'), action: text('action').notNull(), entity: text('entity').notNull(), entityId: text('entity_id'), meta: text('meta'), createdAt: createdAt(),
 }, (t) => [index('audit_created').on(t.createdAt)]);
+
+/** Displacement and needs (D23): coarse area only, never coordinates or addresses. */
+export const householdStatus = sqliteTable('household_status', {
+  householdId: text('household_id').primaryKey().references(() => households.id, { onDelete: 'cascade' }),
+  governorate: text('governorate', { enum: ['north', 'gaza', 'middle', 'khanyounis', 'rafah', 'abroad'] }).notNull(),
+  area: text('area'),
+  status: text('status', { enum: ['home', 'displaced', 'shelter', 'tent', 'abroad'] }).notNull(),
+  needs: text('needs').notNull().default('[]'),
+  note: text('note'),
+  updatedBy: text('updated_by'),
+  updatedAt: text('updated_at').notNull().default(now),
+}, (t) => [index('hs_gov').on(t.governorate)]);
+
+/** Editable long texts (family history, D26). Written by the high committee only. */
+export const appTexts = sqliteTable('app_texts', {
+  key: text('key').primaryKey(), body: text('body').notNull().default(''), updatedBy: text('updated_by'), updatedAt: text('updated_at').notNull().default(now),
+});

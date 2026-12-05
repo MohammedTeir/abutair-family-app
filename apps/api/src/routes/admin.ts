@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import {
+  canReadNeeds, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
   marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema,
@@ -32,6 +33,17 @@ const csvCell = (v: unknown) => {
 };
 
 /** Applies an approved change request. Returns the statements to run in one batch. */
+/** Achievement fields → SQL. tawjihiAvg is stored ×10 as an integer (97.4 → 974). */
+function achievementSets(p: Record<string, unknown>) {
+  const cols: string[] = []; const vals: unknown[] = [];
+  if (p.educationLevel !== undefined) { cols.push('education_level = ?'); vals.push(p.educationLevel); }
+  if (p.major !== undefined) { cols.push('major = ?'); vals.push(p.major || null); }
+  if (p.quranHafiz !== undefined) { cols.push('quran_hafiz = ?'); vals.push(p.quranHafiz ? 1 : 0); }
+  if (p.tawjihiYear !== undefined) { cols.push('tawjihi_year = ?'); vals.push(p.tawjihiYear); }
+  if (p.tawjihiAvg !== undefined) { cols.push('tawjihi_avg_x10 = ?'); vals.push(p.tawjihiAvg == null ? null : Math.round(Number(p.tawjihiAvg) * 10)); }
+  return { cols, vals };
+}
+
 async function applyChange(env: Env, req: { household_id: string; kind: string; payload: string }) {
   const p = JSON.parse(req.payload);
   const h = await first<{ head_person_id: string | null }>(env, 'SELECT head_person_id FROM households WHERE id = ?', req.household_id);
@@ -68,6 +80,11 @@ async function applyChange(env: Env, req: { household_id: string; kind: string; 
     case 'edit_person': {
       if (p.fullName) st.push(stmt(env, 'UPDATE persons SET full_name = ?, updated_at = ? WHERE id = ?', p.fullName, nowIso(), p.personId));
       if (p.birthDate) st.push(stmt(env, 'UPDATE persons SET birth_date = ?, updated_at = ? WHERE id = ?', p.birthDate, nowIso(), p.personId));
+      break;
+    }
+    case 'achievement': {
+      const sets = achievementSets(p);
+      if (sets.cols.length) st.push(stmt(env, `UPDATE persons SET ${sets.cols.join(', ')}, updated_at = ? WHERE id = ?`, ...sets.vals, nowIso(), p.personId));
       break;
     }
     default: throw new ApiError(400, 'unknown_kind', 'نوع طلب غير معروف');
@@ -213,6 +230,7 @@ export const admin = new Hono<AppEnv>()
       stmt(c.env, 'INSERT INTO persons (id, full_name, gender, birth_date, father_id, mother_id, is_family_member, vital_status, death_date, national_id_enc, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         id, input.fullName, input.gender, input.birthDate, input.fatherId, input.motherId, input.isFamilyMember ? 1 : 0, input.vitalStatus, input.deathDate, enc, input.notes),
       stmt(c.env, 'INSERT INTO household_members (person_id, household_id, house_id, relation) VALUES (?,?,?,?)', id, input.householdId, input.houseId ?? null, input.relation ?? 'child'),
+      ...(() => { const ach = achievementSets(input as Record<string, unknown>); return ach.cols.length ? [stmt(c.env, `UPDATE persons SET ${ach.cols.join(', ')} WHERE id = ?`, ...ach.vals, id)] : []; })(),
       auditStmt(c.env, a.userId, 'person.create', 'person', id),
     ]);
     await invalidateCensus(c.env, branchId);
@@ -226,6 +244,7 @@ export const admin = new Hono<AppEnv>()
     const map: Record<string, string> = { fullName: 'full_name', gender: 'gender', birthDate: 'birth_date', fatherId: 'father_id', motherId: 'mother_id', vitalStatus: 'vital_status', deathDate: 'death_date', notes: 'notes', isFamilyMember: 'is_family_member' };
     const sets: string[] = []; const vals: unknown[] = [];
     for (const [k, col] of Object.entries(map)) if (k in input && (input as Record<string, unknown>)[k] !== undefined) { sets.push(`${col} = ?`); const v = (input as Record<string, unknown>)[k]; vals.push(typeof v === 'boolean' ? (v ? 1 : 0) : v); }
+    const ach = achievementSets(input as Record<string, unknown>); sets.push(...ach.cols); vals.push(...ach.vals);
     if (input.nationalId !== undefined) { sets.push('national_id_enc = ?'); vals.push(input.nationalId ? await encryptField(input.nationalId, c.env.ID_ENC_KEY) : null); }
     if (!sets.length) return c.json({ ok: true });
     sets.push('updated_at = ?'); vals.push(nowIso());
@@ -270,7 +289,7 @@ export const admin = new Hono<AppEnv>()
       WHERE j.status = 'pending' ${scoped ? 'AND j.branch_id = ?' : ''} ORDER BY j.created_at`, ...(scoped ? [a.branchId] : []));
     const changes = await all<Record<string, string | null>>(c.env, `SELECT cr.id, cr.kind, cr.payload, cr.created_at, b.name AS branch_name, hp.full_name AS head_name FROM change_requests cr JOIN households h ON h.id = cr.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons hp ON hp.id = h.head_person_id
       WHERE cr.status = 'pending' ${scoped ? 'AND h.branch_id = ?' : ''} ORDER BY cr.created_at`, ...(scoped ? [a.branchId] : []));
-    const KIND: Record<string, string> = { add_newborn: 'تسجيل مولود', record_death: 'تسجيل وفاة', marriage: 'تسجيل زواج', divorce: 'تسجيل طلاق', edit_person: 'تعديل بيانات' };
+    const KIND: Record<string, string> = { add_newborn: 'تسجيل مولود', record_death: 'تسجيل وفاة', marriage: 'تسجيل زواج', divorce: 'تسجيل طلاق', edit_person: 'تعديل بيانات', achievement: 'إضافة إنجاز' };
     return c.json([
       ...joins.map((j) => ({ id: j.id, type: 'join', kind: 'join', title: `طلب انضمام: ${j.full_name}`, subtitle: j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', branchName: j.branch_name, createdAt: j.created_at })),
       ...changes.map((r) => ({ id: r.id, type: 'change', kind: r.kind, title: KIND[r.kind!] ?? r.kind, subtitle: `أسرة ${r.head_name ?? '—'}`, branchName: r.branch_name, createdAt: r.created_at, payload: JSON.parse(r.payload!) })),
@@ -390,6 +409,29 @@ export const admin = new Hono<AppEnv>()
     return c.json(await all(c.env, `SELECT l.id, l.action, l.entity, l.entity_id AS entityId, l.created_at AS createdAt, COALESCE(p.full_name, CASE WHEN l.actor_id IS NULL THEN 'النظام' ELSE 'مستخدم' END) AS actorName
       FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id LEFT JOIN persons p ON p.id = u.person_id WHERE (? IS NULL OR l.created_at < ?) ORDER BY l.created_at DESC LIMIT 100`, before, before));
   })
+  .get('/needs', async (c) => {
+    const a = c.get('actor');
+    if (!canReadNeeds(a, a.branchId)) throw forbidden();
+    const scoped = a.role === 'branch_rep' ? a.branchId : (c.req.query('branchId') || null);
+    const gov = c.req.query('governorate') || null; const need = c.req.query('need') || null; const status = c.req.query('status') || null;
+    const base = await all<{ household_id: string; head_name: string | null; branch_name: string; governorate: string; area: string | null; status: string; needs: string; note: string | null; updated_at: string; by_name: string | null }>(c.env,
+      `SELECT s.household_id, s.governorate, s.area, s.status, s.needs, s.note, s.updated_at, p.full_name AS head_name, b.name AS branch_name, up.full_name AS by_name
+       FROM household_status s JOIN households h ON h.id = s.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id
+       LEFT JOIN users u ON u.id = s.updated_by LEFT JOIN persons up ON up.id = u.person_id
+       WHERE (? IS NULL OR h.branch_id = ?) ORDER BY s.updated_at DESC LIMIT 2000`, scoped, scoped);
+    const total = await first<{ n: number }>(c.env, 'SELECT COUNT(*) AS n FROM households WHERE (? IS NULL OR branch_id = ?)', scoped, scoped);
+    const out: NeedsSummary = { reported: base.length, totalHouseholds: total?.n ?? 0, byGovernorate: {}, byStatus: {}, byNeed: {}, rows: [] };
+    for (const b of base) {
+      const needs = JSON.parse(b.needs) as string[];
+      out.byGovernorate[b.governorate] = (out.byGovernorate[b.governorate] ?? 0) + 1;
+      out.byStatus[b.status] = (out.byStatus[b.status] ?? 0) + 1;
+      for (const n of needs) out.byNeed[n] = (out.byNeed[n] ?? 0) + 1;
+      if ((gov && b.governorate !== gov) || (status && b.status !== status) || (need && !needs.includes(need))) continue;
+      out.rows.push({ householdId: b.household_id, governorate: b.governorate, area: b.area, status: b.status, needs, note: b.note, updatedAt: b.updated_at, updatedByName: b.by_name, headName: b.head_name, branchName: b.branch_name });
+    }
+    await audit(c.env, a.userId, 'needs.view', 'household_status', null, { rows: out.rows.length });
+    return c.json(out);
+  })
   .get('/export', async (c) => {
     const a = c.get('actor'); if (!canExport(a)) throw forbidden();
     const kind = c.req.query('kind');
@@ -401,6 +443,11 @@ export const admin = new Hono<AppEnv>()
     } else if (kind === 'households') {
       const rows = await all<Record<string, unknown>>(c.env, `SELECT b.name AS branch, p.full_name AS head, (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members FROM households h JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id ORDER BY b.name, p.full_name`);
       lines = [['الفرع', 'رب الأسرة', 'عدد الأفراد'], ...rows.map((r) => [r.branch, r.head, r.members])];
+    } else if (kind === 'needs') {
+      const rows = await all<{ branch: string; head: string | null; governorate: keyof typeof GOVERNORATE_LABELS; area: string | null; status: keyof typeof LIVING_STATUS_LABELS; needs: string; updated_at: string }>(c.env,
+        `SELECT b.name AS branch, p.full_name AS head, s.governorate, s.area, s.status, s.needs, s.updated_at FROM household_status s JOIN households h ON h.id = s.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id ORDER BY b.name, p.full_name`);
+      lines = [['الفرع', 'رب الأسرة', 'المحافظة', 'المنطقة', 'الحالة', 'الاحتياجات', 'آخر تحديث'], ...rows.map((r) => [r.branch, r.head ?? '', GOVERNORATE_LABELS[r.governorate], r.area ?? '', LIVING_STATUS_LABELS[r.status],
+        (JSON.parse(r.needs) as (keyof typeof NEED_LABELS)[]).map((n) => NEED_LABELS[n]).join('، '), r.updated_at.slice(0, 10)])];
     } else throw new ApiError(400, 'validation', 'نوع التصدير غير معروف');
     await audit(c.env, a.userId, 'export', kind, null, { rows: lines.length - 1 });
     const csv = '﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n'); // BOM so Excel reads Arabic correctly

@@ -70,13 +70,18 @@
     "preset": "jest-expo",
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1",
-      "^@abutair/shared$": "<rootDir>/../../packages/shared/src"
+      "^@abutair/shared$": "<rootDir>/../../packages/shared/src",
+      "^zod$": "<rootDir>/node_modules/zod"
     },
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|@shopify/flash-list|zustand)"
     ],
     "setupFiles": [
       "./jest.setup.js"
+    ],
+    "moduleDirectories": [
+      "node_modules",
+      "<rootDir>/node_modules"
     ]
   }
 }

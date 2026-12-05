@@ -39,6 +39,14 @@ export function canDecideRequests(a: Actor, branchId: string): boolean {
 export const canSeeAudit = (a: Actor) => a.role === 'high_committee';
 /** Reviews chat reports and acts on them (remove message, block sender). */
 export const canModerate = (a: Actor) => a.role === 'high_committee';
+/** Displacement and needs (D23): committees see all; a branch rep sees their branch. */
+export function canReadNeeds(a: Actor, branchId?: string | null): boolean {
+  if (a.role === 'high_committee' || a.role === 'orphans_committee') return true;
+  return a.role === 'branch_rep' && !!branchId && a.branchId === branchId;
+}
+/** Head of the household (checked by the caller), rep of its branch, or high committee. */
+export const canEditNeeds = (a: Actor, branchId: string) => canEditRegistry(a, branchId);
+export const canEditAppTexts = (a: Actor) => a.role === 'high_committee';
 export const canExport = (a: Actor) => a.role === 'high_committee';
 export const canManageUsers = (a: Actor) => a.role === 'high_committee';
 export function censusScope(a: Actor): 'all' | 'branch' | null {

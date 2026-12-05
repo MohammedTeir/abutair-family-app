@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { personUpdateSchema, type PersonCard } from '@abutair/shared';
+import { personUpdateSchema, type Achievements, type PersonCard } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Field } from '@/components/field';
 import { Button } from '@/components/button';
@@ -10,8 +10,10 @@ import { Choice } from '@/components/choice';
 import { SkeletonList, Notice } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
+import { EDUCATION } from '@/lib/labels';
 
-type Loaded = PersonCard & { detailLevel: string };
+type Loaded = PersonCard & { detailLevel: string; achievements?: Achievements };
+type Level = 'diploma' | 'bachelor' | 'master' | 'phd' | 'none';
 export default function EditPerson() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery({ queryKey: ['person', id], queryFn: () => api<Loaded>(`/persons/${id}`) });
@@ -23,10 +25,17 @@ export default function EditPerson() {
 function EditForm({ id, p }: { id: string; p: Loaded }) {
   const qc = useQueryClient();
   const [fullName, setFullName] = useState(p.fullName); const [birthDate, setBirthDate] = useState(p.birthDate ?? ''); const [vital, setVital] = useState<'alive' | 'deceased' | 'martyr'>(p.vitalStatus); const [deathDate, setDeathDate] = useState(p.deathDate ?? ''); const [nationalId, setNationalId] = useState('');
+  const a0 = p.achievements;
+  const [level, setLevel] = useState<Level>(a0?.educationLevel ?? 'none'); const [major, setMajor] = useState(a0?.major ?? ''); const [hafiz, setHafiz] = useState<'yes' | 'no'>(a0?.quranHafiz ? 'yes' : 'no');
+  const [tYear, setTYear] = useState(a0?.tawjihiYear ? String(a0.tawjihiYear) : ''); const [tAvg, setTAvg] = useState(a0?.tawjihiAvg != null ? String(a0.tawjihiAvg) : '');
   const [errors, setErrors] = useState<Record<string, string>>({}); const [formError, setFormError] = useState<string>(); const [busy, setBusy] = useState(false);
   const submit = async () => {
     const input: Record<string, unknown> = { fullName, birthDate: birthDate || null, vitalStatus: vital, deathDate: vital !== 'alive' ? deathDate || null : null };
     if (nationalId.trim()) input.nationalId = nationalId.trim();
+    Object.assign(input, { educationLevel: level === 'none' ? null : level, major: level === 'none' ? null : major.trim() || null, quranHafiz: hafiz === 'yes',
+      tawjihiYear: tYear ? Number(tYear) : null, tawjihiAvg: tYear && tAvg ? Number(tAvg.replace(',', '.')) : null });
+    if (tYear && !/^\d{4}$/.test(tYear)) { setErrors({ tawjihiYear: 'اكتب السنة بأربعة أرقام، مثل 2025' }); return; }
+    if (tAvg && Number.isNaN(Number(tAvg.replace(',', '.')))) { setErrors({ tawjihiAvg: 'اكتب المعدل أرقامًا، مثل 97.4' }); return; }
     const r = personUpdateSchema.safeParse(input);
     if (!r.success) { const e: Record<string, string> = {}; r.error.issues.forEach((i) => { e[String(i.path[0])] ??= i.message; }); setErrors(e); return; }
     setBusy(true); setErrors({}); setFormError(undefined);
@@ -40,6 +49,11 @@ function EditForm({ id, p }: { id: string; p: Loaded }) {
       <Choice label="الحالة" value={vital} options={[{ value: 'alive', label: 'على قيد الحياة' }, { value: 'deceased', label: 'متوفى' }, { value: 'martyr', label: 'شهيد' }]} onChange={setVital} />
       {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ writingDirection: 'ltr' }} /> : null}
       {vital !== 'alive' && p.vitalStatus === 'alive' && p.gender === 'm' ? <Notice icon="alert" text="تسجيل وفاة الزوج يحوّل زوجاته إلى أرامل تلقائيًا، وأبناءه دون ١٨ إلى أيتام." /> : null}
+      <Choice label="حافظ للقرآن الكريم" value={hafiz} options={[{ value: 'no', label: 'لا' }, { value: 'yes', label: 'نعم' }]} onChange={setHafiz} />
+      <Choice label="الشهادة الجامعية" value={level} options={[{ value: 'none', label: 'لا يوجد' }, ...(Object.keys(EDUCATION) as Level[]).map((l) => ({ value: l, label: EDUCATION[l] }))]} onChange={setLevel} error={errors.educationLevel} />
+      {level !== 'none' ? <Field label="التخصص" value={major} onChangeText={setMajor} error={errors.major} maxLength={80} /> : null}
+      <Field label="سنة التوجيهي" value={tYear} onChangeText={setTYear} error={errors.tawjihiYear} keyboardType="number-pad" maxLength={4} style={{ writingDirection: 'ltr' }} />
+      {tYear ? <Field label="معدل التوجيهي" value={tAvg} onChangeText={setTAvg} error={errors.tawjihiAvg} keyboardType="decimal-pad" maxLength={5} style={{ writingDirection: 'ltr' }} /> : null}
       <Field label="رقم الهوية (اتركه فارغًا لعدم التغيير)" value={nationalId} onChangeText={setNationalId} error={errors.nationalId} keyboardType="number-pad" maxLength={9} style={{ writingDirection: 'ltr' }} />
     </Screen>
   );

@@ -4,7 +4,7 @@ import type { OrphanKind, VitalStatus } from './rules';
 export type Me = { id: string; phone: string; role: Role; status: 'pending' | 'active' | 'blocked'; branchId: string | null; personId: string | null; householdId: string | null; fullName: string | null; branchName: string | null; joinStatus: 'pending' | 'approved' | 'rejected' | null };
 export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
 export type Branch = { id: string; name: string; households: number };
-export type Announcement = { id: string; kind: 'death' | 'wedding' | 'meeting' | 'alert' | 'general'; title: string; body: string; branchId: string | null; branchName: string | null; authorName: string | null; createdAt: string; reactions: { condolence: number; congrats: number }; myReaction: string | null };
+export type Announcement = { id: string; kind: 'death' | 'wedding' | 'meeting' | 'alert' | 'general' | 'birth' | 'engagement' | 'graduation'; title: string; body: string; branchId: string | null; branchName: string | null; authorName: string | null; createdAt: string; reactions: { condolence: number; congrats: number }; myReaction: string | null };
 export type PersonCard = { id: string; fullName: string; gender: 'm' | 'f'; birthDate: string | null; vitalStatus: VitalStatus; deathDate: string | null; relation: string | null; orphanKind: OrphanKind | null; isWidow: boolean; sponsored: boolean | null; isFamilyMember: boolean };
 export type House = { id: string; motherId: string | null; motherName: string | null; members: PersonCard[] };
 export type HouseholdDetail = { id: string; branchId: string; branchName: string; head: PersonCard | null; houses: House[]; others: PersonCard[]; detailLevel: 'full' | 'names' };
@@ -20,3 +20,22 @@ export type RequestRow = { id: string; type: 'join' | 'change'; kind: string; ti
 export type AuditRow = { id: string; actorName: string; action: string; entity: string; entityId: string | null; createdAt: string };
 export type ReportRow = { id: string; reason: string; status: 'open' | 'closed'; createdAt: string; reporterName: string; messageId: string | null; messageBody: string | null; messageDeleted: boolean; reportedUserId: string | null; reportedName: string | null };
 export type DirectoryRow = { personId: string; fullName: string; branchName: string; householdId: string | null; userId: string | null };
+
+export type TreeNode = { id: string; fullName: string; gender: 'm' | 'f'; vitalStatus: VitalStatus; isFamilyMember: boolean };
+export type FamilyTree = { person: TreeNode; ancestors: TreeNode[]; mother: TreeNode | null; spouses: (TreeNode & { marriageStatus: 'active' | 'divorced' | 'widowed' })[]; children: TreeNode[]; siblings: TreeNode[] };
+export type MemorialRow = { id: string; fullName: string; vitalStatus: 'deceased' | 'martyr'; deathDate: string | null; branchName: string | null; years?: number };
+export type FamilyStats = { branches: number; households: number; members: number; inLaws: number; martyrs: number; deceased: number; hafiz: number; graduates: number };
+export type PrideData = {
+  counts: { hafiz: number; diploma: number; bachelor: number; master: number; phd: number; tawjihiTop: number };
+  hafiz: { id: string; fullName: string; branchName: string | null }[];
+  graduates: { id: string; fullName: string; branchName: string | null; level: 'diploma' | 'bachelor' | 'master' | 'phd'; major: string | null }[];
+  tawjihi: { id: string; fullName: string; branchName: string | null; year: number; avg: number }[];
+};
+export type HouseholdStatus = { householdId: string; governorate: string; area: string | null; status: string; needs: string[]; note: string | null; updatedAt: string; updatedByName: string | null };
+export type NeedsSummary = {
+  reported: number; totalHouseholds: number;
+  byGovernorate: Record<string, number>; byStatus: Record<string, number>; byNeed: Record<string, number>;
+  rows: (HouseholdStatus & { headName: string | null; branchName: string })[];
+};
+export type AppText = { key: string; body: string; updatedAt: string | null; updatedByName: string | null };
+export type Achievements = { educationLevel: 'diploma' | 'bachelor' | 'master' | 'phd' | null; major: string | null; quranHafiz: boolean; tawjihiYear: number | null; tawjihiAvg: number | null };

@@ -10,7 +10,7 @@ import { Icon } from '@/components/icon';
 import { EmptyState } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
-import { ANN } from '@/lib/labels';
+import { ANN, CONGRATS_KINDS } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/format';
 import { maybeAskForPush } from '@/lib/push';
 import { useTheme } from '@/hooks/use-theme';
@@ -48,8 +48,8 @@ export default function AnnouncementDetail() {
       <Text variant="title" accessibilityRole="header">{a.title}</Text>
       <Text variant="caption" color="muted">{a.authorName} · {a.branchName ?? 'كل العائلة'} · {formatDate(a.createdAt)} {formatTime(a.createdAt)}</Text>
       {a.body ? <Text style={{ marginTop: space.sm }} selectable>{a.body}</Text> : null}
-      {a.kind === 'death' || a.kind === 'wedding' ? (
-        <Button variant={mine ? 'primary' : 'secondary'} icon={a.kind === 'death' ? 'deceased' : 'wedding'} haptic
+      {a.kind === 'death' || CONGRATS_KINDS.includes(a.kind) ? (
+        <Button variant={mine ? 'primary' : 'secondary'} icon={a.kind === 'death' ? 'deceased' : k.icon} haptic
           label={a.kind === 'death' ? (mine ? `قدّمتَ التعزية (${a.reactions.condolence})` : `قدّم التعزية (${a.reactions.condolence})`) : (mine ? `هنّأتَ (${a.reactions.congrats})` : `قدّم التهنئة (${a.reactions.congrats})`)}
           onPress={() => react.mutate(reactionKind)} busy={react.isPending} />
       ) : null}

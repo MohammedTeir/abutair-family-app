@@ -62,11 +62,13 @@ const routes = [
   ['admin-invite', '/admin/invite'], ['admin-branch-new', '/admin/branch-new'], ['admin-household-new', '/admin/household-new'],
   ['admin-person-new', '/admin/person-new?householdId=demo-h1'], ['admin-person-edit', '/admin/person-edit?id=demo-f1'], ['admin-audit', '/admin/audit'],
   ['admin-export', '/admin/export'], ['admin-reports', '/admin/reports'],
+  ['tree', '/tree/demo-c1'], ['tree-father', '/tree/demo-f1'], ['memorial', '/memorial'], ['pride', '/pride'], ['history', '/history'],
+  ['household-status', '/household/status?id=demo-h1'], ['admin-needs', '/admin/needs'],
 ];
 for (const [label, viewport, scheme, only] of [
   ['phone', { width: 360, height: 740 }, 'light', null],
-  ['dark', { width: 360, height: 740 }, 'dark', ['tab-home', 'household', 'tab-admin', 'admin-orphan', 'chat-family', 'announcement-new']],
-  ['tablet', { width: 820, height: 1180 }, 'light', ['tab-home', 'tab-admin', 'household']],
+  ['dark', { width: 360, height: 740 }, 'dark', ['tab-home', 'household', 'tab-admin', 'admin-orphan', 'chat-family', 'announcement-new', 'tree', 'memorial', 'admin-needs']],
+  ['tablet', { width: 820, height: 1180 }, 'light', ['tab-home', 'tab-admin', 'household', 'tree', 'pride']],
 ]) {
   const { ctx, page, errors } = await session(viewport, scheme); await login(page, '0590000000');
   for (const [name, path] of routes) { if (only && !only.includes(name)) continue; await go(page, path); await settle(page, 1200); await shot(page, errors, `${label}-${name}`); }

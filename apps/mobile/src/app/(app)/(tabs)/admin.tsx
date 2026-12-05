@@ -54,6 +54,7 @@ export default function AdminHome() {
       {role !== 'orphans_committee' ? <ListRow icon="approve" title="طلبات الانضمام والتعديل" onPress={() => router.push('/admin/requests')} /> : null}
       {orphansAccess ? <ListRow icon="orphan" title="الأيتام" onPress={() => router.push('/admin/orphans')} /> : null}
       {sponsorsAccess ? <ListRow icon="org" title="الكافلون" onPress={() => router.push('/admin/sponsors')} /> : null}
+      <ListRow icon="aid" title="السكن والاحتياجات" subtitle="أين الأسر الآن وما تحتاجه، حسب المنطقة" onPress={() => router.push('/admin/needs')} />
       {role === 'high_committee' || role === 'branch_rep' ? <ListRow icon="add" title="رمز دعوة للانضمام" onPress={() => router.push('/admin/invite')} /> : null}
       {role === 'high_committee' ? (
         <>

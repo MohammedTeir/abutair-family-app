@@ -5,6 +5,8 @@ import { Screen } from '@/components/screen';
 import { Button } from '@/components/button';
 import { ErrorState, SkeletonList } from '@/components/ui';
 import { HouseholdView } from '@/screens/household-view';
+import { StatusCard } from '@/screens/status-card';
+import { canReadNeeds } from '@abutair/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useMe } from '@/hooks/use-me';
 
@@ -18,6 +20,7 @@ export default function HouseholdScreen() {
       {q.isLoading ? <SkeletonList /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
         <>
           <HouseholdView h={q.data!} />
+          {me && (me.householdId === id || canReadNeeds({ userId: me.id, role: me.role, branchId: me.branchId, personId: me.personId }, q.data!.branchId)) ? <StatusCard householdId={id} canEdit={canEdit} /> : null}
           {canEdit ? <Button variant="secondary" icon="add" label="إضافة فرد" onPress={() => router.push({ pathname: '/admin/person-new', params: { householdId: id } })} /> : null}
         </>
       )}
