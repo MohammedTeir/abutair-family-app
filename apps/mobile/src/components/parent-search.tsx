@@ -11,9 +11,9 @@ const VITAL: Record<string, string> = { alive: 'على قيد الحياة', dec
 const VITAL_F: Record<string, string> = { alive: 'على قيد الحياة', deceased: 'متوفاة', martyr: 'شهيدة' };
 
 /** "ابن محمد بن أحمد" / "بنت محمد بن أحمد": the lineage line under a name. */
-export function lineageLine(p: Pick<ParentCandidate, 'fatherName' | 'grandfatherName'>, gender: 'm' | 'f') {
+export function lineageLine(p: Pick<ParentCandidate, 'fatherName' | 'grandfatherName' | 'greatGrandfatherName'>, gender: 'm' | 'f') {
   if (!p.fatherName) return null;
-  return `${gender === 'm' ? 'ابن' : 'بنت'} ${p.fatherName}${p.grandfatherName ? ` بن ${p.grandfatherName}` : ''}`;
+  return `${gender === 'm' ? 'ابن' : 'بنت'} ${p.fatherName}${p.grandfatherName ? ` بن ${p.grandfatherName}` : ''}${p.grandfatherName && p.greatGrandfatherName ? ` بن ${p.greatGrandfatherName}` : ''}`;
 }
 
 export function candidateSubtitle(p: ParentCandidate, gender: 'm' | 'f') {
@@ -22,9 +22,9 @@ export function candidateSubtitle(p: ParentCandidate, gender: 'm' | 'f') {
 }
 
 /** "خالد ← ابن محمد ← ابن أحمد" for a father; "خالد ← أمه فاطمة بنت علي" for a mother. */
-export function chainPreview(child: { name: string; gender: 'm' | 'f' }, role: 'father' | 'mother', p: Pick<ParentCandidate, 'fullName' | 'fatherName' | 'grandfatherName'>) {
+export function chainPreview(child: { name: string; gender: 'm' | 'f' }, role: 'father' | 'mother', p: Pick<ParentCandidate, 'fullName' | 'fatherName' | 'grandfatherName' | 'greatGrandfatherName'>) {
   if (role === 'father') {
-    return [child.name, `${child.gender === 'm' ? 'ابن' : 'بنت'} ${p.fullName}`, p.fatherName ? `ابن ${p.fatherName}` : null, p.grandfatherName ? `ابن ${p.grandfatherName}` : null].filter(Boolean).join(' ← ');
+    return [child.name, `${child.gender === 'm' ? 'ابن' : 'بنت'} ${p.fullName}`, p.fatherName ? `ابن ${p.fatherName}` : null, p.fatherName && p.grandfatherName ? `ابن ${p.grandfatherName}` : null, p.fatherName && p.grandfatherName && p.greatGrandfatherName ? `ابن ${p.greatGrandfatherName}` : null].filter(Boolean).join(' ← ');
   }
   return `${child.name} ← ${child.gender === 'm' ? 'أمه' : 'أمها'} ${p.fullName}${p.fatherName ? ` بنت ${p.fatherName}` : ''}`;
 }

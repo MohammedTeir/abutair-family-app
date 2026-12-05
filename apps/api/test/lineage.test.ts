@@ -102,7 +102,7 @@ describe('parent links (D48)', () => {
     await mk('t7-daughter', 'سمية البحث', 'f', '1992-01-01', 'h-1');
     await env.DB.batch([env.DB.prepare(`UPDATE persons SET father_id = 't7-gf' WHERE id = 't7-f'`), env.DB.prepare(`UPDATE persons SET father_id = 't7-f' WHERE id = 't7-son'`)]);
     const men = (await api('/admin/parent-search?q=' + encodeURIComponent('سمي') + '&gender=m', { token: hc.token })).json;
-    expect(men).toEqual([{ id: 't7-son', fullName: 'سمي البحث', fatherName: 'أب البحث', grandfatherName: 'جد البحث', branchName: 'فرع أ', birthYear: 1990, vitalStatus: 'alive', isFamilyMember: true }]);
+    expect(men).toEqual([{ id: 't7-son', fullName: 'سمي البحث', fatherName: 'أب البحث', grandfatherName: 'جد البحث', greatGrandfatherName: null, branchName: 'فرع أ', birthYear: 1990, vitalStatus: 'alive', isFamilyMember: true }]);
     const women = (await api('/admin/parent-search?q=' + encodeURIComponent('سمي') + '&gender=f', { token: hc.token })).json;
     expect(women.map((p: any) => p.id)).toEqual(['t7-daughter']);
     const member = await makeUser('member', { branchId: B1 });
@@ -124,7 +124,7 @@ describe('parent links (D48)', () => {
     // Names-only search for heads.
     await mk('t9-x', 'رجل للبحث العام', 'm', '1950-01-01', 'h-1');
     const cand = (await api('/parent-candidates?q=' + encodeURIComponent('رجل للبحث العام') + '&gender=m', { token: head.token })).json;
-    expect(cand).toEqual([{ id: 't9-x', fullName: 'رجل للبحث العام', fatherName: null, grandfatherName: null, branchName: 'فرع أ' }]); // no birth year, no status
+    expect(cand).toEqual([{ id: 't9-x', fullName: 'رجل للبحث العام', fatherName: null, grandfatherName: null, greatGrandfatherName: null, branchName: 'فرع أ' }]); // no birth year, no status
     // A loop is refused at once.
     await mk('t9-son', 'ابن رب الأسرة', 'm', null, 'h-2');
     await env.DB.prepare(`UPDATE persons SET father_id = 'p-f2' WHERE id = 't9-son'`).run();
@@ -141,6 +141,8 @@ describe('parent links (D48)', () => {
     const f2 = (await row('p-f2'))!;
     const gp = (await row(f2.father_id as string))!;
     expect(gp).toMatchObject({ branch_id: B2, vital_status: 'deceased', is_family_member: 1 });
+    const log = await env.DB.prepare(`SELECT meta FROM audit_log WHERE action = 'person.link_parent' AND entity_id = 'p-f2'`).first<{ meta: string }>();
+    expect(JSON.parse(log!.meta)).toEqual({ role: 'father', from: null, to: f2.father_id });
   });
 
   it('an approval that would now loop is refused and the request stays pending', async () => {

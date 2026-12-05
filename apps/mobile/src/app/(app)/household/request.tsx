@@ -11,7 +11,7 @@ import { Chip, Notice, Card } from '@/components/ui';
 import { ParentSearch, chainPreview } from '@/components/parent-search';
 import { toast } from '@/components/toast';
 import { useOutbox, newClientId } from '@/lib/outbox';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { CHANGE_KIND, EDUCATION } from '@/lib/labels';
 import { isIsoDate } from '@/lib/format';
 import { space } from '@/theme';
@@ -33,7 +33,8 @@ export default function ChangeRequest() {
   const [unregistered, setUnregistered] = useState(false); const [pVital, setPVital] = useState<'alive' | 'deceased' | 'martyr' | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const nameRef = useRef<InputRef>(null); const dateRef = useRef<InputRef>(null);
-  const submit = () => {
+  const [sending, setSending] = useState(false);
+  const submit = async () => {
     const payload = kind === 'add_newborn' ? { fullName, gender, birthDate: date, motherId }
       : kind === 'record_death' ? { personId, vitalStatus: vital, deathDate: date }
       : kind === 'link_parent' ? (unregistered ? { personId, role, parentName: fullName, vitalStatus: pVital } : { personId, role, parentId: parent?.id ?? null })
@@ -51,12 +52,19 @@ export default function ChangeRequest() {
     if (kind === 'achievement' && tAvg && Number.isNaN(Number(tAvg.replace(',', '.')))) e.tawjihiAvg = 'اكتب المعدل أرقامًا، مثل 97.4';
     setErrors(e);
     if (Object.keys(e).length) { if (e.fullName || e.wifeName) nameRef.current?.focus(); else if (e.birthDate || e.deathDate || e.startDate) dateRef.current?.focus(); return; }
+    if (kind === 'link_parent') {
+      // Sent now, not queued: the server may refuse the link (a loop, ages), and the head must see why. The search needs the network anyway.
+      setSending(true);
+      try { await api('/change-requests', { body: r.data }); toast('أُرسل الطلب إلى مندوب الفرع'); router.back(); }
+      catch (err) { setErrors({ _: errorMessage(err) }); } finally { setSending(false); }
+      return;
+    }
     useOutbox.getState().add({ id: newClientId(), kind: 'change', path: '/change-requests', body: r.data as unknown as Record<string, unknown>, createdAt: new Date().toISOString() });
     toast('أُرسل الطلب إلى مندوب الفرع'); router.back();
   };
   const dateErr = errors.birthDate ?? errors.deathDate ?? errors.startDate;
   return (
-    <Screen footer={<Button label="أرسل الطلب" onPress={submit} />}>
+    <Screen footer={<Button label="أرسل الطلب" onPress={submit} busy={sending} />}>
       <Notice icon="approve" text="يراجع مندوب الفرع الطلب قبل تعديل السجل. ستصلك نتيجة المراجعة." />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {(['add_newborn', 'record_death', 'marriage', 'achievement', 'link_parent'] as Kind[]).map((k) => <Chip key={k} label={CHANGE_KIND[k]} selected={kind === k} onPress={() => { setKind(k); setErrors({}); }} />)}
@@ -132,6 +140,7 @@ export default function ChangeRequest() {
           </>
         );
       })() : null}
+      {kind === 'link_parent' && errors._ ? <Text variant="caption" color="danger" accessibilityRole="alert">⚠ {errors._}</Text> : null}
       {kind !== 'achievement' && kind !== 'link_parent' ? <Field ref={dateRef} label={kind === 'add_newborn' ? 'تاريخ الميلاد' : kind === 'record_death' ? 'تاريخ الوفاة' : 'تاريخ الزواج (اختياري)'} value={date} onChangeText={setDate}
         error={dateErr} placeholder="2026-01-31" keyboardType="numbers-and-punctuation" style={{ writingDirection: 'ltr' }} hint="السنة-الشهر-اليوم" /> : null}
     </Screen>

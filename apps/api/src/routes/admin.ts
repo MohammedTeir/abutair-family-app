@@ -126,7 +126,10 @@ async function applyChange(env: Env, req: { household_id: string; kind: string; 
         // A named father shares the child's family flag; a named mother is recorded as from outside the family until a rep says otherwise.
         st.push(stmt(env, 'INSERT INTO persons (id, full_name, gender, vital_status, is_family_member, branch_id) VALUES (?,?,?,?,?,?)',
           parentId, p.parentName, p.role === 'father' ? 'm' : 'f', p.vitalStatus, p.role === 'father' ? child.is_family_member : 0, branchId));
+        const old = await first<{ v: string | null }>(env, `SELECT ${PARENT_COL[p.role as ParentRole]} AS v FROM persons WHERE id = ?`, p.personId);
         st.push(stmt(env, `UPDATE persons SET ${PARENT_COL[p.role as ParentRole]} = ?, updated_at = ? WHERE id = ?`, parentId, nowIso(), p.personId));
+        st.push(auditStmt(env, actorId, 'person.create', 'person', parentId, { ancestorOf: p.personId }));
+        st.push(auditStmt(env, actorId, 'person.link_parent', 'person', p.personId, { role: p.role, from: old?.v ?? null, to: parentId }));
       } else {
         st.push(...(await parentLinkStatements(env, actorId, p.personId, p.role, parentId)));
       }

@@ -99,6 +99,9 @@ for (const [label, viewport, scheme, only] of [
   try {
     await page.getByTestId('parent-search').fill('تجريبي'); await settle(page, 1800); await shot(page, errors, 'phone-admin-parent-search');
     await page.getByTestId('parent-add-new').click(); await settle(page); await shot(page, errors, 'phone-admin-parent-add');
+    await go(page, '/household/request'); await settle(page); await page.getByRole('button', { name: 'ربط بالوالد' }).click(); await settle(page);
+    // The demo account is not the head here, so the head-only search would rightly answer 403: shoot the form only.
+    await shot(page, errors, 'phone-household-request-parent');
   } catch (e) { report.push({ screen: 'phone-admin-parent', skipped: String(e).slice(0, 120) }); }
   await ctx.close();
 }

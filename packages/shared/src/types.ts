@@ -71,4 +71,4 @@ export type FamilyFile = {
 };
 
 /** D48: a search result when picking a parent. birthYear and vitalStatus are sent to admins only, to tell same-named people apart. */
-export type ParentCandidate = { id: string; fullName: string; fatherName: string | null; grandfatherName: string | null; branchName: string | null; birthYear?: number | null; vitalStatus?: VitalStatus; isFamilyMember?: boolean };
+export type ParentCandidate = { id: string; fullName: string; fatherName: string | null; grandfatherName: string | null; greatGrandfatherName?: string | null; branchName: string | null; birthYear?: number | null; vitalStatus?: VitalStatus; isFamilyMember?: boolean };

@@ -57,14 +57,14 @@ export async function checkParentLink(env: Env, childId: string | null, role: Pa
  */
 export async function searchParents(env: Env, q: string, gender: 'm' | 'f', full: boolean): Promise<ParentCandidate[]> {
   if (q.length < 2) return [];
-  const rows = await all<{ id: string; full_name: string; father_name: string | null; grandfather_name: string | null; branch_name: string | null; birth_date: string | null; vital_status: VitalStatus; is_family_member: number }>(env,
-    `SELECT p.id, p.full_name, f.full_name AS father_name, g.full_name AS grandfather_name, b.name AS branch_name, p.birth_date, p.vital_status, p.is_family_member
-     FROM persons p LEFT JOIN persons f ON f.id = p.father_id LEFT JOIN persons g ON g.id = f.father_id
+  const rows = await all<{ id: string; full_name: string; father_name: string | null; grandfather_name: string | null; great_name: string | null; branch_name: string | null; birth_date: string | null; vital_status: VitalStatus; is_family_member: number }>(env,
+    `SELECT p.id, p.full_name, f.full_name AS father_name, g.full_name AS grandfather_name, gg.full_name AS great_name, b.name AS branch_name, p.birth_date, p.vital_status, p.is_family_member
+     FROM persons p LEFT JOIN persons f ON f.id = p.father_id LEFT JOIN persons g ON g.id = f.father_id LEFT JOIN persons gg ON gg.id = g.father_id
      LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id
      LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
      WHERE p.gender = ? AND p.full_name LIKE ? ORDER BY p.full_name LIMIT 30`, gender, `%${q}%`);
   return rows.map((r) => ({
-    id: r.id, fullName: r.full_name, fatherName: r.father_name, grandfatherName: r.grandfather_name, branchName: r.branch_name,
+    id: r.id, fullName: r.full_name, fatherName: r.father_name, grandfatherName: r.grandfather_name, greatGrandfatherName: r.great_name, branchName: r.branch_name,
     ...(full ? { birthYear: r.birth_date ? Number(r.birth_date.slice(0, 4)) : null, vitalStatus: r.vital_status, isFamilyMember: !!r.is_family_member } : {}),
   }));
 }

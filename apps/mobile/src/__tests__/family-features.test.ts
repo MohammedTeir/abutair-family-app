@@ -37,6 +37,8 @@ describe('parent links (D48)', () => {
     expect(chainPreview({ name: 'سارة', gender: 'f' }, 'mother', { fullName: 'فاطمة', fatherName: 'علي', grandfatherName: null })).toBe('سارة ← أمها فاطمة بنت علي');
     expect(candidateSubtitle({ id: '1', fullName: 'محمد', fatherName: 'أحمد', grandfatherName: 'صالح', branchName: 'فرع أ', birthYear: 1950, vitalStatus: 'deceased' }, 'm'))
       .toBe('ابن أحمد بن صالح · فرع أ · مواليد 1950 · متوفى');
+    expect(candidateSubtitle({ id: '1', fullName: 'محمد', fatherName: 'أحمد', grandfatherName: 'صالح', greatGrandfatherName: 'عمر', branchName: null }, 'm')).toBe('ابن أحمد بن صالح بن عمر');
+    expect(chainPreview({ name: 'خالد', gender: 'm' }, 'father', { fullName: 'محمد', fatherName: 'أحمد', grandfatherName: 'صالح', greatGrandfatherName: 'عمر' })).toBe('خالد ← ابن محمد ← ابن أحمد ← ابن صالح ← ابن عمر');
     // A head's search has no birth year or status.
     expect(candidateSubtitle({ id: '1', fullName: 'محمد', fatherName: null, grandfatherName: null, branchName: null }, 'm')).toBe('لا تفاصيل أخرى في السجل');
   });

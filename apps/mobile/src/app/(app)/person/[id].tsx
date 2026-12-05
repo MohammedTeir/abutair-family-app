@@ -183,7 +183,7 @@ function ParentRow({ child, role, canEdit }: { child: Full; role: 'father' | 'mo
   const isFather = role === 'father';
   const parentId = isFather ? child.fatherId : child.motherId; const parentName = isFather ? child.fatherName : child.motherName;
   const open = () => router.push({ pathname: '/admin/parent-link', params: { id: child.id, role, name: child.fullName, gender: child.gender, fam: child.isFamilyMember ? '1' : '0' } });
-  const unlink = () => Alert.alert('إلغاء الربط', `سيُفصل ${child.fullName} عن ${isFather ? 'أبيه' : 'أمه'} ${parentName ?? ''}. لا يُحذف أحد من السجل.`, [
+  const unlink = () => Alert.alert('إلغاء الربط', `سيُفصل ${child.fullName} عن ${isFather ? (child.gender === 'f' ? 'أبيها' : 'أبيه') : (child.gender === 'f' ? 'أمها' : 'أمه')} ${parentName ?? ''}. لا يُحذف أحد من السجل.`, [
     { text: 'تراجع', style: 'cancel' },
     { text: 'إلغاء الربط', style: 'destructive', onPress: async () => {
       setBusy(true);
