@@ -28,7 +28,7 @@ async function personScope(env: Env, personId: string) {
 const allCards = (h: Awaited<ReturnType<typeof householdDetail>>) => [h.head, ...h.houses.flatMap((x) => x.members), ...h.others].filter(Boolean) as PersonCard[];
 
 // ---------- profile ----------
-type ProfileRow = { phone_primary: string | null; phone_secondary: string | null; origin_area: string | null; abroad_country: string | null; war_damage: HouseholdProfile['warDamage']; priority: number | null; admin_notes: string | null; needs_review: number; updated_at: string };
+type ProfileRow = { phone_primary: string | null; phone_secondary: string | null; origin_area: string | null; abroad_country: string | null; landmark: string | null; war_damage: HouseholdProfile['warDamage']; priority: number | null; admin_notes: string | null; needs_review: number; updated_at: string };
 const readProfileRow = (env: Env, id: string) => first<ProfileRow>(env, 'SELECT * FROM household_profile WHERE household_id = ?', id);
 
 type HealthRow = { person_id: string; chronic_illness: string | null; disability: string | null; war_injury: string | null; pregnant: number; needs_review: number; updated_at: string };
@@ -58,7 +58,7 @@ async function profileFor(env: Env, a: Actor, id: string, branchId: string): Pro
   const p = await readProfileRow(env, id);
   const out: HouseholdProfile = {
     householdId: id, phonePrimary: p?.phone_primary ?? null, phoneSecondary: p?.phone_secondary ?? null, originArea: p?.origin_area ?? null,
-    abroadCountry: p?.abroad_country ?? null, warDamage: p?.war_damage ?? null, needsReview: !!p?.needs_review, updatedAt: p?.updated_at ?? null,
+    abroadCountry: p?.abroad_country ?? null, landmark: p?.landmark ?? null, warDamage: p?.war_damage ?? null, needsReview: !!p?.needs_review, updatedAt: p?.updated_at ?? null,
   };
   if (canReadNeeds(a, branchId)) out.admin = { priority: p?.priority ?? null, adminNotes: p?.admin_notes ?? null, suggested: suggestPriority(await priorityFacts(env, id)) };
   return out;
@@ -103,10 +103,10 @@ export const aid = new Hono<AppEnv>()
     if (!canEditRegistry(a, branchId) && !(await isHeadOf(c.env, a, id))) throw new ApiError(403, 'forbidden', 'رب الأسرة أو مندوب الفرع فقط يعدّل بيانات الأسرة');
     const p = parse(householdProfileSchema, await body(c.req.raw));
     await c.env.DB.batch([
-      stmt(c.env, `INSERT INTO household_profile (household_id, phone_primary, phone_secondary, origin_area, abroad_country, war_damage, needs_review, updated_by, updated_at) VALUES (?,?,?,?,?,?,0,?,?)
-        ON CONFLICT(household_id) DO UPDATE SET phone_primary = excluded.phone_primary, phone_secondary = excluded.phone_secondary, origin_area = excluded.origin_area, abroad_country = excluded.abroad_country,
+      stmt(c.env, `INSERT INTO household_profile (household_id, phone_primary, phone_secondary, origin_area, abroad_country, landmark, war_damage, needs_review, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,0,?,?)
+        ON CONFLICT(household_id) DO UPDATE SET phone_primary = excluded.phone_primary, phone_secondary = excluded.phone_secondary, origin_area = excluded.origin_area, abroad_country = excluded.abroad_country, landmark = excluded.landmark,
         war_damage = excluded.war_damage, needs_review = 0, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-        id, p.phonePrimary, p.phoneSecondary, p.originArea, p.abroadCountry, p.warDamage, a.userId, nowIso()),
+        id, p.phonePrimary, p.phoneSecondary, p.originArea, p.abroadCountry, p.landmark, p.warDamage, a.userId, nowIso()),
       auditStmt(c.env, a.userId, 'profile.update', 'household', id),
     ]);
     return c.json(await profileFor(c.env, a, id, branchId));

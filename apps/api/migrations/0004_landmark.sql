@@ -1,0 +1,1 @@
+ALTER TABLE `household_profile` ADD `landmark` text;

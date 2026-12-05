@@ -145,6 +145,8 @@ export const householdProfileSchema = z.object({
   phoneSecondary: phoneOpt,
   originArea: z.string().trim().max(40, 'اكتب اسم المنطقة فقط').nullable().default(null),
   abroadCountry: z.string().trim().max(40, 'اسم الدولة طويل جدًا').nullable().default(null),
+  /** D40: a nearby public landmark (mosque, school, roundabout). Never a house number or coordinates. */
+  landmark: z.string().trim().max(60, 'اكتب معلمًا قريبًا فقط').nullable().default(null),
   warDamage: z.enum(WAR_DAMAGE).nullable().default(null),
 });
 export const householdAdminSchema = z.object({
@@ -209,11 +211,11 @@ export const notifySchema = z.object({
 });
 
 // ---------- D37: export with chosen columns ----------
-export const EXPORT_COLUMNS = ['branch', 'head', 'members', 'children', 'governorate', 'area', 'living', 'needs', 'phone', 'phone2', 'priority', 'warDamage', 'origin', 'abroad', 'healthCases', 'notes'] as const;
+export const EXPORT_COLUMNS = ['branch', 'head', 'members', 'children', 'governorate', 'area', 'living', 'needs', 'phone', 'phone2', 'priority', 'warDamage', 'origin', 'landmark', 'abroad', 'healthCases', 'notes'] as const;
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
 export const EXPORT_COLUMN_LABELS: Record<ExportColumn, string> = {
   branch: 'الفرع', head: 'رب الأسرة', members: 'عدد الأفراد', children: 'أطفال دون 16', governorate: 'المحافظة', area: 'المنطقة', living: 'مكان السكن', needs: 'الاحتياجات',
-  phone: 'الهاتف', phone2: 'هاتف بديل', priority: 'الأولوية', warDamage: 'أضرار البيت', origin: 'المنطقة الأصلية', abroad: 'دولة الاغتراب', healthCases: 'حالات صحية', notes: 'ملاحظات إدارية',
+  phone: 'الهاتف', phone2: 'هاتف بديل', priority: 'الأولوية', warDamage: 'أضرار البيت', origin: 'المنطقة الأصلية', landmark: 'أقرب معلم', abroad: 'دولة الاغتراب', healthCases: 'حالات صحية', notes: 'ملاحظات إدارية',
 };
 
 export type AnnouncementInput = z.infer<typeof announcementSchema>;

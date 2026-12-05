@@ -4,14 +4,15 @@ import { api, makeUser, seedRegistry, B1, B2 } from './helpers';
 
 beforeAll(seedRegistry);
 const count = async (sql: string, ...p: unknown[]) => (await env.DB.prepare(sql).bind(...p).first<{ n: number }>())!.n;
-const profile = { phonePrimary: '0599123456', phoneSecondary: null, originArea: 'بيت حانون', abroadCountry: null, warDamage: 'partial' };
+const profile = { phonePrimary: '0599123456', phoneSecondary: null, originArea: 'بيت حانون', abroadCountry: null, landmark: 'قرب مسجد الهدى', warDamage: 'partial' };
 
 describe('household profile and priority', () => {
   it('the head edits contact and damage; admin fields stay hidden from them', async () => {
     const head = await makeUser('head', { personId: 'p-f2' });
     expect((await api('/households/h-2/profile', { method: 'PUT', token: head.token, body: profile })).status).toBe(200);
     const mine = (await api('/households/h-2/profile', { token: head.token })).json;
-    expect(mine).toMatchObject({ phonePrimary: '0599123456', warDamage: 'partial', originArea: 'بيت حانون' });
+    expect(mine).toMatchObject({ phonePrimary: '0599123456', warDamage: 'partial', originArea: 'بيت حانون', landmark: 'قرب مسجد الهدى' });
+    expect((await api('/households/h-2/profile', { method: 'PUT', token: head.token, body: { ...profile, landmark: 'ش'.repeat(61) } })).json.fields.landmark).toBeTruthy();
     expect(mine.admin).toBeUndefined();
     expect((await api('/households/h-1/profile', { method: 'PUT', token: head.token, body: profile })).status).toBe(403);
     const bad = await api('/households/h-2/profile', { method: 'PUT', token: head.token, body: { ...profile, phonePrimary: 'abc' } });
@@ -182,9 +183,10 @@ describe('completeness, needs bands, export columns, family file, occupation', (
   });
   it('exports chosen columns and ignores unknown ones', async () => {
     const hc = await makeUser('high_committee');
-    const r = await api('/admin/export?kind=households&cols=head,phone,priority,bogus', { token: hc.token });
+    const r = await api('/admin/export?kind=households&cols=head,phone,priority,landmark,bogus', { token: hc.token });
     const lines = String(r.json).replace('﻿', '').split('\r\n');
-    expect(lines[0]).toBe('رب الأسرة,الهاتف,الأولوية');
+    expect(lines[0]).toBe('رب الأسرة,الهاتف,الأولوية,أقرب معلم');
+    expect(lines.some((l) => l.includes('قرب مسجد الهدى'))).toBe(true);
     expect(lines.some((l) => l.includes('0599123456'))).toBe(true);
   });
   it('the family file is for the high committee and is audited', async () => {

@@ -457,7 +457,7 @@ export const admin = new Hono<AppEnv>()
       const rows = await all<Record<string, string | number | null>>(c.env, `SELECT b.name AS branch, p.full_name AS head,
           (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members,
           (SELECT COUNT(*) FROM household_members hm JOIN persons x ON x.id = hm.person_id WHERE hm.household_id = h.id AND x.vital_status = 'alive' AND x.birth_date > date('now', '-16 years')) AS children,
-          s.governorate, s.area, s.status AS living, s.needs, pr.phone_primary AS phone, pr.phone_secondary AS phone2, pr.priority, pr.war_damage AS warDamage, pr.origin_area AS origin, pr.abroad_country AS abroad,
+          s.governorate, s.area, s.status AS living, s.needs, pr.phone_primary AS phone, pr.phone_secondary AS phone2, pr.priority, pr.war_damage AS warDamage, pr.origin_area AS origin, pr.landmark, pr.abroad_country AS abroad,
           (SELECT COUNT(*) FROM person_health ph JOIN household_members hm ON hm.person_id = ph.person_id WHERE hm.household_id = h.id AND (ph.chronic_illness IS NOT NULL OR ph.disability IS NOT NULL OR ph.war_injury IS NOT NULL)) AS healthCases,
           pr.admin_notes AS notes
         FROM households h JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id

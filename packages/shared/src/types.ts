@@ -46,7 +46,7 @@ export type PersonHealth = { chronicIllness: string | null; disability: string |
 export type PrioritySuggestion = { priority: 1 | 2 | 3 | 4 | 5; score: number; reasons: string[] };
 export type HouseholdProfile = {
   householdId: string;
-  phonePrimary: string | null; phoneSecondary: string | null; originArea: string | null; abroadCountry: string | null;
+  phonePrimary: string | null; phoneSecondary: string | null; originArea: string | null; abroadCountry: string | null; landmark: string | null;
   warDamage: 'none' | 'minor' | 'partial' | 'total' | null; needsReview: boolean; updatedAt: string | null;
   /** Admin-only fields; absent for the household itself. */
   admin?: { priority: number | null; adminNotes: string | null; suggested: PrioritySuggestion };

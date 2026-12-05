@@ -18,7 +18,7 @@ export function ProfileCard({ householdId, canEdit, canSetPriority }: { househol
   const q = useQuery({ queryKey: ['profile', householdId], queryFn: () => api<HouseholdProfile>(`/households/${householdId}/profile`) });
   if (q.isLoading || q.isError || !q.data) return null;
   const p = q.data; const ad = p.admin;
-  const empty = !p.phonePrimary && !p.originArea && !p.warDamage && !p.abroadCountry;
+  const empty = !p.phonePrimary && !p.originArea && !p.warDamage && !p.abroadCountry && !p.landmark;
   return (
     <Card style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -29,6 +29,7 @@ export function ProfileCard({ householdId, canEdit, canSetPriority }: { househol
         <>
           {p.phonePrimary ? <Text>الهاتف: <Text style={{ writingDirection: 'ltr' }} selectable>{p.phonePrimary}</Text>{p.phoneSecondary ? <Text> · بديل: <Text style={{ writingDirection: 'ltr' }} selectable>{p.phoneSecondary}</Text></Text> : null}</Text> : null}
           {p.originArea ? <Text>المنطقة الأصلية: {p.originArea}</Text> : null}
+          {p.landmark ? <Text>أقرب معلم: {p.landmark}</Text> : null}
           {p.abroadCountry ? <Text>دولة الاغتراب: {p.abroadCountry}</Text> : null}
           {p.warDamage ? <Text>البيت: {WAR_DAMAGE_LABELS[p.warDamage]}</Text> : null}
         </>

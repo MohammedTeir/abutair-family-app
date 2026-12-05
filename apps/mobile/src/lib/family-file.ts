@@ -35,7 +35,7 @@ export function familyFileHtml(f: FamilyFile): string {
     <div class="meta">الفرع: ${esc(h.branchName)} · أُعدّ في ${esc(f.generatedAt.slice(0, 10))} · عدد الأفراد ${people.length}</div>
     <div class="warn">سري: يحتوي بيانات صحية وأرقام تواصل. للجنة العائلة والجهة المانحة المعنية فقط، ولا يُنشر.</div>
     <table class="kv">
-      ${kv('الهاتف', pr?.phonePrimary)}${kv('هاتف بديل', pr?.phoneSecondary)}${kv('المنطقة الأصلية', pr?.originArea)}${kv('دولة الاغتراب', pr?.abroadCountry)}
+      ${kv('الهاتف', pr?.phonePrimary)}${kv('هاتف بديل', pr?.phoneSecondary)}${kv('المنطقة الأصلية', pr?.originArea)}${kv('أقرب معلم', pr?.landmark)}${kv('دولة الاغتراب', pr?.abroadCountry)}
       ${kv('أضرار البيت', pr?.warDamage ? WAR_DAMAGE_LABELS[pr.warDamage] : '')}
       ${kv('السكن الآن', st ? `${S[st.status] ?? ''} · ${[G[st.governorate], st.area].filter(Boolean).join('، ')}` : '')}
       ${kv('الاحتياجات', st?.needs.length ? st.needs.map((n) => N[n] ?? n).join('، ') : '')}

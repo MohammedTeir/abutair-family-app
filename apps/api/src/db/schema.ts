@@ -193,7 +193,7 @@ export const personHealth = sqliteTable('person_health', {
 export const householdProfile = sqliteTable('household_profile', {
   householdId: text('household_id').primaryKey().references(() => households.id, { onDelete: 'cascade' }),
   phonePrimary: text('phone_primary'), phoneSecondary: text('phone_secondary'),
-  originArea: text('origin_area'), abroadCountry: text('abroad_country'),
+  originArea: text('origin_area'), abroadCountry: text('abroad_country'), landmark: text('landmark'),
   warDamage: text('war_damage', { enum: ['none', 'minor', 'partial', 'total'] }),
   priority: integer('priority'), adminNotes: text('admin_notes'),
   needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),

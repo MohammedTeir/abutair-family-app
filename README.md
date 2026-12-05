@@ -54,7 +54,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `change_requests` | id, household_id, requested_by, kind, payload (JSON), status, decided_by, reason | Sensitive edits by heads of household |
 | `household_status` | household_id (PK), governorate, area (≤40 chars), status, needs (JSON array), note, updated_by, updated_at | Coarse area only (DESIGN D7, D23) |
 | `app_texts` | key (PK, `history`), body, updated_by, updated_at | Family history, written by the high committee (D26) |
-| `household_profile` | household_id (PK), phone_primary, phone_secondary, origin_area, abroad_country, war_damage, priority (1–5), admin_notes, needs_review | Priority and notes are admin-only (D31, D38) |
+| `household_profile` | household_id (PK), phone_primary, phone_secondary, origin_area, abroad_country, landmark (≤60, D40), war_damage, priority (1–5), admin_notes, needs_review | Priority and notes are admin-only (D31, D38) |
 | `person_health` | person_id (PK), chronic_illness, disability, war_injury, pregnant, needs_review | Sensitive; admin reads audited (D30) |
 | `aid_requests` | id, household_id, requested_by, type (financial/medical/damage), description, status (pending/approved/rejected/done), response | D34 |
 | `aid_campaigns`, `aid_recipients` | campaign: title, kind, date, place, branch_id (null = family-wide), status · recipient: campaign_id + household_id, status (pending/received/absent), note, notified_at, marked_by | D32 |
