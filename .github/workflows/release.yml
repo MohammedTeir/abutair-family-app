@@ -1,4 +1,4 @@
-# Release: tests → API deploy (Cloudflare) → signed Android APK + AAB → GitHub Release.
+# Release: tests → API deploy (Cloudflare) → signed Android APK + update.json → GitHub Release.
 # Start it with a tag (git tag v1.0.0 && git push origin v1.0.0) or from Actions → Release → Run workflow.
 # Secrets are created once on the owner's computer by scripts/setup-release-secrets.sh; nothing secret is in the repo.
 # Each credentialed job skips with a notice when its secrets are missing. Store upload is NOT done here (needs the
@@ -77,6 +77,9 @@ jobs:
       EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
       EXPO_PUBLIC_PRIVACY_URL: ${{ vars.PRIVACY_URL }}
       EXPO_PUBLIC_SUPPORT_URL: ${{ vars.SUPPORT_URL }}
+      # In-app updater (DESIGN D45): this build checks the latest GitHub Release for update.json.
+      EXPO_PUBLIC_SELF_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/update.json
+      MIN_VERSION_CODE: ${{ vars.MIN_VERSION_CODE }}
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -117,9 +120,11 @@ jobs:
       - name: Keystore to a temp file (deleted at the end)
         run: printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore" && echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
       - run: npx expo prebuild -p android --clean --no-install
-      - name: Build signed APK (direct install) and AAB (Play)
+      # APK only: this build carries the self-updater, which Google Play forbids (D45). A Play AAB is a
+      # separate build without EXPO_PUBLIC_SELF_UPDATE_URL (Phase 5).
+      - name: Build signed APK
         working-directory: apps/mobile/android
-        run: ./gradlew --no-daemon assembleRelease bundleRelease
+        run: ./gradlew --no-daemon assembleRelease
       - name: Check the APK is signed with the upload key, not the debug key
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
@@ -127,8 +132,19 @@ jobs:
           echo "$SIGNER"; [[ "$SIGNER" != *"Android Debug"* ]]
           mkdir -p "$RUNNER_TEMP/out"
           cp "$APK" "$RUNNER_TEMP/out/abutair-${VERSION#v}.apk"
-          cp android/app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/abutair-${VERSION#v}.aab"
-          (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS.txt)
+      - name: update.json for the in-app updater
+        run: |
+          V="${VERSION#v}"; F="$RUNNER_TEMP/out/abutair-$V.apk"
+          CODE=$(node -p 'require("./app.json").expo.android.versionCode')
+          [[ "$CODE" =~ ^[0-9]+$ ]] || { echo "::error::versionCode missing from app.json"; exit 1; }
+          node -e '
+            const [v, code, size, md5, min, repo] = process.argv.slice(1);
+            const m = { versionCode: +code, versionName: v,
+              apkUrl: `https://github.com/${repo}/releases/download/v${v}/abutair-${v}.apk`,
+              size: +size, md5, minVersionCode: +(min || 0) };
+            require("fs").writeFileSync(process.env.RUNNER_TEMP + "/out/update.json", JSON.stringify(m, null, 2));
+            console.log(m);' "$V" "$CODE" "$(stat -c %s "$F")" "$(md5sum "$F" | cut -d" " -f1)" "$MIN_VERSION_CODE" "$GITHUB_REPOSITORY"
+          (cd "$RUNNER_TEMP/out" && sha256sum *.apk update.json > SHA256SUMS.txt)
       - if: always()
         run: rm -f "$RUNNER_TEMP/upload.keystore" google-services.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -150,4 +166,4 @@ jobs:
         run: |
           TAG="v${VERSION#v}"
           gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "عائلة أبو طير $TAG" \
-            --notes "نسخة أندرويد ${TAG}. ملف APK للتثبيت المباشر، وملف AAB لمتجر Google Play. تحقق من البصمة في SHA256SUMS.txt."
+            --notes "نسخة أندرويد ${TAG}. ملف APK للتثبيت المباشر، والتطبيق المثبّت يكتشف هذا الإصدار ويعرض التحديث. تحقق من البصمة في SHA256SUMS.txt."

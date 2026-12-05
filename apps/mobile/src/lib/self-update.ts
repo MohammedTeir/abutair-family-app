@@ -1,0 +1,150 @@
+// In-app update for the APK installed from GitHub Releases (DESIGN D45).
+// On only in builds made with EXPO_PUBLIC_SELF_UPDATE_URL (the GitHub release build), and only on
+// Android. A Google Play build must be made without it: Play forbids self-updating.
+import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { Directory, File, Paths, type DownloadTask } from 'expo-file-system';
+import * as Application from 'expo-application';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { apkName, dueForCheck, offerFor, parseManifest, partName, sweepNames, type UpdateOffer } from './self-update-core';
+
+const UPDATE_URL = process.env.EXPO_PUBLIC_SELF_UPDATE_URL ?? '';
+export const selfUpdateEnabled = Platform.OS === 'android' && UPDATE_URL.startsWith('https://');
+const LAST_CHECK = 'selfUpdate.lastCheck';
+const FLAG_GRANT_READ_URI_PERMISSION = 1;
+
+type Phase = 'idle' | 'available' | 'downloading' | 'paused' | 'ready' | 'error';
+type State = {
+  phase: Phase;
+  offer: UpdateOffer | null;
+  progress: number; // 0..1
+  error: string | null;
+  dismissed: boolean;
+};
+export const useSelfUpdate = create<State>(() => ({ phase: 'idle', offer: null, progress: 0, error: null, dismissed: false }));
+const set = useSelfUpdate.setState;
+let task: DownloadTask | null = null;
+
+const installedCode = (): number | null => {
+  const n = Number(Application.nativeBuildVersion);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+const dir = () => new Directory(Paths.cache, 'updates');
+
+function verified(file: File, size: number, md5: string): boolean {
+  try { return file.exists && file.size === size && file.md5 === md5; } catch { return false; }
+}
+
+// Launch: remove installed, stale and partial APKs to give the space back.
+function sweep() {
+  const d = dir();
+  if (!d.exists) return;
+  const entries = d.list();
+  const doomed = new Set(sweepNames(entries.map((e) => e.name), installedCode()));
+  for (const e of entries) if (doomed.has(e.name)) { try { e.delete(); } catch { /* next launch */ } }
+}
+
+export async function checkForUpdate(force = false) {
+  if (!selfUpdateEnabled || task) return;
+  const now = Date.now();
+  const last = Number(await AsyncStorage.getItem(LAST_CHECK)) || null;
+  if (!force && !dueForCheck(last, now)) return;
+  let raw: unknown;
+  try {
+    const r = await fetch(UPDATE_URL, { headers: { accept: 'application/json' }, cache: 'no-store' });
+    if (!r.ok) return;
+    raw = await r.json();
+  } catch { return; } // offline: try again next time
+  await AsyncStorage.setItem(LAST_CHECK, String(now));
+  const offer = offerFor(parseManifest(raw), installedCode());
+  if (!offer) { set({ phase: 'idle', offer: null }); return; }
+  const m = offer.manifest;
+  const ready = verified(new File(dir(), apkName(m.versionCode)), m.size, m.md5);
+  set({ offer, phase: ready ? 'ready' : 'available', progress: ready ? 1 : 0, error: null });
+}
+
+export async function startDownload() {
+  const offer = useSelfUpdate.getState().offer;
+  if (!offer || task) return;
+  const m = offer.manifest;
+  const d = dir();
+  if (!d.exists) d.create({ intermediates: true });
+  const part = new File(d, partName(m.versionCode));
+  if (part.exists) part.delete();
+  set({ phase: 'downloading', progress: 0, error: null });
+  task = File.createDownloadTask(m.apkUrl, part, {
+    onProgress: ({ bytesWritten, totalBytes }) => set({ progress: Math.min(1, bytesWritten / (totalBytes > 0 ? totalBytes : m.size)) }),
+  });
+  await run(() => task!.downloadAsync());
+}
+
+export async function pauseDownload() {
+  if (!task) return;
+  await task.pauseAsync().catch(() => {});
+  set({ phase: 'paused' });
+}
+
+export async function resumeDownload() {
+  if (!task) return startDownload();
+  set({ phase: 'downloading', error: null });
+  await run(() => task!.resumeAsync());
+}
+
+async function run(step: () => Promise<File | null>) {
+  const m = useSelfUpdate.getState().offer!.manifest;
+  try {
+    const file = await step();
+    if (!file) return; // paused
+    task = null;
+    if (!verified(file, m.size, m.md5)) {
+      try { file.delete(); } catch { /* swept next launch */ }
+      set({ phase: 'error', error: 'وصل الملف ناقصًا أو تالفًا. حاول مرة أخرى.' });
+      return;
+    }
+    file.rename(apkName(m.versionCode));
+    set({ phase: 'ready', progress: 1 });
+  } catch {
+    task = null;
+    set({ phase: 'error', error: 'انقطع التحميل. تأكد من الاتصال وحاول مرة أخرى.' });
+  }
+}
+
+export async function cancelDownload() {
+  task?.cancel();
+  task = null;
+  const m = useSelfUpdate.getState().offer?.manifest;
+  if (m) { const p = new File(dir(), partName(m.versionCode)); try { if (p.exists) p.delete(); } catch { /* swept */ } }
+  set({ phase: 'available', progress: 0 });
+}
+
+// Hands the APK to Android's installer. Android asks the user to allow installs from this app the
+// first time (the permission is asked at the moment it is needed), and refuses any APK not signed
+// with the same key as the installed app. The app is closed by the install; the next launch
+// deletes the APK (sweep).
+export async function installUpdate() {
+  const m = useSelfUpdate.getState().offer?.manifest;
+  if (!m) return;
+  const file = new File(dir(), apkName(m.versionCode));
+  if (!verified(file, m.size, m.md5)) { try { if (file.exists) file.delete(); } catch { /* swept */ } set({ phase: 'available', progress: 0 }); return; }
+  try {
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: file.contentUri,
+      type: 'application/vnd.android.package-archive',
+      flags: FLAG_GRANT_READ_URI_PERMISSION,
+    });
+  } catch {
+    set({ error: 'تعذر فتح شاشة التثبيت.' });
+  }
+}
+
+export const dismissUpdate = () => set({ dismissed: true });
+
+let started = false;
+export function initSelfUpdate() {
+  if (!selfUpdateEnabled || started) return;
+  started = true;
+  try { sweep(); } catch { /* never block launch */ }
+  checkForUpdate().catch(() => {});
+  AppState.addEventListener('change', (s) => { if (s === 'active') checkForUpdate().catch(() => {}); });
+}

@@ -202,13 +202,13 @@ Cloudflare, once (`cd apps/api && npx wrangler login`):
 npx wrangler d1 create abutair            # → repository variable D1_DATABASE_ID
 npx wrangler kv namespace create CACHE    # → repository variable KV_NAMESPACE_ID
 ```
-Repository **variables** (Settings → Secrets and variables → Actions → Variables): `API_URL` (production API, `https://…`), `D1_DATABASE_ID`, `KV_NAMESPACE_ID`, and optionally `PRIVACY_URL` and `SUPPORT_URL` (shown in the app's settings). Optional secret `GOOGLE_SERVICES_JSON_BASE64` (free Firebase project, package `ps.abutair.family`) for Android push.
+Repository **variables** (Settings → Secrets and variables → Actions → Variables): `API_URL` (production API, `https://…`), `D1_DATABASE_ID`, `KV_NAMESPACE_ID`, and optionally `PRIVACY_URL` and `SUPPORT_URL` (shown in the app's settings) and `MIN_VERSION_CODE` (forced update). Optional secret `GOOGLE_SERVICES_JSON_BASE64` (free Firebase project, package `ps.abutair.family`) for Android push.
 
-**Each release:** `git tag v1.0.0 && git push origin v1.0.0`, or Actions → Release → Run workflow. The workflow:
+**Each release:** Actions → Release → Run workflow → type the version (`1.0.1`), or `git tag v1.0.1 && git push origin v1.0.1`. A manual run creates the tag itself when it publishes. The version must be higher each time. The workflow:
 1. runs CI (types, all tests, lint);
 2. deploys the API: D1 migrations (never the seed), `wrangler deploy --env production`, and sets `JWT_SECRET`/`ID_ENC_KEY` on the Worker **only if missing** (an existing key is never replaced). Skipped with a notice while Cloudflare secrets or ids are missing;
-3. builds a signed APK and AAB with Gradle on the runner (no paid build service), refusing to build without the upload key or with a placeholder `API_URL`, and checks the APK is not debug-signed;
-4. publishes a GitHub Release with the APK, AAB and `SHA256SUMS.txt`. **The repository is public, so anyone can download the APK**; it shows nothing without an approved account.
+3. builds a signed APK with Gradle on the runner (no paid build service), refusing to build without the upload key or with a placeholder `API_URL`, and checks the APK is not debug-signed;
+4. publishes a GitHub Release with the APK, `update.json` and `SHA256SUMS.txt`. Installed apps read `update.json` and offer the update (DESIGN D45): size shown first, download on tap, Android's installer, APK deleted at the next launch. To force everyone below a build to update (a security fix), set the repository variable `MIN_VERSION_CODE` (each build's versionCode is 1000 + the workflow run number, shown in the run log and in `update.json`). **The repository is public, so anyone can download the APK**; it shows nothing without an approved account.
 
 Not automated on purpose: Play Store upload and iOS (Phase 5: owner's go, a Google Play account, an Apple Developer account and a macOS runner).
 

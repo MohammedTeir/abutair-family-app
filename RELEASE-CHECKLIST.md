@@ -25,6 +25,8 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 - ⬜ Repository variables `API_URL`, `D1_DATABASE_ID`, `KV_NAMESPACE_ID`; secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
 - ⬜ Optional: `GOOGLE_SERVICES_JSON_BASE64` for Android push (test on a device)
 - ⬜ First run of the Release workflow watched end to end (never run yet)
+- ⬜ In-app update (D45) tried on a real phone: install v1.0.0, publish v1.0.1, the prompt appears, download, Android's "allow installs from this app" prompt, install, the APK is gone afterwards
+- ⬜ A Google Play build (Phase 5) is made **without** `EXPO_PUBLIC_SELF_UPDATE_URL` (no self-update, no `REQUEST_INSTALL_PACKAGES`)
 - ✅ Workflows pinned to commit hashes; no secrets in the repo; the API deploy never replaces an existing `ID_ENC_KEY`
 
 ## Backend (Cloudflare)

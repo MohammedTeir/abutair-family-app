@@ -80,7 +80,8 @@
         }
       ],
       "expo-font",
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "./plugins/with-self-update"
     ],
     "experiments": {
       "typedRoutes": true,

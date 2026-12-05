@@ -13,6 +13,8 @@ import '@/lib/net';
 import { useMe } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { ToastHost } from '@/components/toast';
+import { UpdateBanner } from '@/components/update-banner';
+import { initSelfUpdate } from '@/lib/self-update';
 import { font } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -39,6 +41,7 @@ function Gate() {
         <Stack.Protected guard={signedIn && !active}><Stack.Screen name="(onboarding)" /></Stack.Protected>
         <Stack.Protected guard={active}><Stack.Screen name="(app)" /></Stack.Protected>
       </Stack>
+      <UpdateBanner />
       <ToastHost />
     </ThemeProvider>
   );
@@ -48,7 +51,7 @@ export default function RootLayout() {
   const [fontsLoaded] = useFonts({ IBMPlexSansArabic_400Regular, IBMPlexSansArabic_500Medium, IBMPlexSansArabic_700Bold });
   const load = useSession((s) => s.load);
   const loadOutbox = useOutbox((s) => s.load);
-  useEffect(() => { load(); loadOutbox(); }, [load, loadOutbox]);
+  useEffect(() => { load(); loadOutbox(); initSelfUpdate(); }, [load, loadOutbox]);
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
