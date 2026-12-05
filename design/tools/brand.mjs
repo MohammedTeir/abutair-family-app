@@ -1,6 +1,6 @@
 // NOTE (2026-12-05): icon, adaptive icon, splash and in-app logo now come from the family's logo via
 // design/tools/logo-assets.py. Running this script would overwrite them with the old placeholder;
-// it is kept only for notification-icon.png.
+// The notification icon now comes from design/tools/notification-icon.mjs (D20). Kept for history only.
 // Brand mark: the Gazan arch (قنطرة) sheltering an olive tree. Renders every store/launcher asset.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

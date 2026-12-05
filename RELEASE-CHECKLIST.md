@@ -7,7 +7,7 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 ## Accounts and identity
 - ⬜ Apple Developer account (organization or individual) and Google Play Console account: owner
 - ⬜ Confirm bundle ID `ps.abutair.family` (app.json)
-- ✅ Family logo applied at all sizes from a 1254 px source (D19)
+- ✅ Family logo applied at all sizes from a 1254 px source (D19); notification icon drawn from it (D20)
 - ⬜ Apple: request **Unlisted App distribution** (a private family app may be rejected as "not for the general public" otherwise)
 
 ## Policy items in the app

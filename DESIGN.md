@@ -32,6 +32,7 @@
 | D16 | No photos in v1 (no R2 bucket, no camera or photo-library permission) | Photos of minors and widows are the most sensitive data in the app; v1 ships without them. Adding them later needs: R2 private bucket, signed URLs, consent wording, and new privacy labels |
 | D17 | Nested stacks (admin, account) use one shared header with an explicit back button | Found in Phase 4 screenshots: the parent stack printed the folder name ("admin") above the Arabic title |
 | D19 | The family's own logo is the app icon, splash and welcome mark, used unchanged | Owner request. Source 1254 px (2026-12-05); the white outside the gold ring is cut away to transparency by a circle fit, nothing inside is redrawn or recoloured. Icon and Android adaptive background are white to match the logo's own white disc (`design/tools/logo-assets.py`) |
+| D20 | Notification icon: the two figures whose raised arms form a roof, taken from the centre of the logo (option B, chosen 2026-12-05) | Android needs a one-colour shape readable at 24 dp; the full emblem and a handshake were tried and became blobs at that size. Source `design/notification/b-family-roof.svg`, render with `design/tools/notification-icon.mjs` |
 | D18 | Export runs on the phone (CSV → share sheet), never by email or a server link | No web admin (D13); the file is deleted from the app cache after sharing; national ID numbers are never exported |
 | D12 | Built for weak networks: cached content readable offline, queued writes, a data-saver mode, images loaded on tap in data-saver | Intermittent power and internet |
 
@@ -169,7 +170,7 @@ RTL: `I18nManager.forceRTL(true)` at startup. Directional icons (back, chevrons,
 ## 9. Open items and assumptions to verify
 - SMS OTP delivery to Palestinian numbers (Jawwal, Ooredoo) is unverified. Plan B: WhatsApp OTP (Twilio Verify) or invite codes only. **Needs a real test from Gaza.**
 - Apple may treat a single-family app as not for the general public (Guideline 4.2 / 3.2). Plan: request **Unlisted App distribution**. Check the current guidelines before Phase 5.
-- Logo: family logo in use (D19), sharp at every store size. The name «عائلة أبو طير» is small at home-screen size (48 px), which is normal for a detailed emblem. Notification icon is still the olive-tree glyph: Android needs a one-colour shape that reads at 24 dp, and the full emblem is too detailed for that. A simplified mark would need the owner's approval.
+- Logo: family logo in use (D19), sharp at every store size. The name «عائلة أبو طير» is small at home-screen size (48 px), which is normal for a detailed emblem. Notification icon: simplified mark from the logo (D20).
 - Backend is Cloudflare (D14). What Cloudflare does not provide, and still comes from outside: **SMS/WhatsApp OTP** (e.g. Twilio Verify), **push delivery** (Expo push service → APNs/FCM), **crash reports** (Sentry), and the stores. D1 has no row-level security, so **every authorization check lives in the Worker** and is covered by tests per role.
 - Existing data is PostgreSQL; D1 is SQLite. The import script transforms types (UUIDs, timestamps, enums) once. Verify on the real schema when the owner shares it.
 - Durable Objects and some limits depend on the Cloudflare plan (Workers Paid is about $5/month). Verify current pricing before Phase 5.
