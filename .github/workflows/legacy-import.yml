@@ -1,0 +1,102 @@
+# D51: one-time import of the old system's records into production (owner request 2026-12-05).
+# Started by hand only: Actions → Legacy import → Run workflow.
+#   dry-run (default): reads the old database, builds the SQL, runs it on an empty local copy of the schema and checks
+#                      the counts. Writes nothing to production.
+#   apply:             the same, then backs up the position (Time Travel bookmark), runs the SQL on production (all or
+#                      nothing), checks the counts and clears the census cache. Needs the word IMPORT in "confirm".
+# This repository is public, so its logs are public: every command's output goes to a temp file, the log shows pass or
+# fail only (no names, numbers or counts), nothing is uploaded, and the SQL file is deleted at the end.
+# Needs the secret LEGACY_DATABASE_URL, set by the owner from their own terminal: gh secret set LEGACY_DATABASE_URL
+# (delete it after the import: gh secret delete LEGACY_DATABASE_URL).
+name: Legacy import
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run (writes nothing) or apply (writes to production)'
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      confirm:
+        description: 'For apply only: type IMPORT'
+        required: false
+        default: ''
+concurrency: { group: release, cancel-in-progress: false }
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+      KV_NAMESPACE_ID: ${{ vars.KV_NAMESPACE_ID }}
+      ID_ENC_KEY: ${{ secrets.ID_ENC_KEY }}
+      LEGACY_DATABASE_URL: ${{ secrets.LEGACY_DATABASE_URL }}
+      MODE: ${{ inputs.mode }}
+      CONFIRM: ${{ inputs.confirm }}
+    defaults: { run: { working-directory: apps/api } }
+    steps:
+      - name: Check secrets and confirmation
+        working-directory: .
+        run: |
+          missing=""
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID D1_DATABASE_ID KV_NAMESPACE_ID ID_ENC_KEY LEGACY_DATABASE_URL; do [ -n "${!v}" ] || missing="$missing $v"; done
+          [ -z "$missing" ] || { echo "::error::Missing:$missing. LEGACY_DATABASE_URL: run gh secret set LEGACY_DATABASE_URL on your computer"; exit 1; }
+          if [ "$MODE" = "apply" ] && [ "$CONFIRM" != "IMPORT" ]; then echo "::error::apply needs the word IMPORT in confirm"; exit 1; fi
+          echo "mode: $MODE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - working-directory: .
+        run: npm ci > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -20 "$RUNNER_TEMP/npm.log"; exit 1; }
+      - name: Put the real database ids into the config (not committed)
+        run: |
+          sed -i "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/g; s/00000000000000000000000000000000/${KV_NAMESPACE_ID}/g; /\"r2_buckets\"/d" wrangler.jsonc
+          ! grep -q '00000000-0000-0000-0000-000000000000\|"00000000000000000000000000000000"' wrangler.jsonc
+      - name: Production is ready (migrations 0012-0014) and has no families of its own
+        run: |
+          T="$RUNNER_TEMP"
+          npx wrangler d1 execute abutair --remote --env production --json --command "$(node scripts/legacy-import/check.mjs schema-sql)" > "$T/schema.json" 2> "$T/w.log" \
+            || { echo "::error::Could not read production (see the Cloudflare token and D1_DATABASE_ID)"; exit 1; }
+          node scripts/legacy-import/check.mjs schema "$T/schema.json"
+      - name: Read the old database and build the SQL (nothing printed)
+        run: node scripts/legacy-import/run.mjs --out "$RUNNER_TEMP/import.sql" --expected "$RUNNER_TEMP/expected.json"
+      - name: Run it on an empty local copy of the schema and check the counts
+        run: |
+          T="$RUNNER_TEMP"
+          npx wrangler d1 migrations apply abutair --local --env production > "$T/w.log" 2>&1 || { echo "::error::local migrations failed"; exit 1; }
+          npx wrangler d1 execute abutair --local --env production --file "$T/import.sql" > "$T/w.log" 2>&1 || { echo "::error::The SQL failed on the local copy. Nothing was written to production."; exit 1; }
+          npx wrangler d1 execute abutair --local --env production --json --command "$(node scripts/legacy-import/check.mjs count-sql)" > "$T/local.json" 2> "$T/w.log"
+          node scripts/legacy-import/check.mjs counts "$T/local.json" "$T/expected.json"
+      - name: Back-up position before writing (Time Travel bookmark)
+        if: inputs.mode == 'apply'
+        run: |
+          npx wrangler d1 time-travel info abutair --env production --json > "$RUNNER_TEMP/tt.json" 2> "$RUNNER_TEMP/w.log" || { echo "::error::Could not read the Time Travel bookmark; stopping before any write"; exit 1; }
+          B=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(j.bookmark || "")' "$RUNNER_TEMP/tt.json")
+          [ -n "$B" ] || { echo "::error::No bookmark returned; stopping before any write"; exit 1; }
+          echo "To undo the import: npx wrangler d1 time-travel restore abutair --env production --bookmark=$B"
+      - name: Write to production (all or nothing)
+        if: inputs.mode == 'apply'
+        run: |
+          npx wrangler d1 execute abutair --remote --env production --yes --file "$RUNNER_TEMP/import.sql" > "$RUNNER_TEMP/w.log" 2>&1 \
+            || { echo "::error::The import failed and D1 rolled it back. Production is as it was. Re-run when ready."; exit 1; }
+          echo "written"
+      - name: Check production counts and clear the census cache
+        if: inputs.mode == 'apply'
+        run: |
+          T="$RUNNER_TEMP"
+          npx wrangler d1 execute abutair --remote --env production --json --command "$(node scripts/legacy-import/check.mjs count-sql)" > "$T/remote.json" 2> "$T/w.log"
+          node scripts/legacy-import/check.mjs counts "$T/remote.json" "$T/expected.json"
+          npx wrangler d1 execute abutair --remote --env production --json --command "$(node scripts/legacy-import/check.mjs branches-sql)" > "$T/branches.json" 2> "$T/w.log"
+          for key in census:all $(node scripts/legacy-import/check.mjs branch-ids "$T/branches.json" | sed 's/^/census:/'); do
+            npx wrangler kv key delete --namespace-id "$KV_NAMESPACE_ID" --remote "$key" > "$T/w.log" 2>&1 || true
+          done
+          echo "census cache cleared"
+      - name: Delete the SQL and every output file
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/*.sql "$RUNNER_TEMP"/*.json "$RUNNER_TEMP"/*.log; rm -rf .wrangler/state

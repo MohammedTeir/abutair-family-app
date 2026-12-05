@@ -238,10 +238,16 @@ npx wrangler d1 execute abutair --remote --command "UPDATE users SET role='high_
 ```
 After that, every role change is made in the app (Admin → المستخدمون والصلاحيات) and is audited.
 
-## 9. Importing the existing PostgreSQL database (after the app is built)
-1. Owner shares the **schema only** plus a few fake rows.
-2. We write `apps/api/scripts/import-postgres.ts`: it reads Postgres, maps it to the tables above, and prints a dry-run report (duplicates, orphans without a provider, households without a branch). The mapping is in `docs/legacy-system-analysis.md` §11. Legacy health and housing booleans are imported with `needs_review = 1` (DESIGN D38). Legacy vouchers map to `aid_campaigns` and `aid_recipients`; legacy requests to `aid_requests`.
-3. The owner runs it against production. Real data never passes through chat.
+## 9. Importing the old system's database (DESIGN D51)
+A one-time GitHub Actions job, **Legacy import** (`.github/workflows/legacy-import.yml`), started by hand. Code: `apps/api/scripts/legacy-import/` (`transform.mjs` maps rows, `sql.mjs` writes the SQL, `enc.mjs` encrypts like the Worker, `run.mjs` reads the old database, `check.mjs` checks without printing data). Test: `apps/api/test/legacy-import.test.ts` (fake rows).
+1. **Release first** (v1.0.2 or newer), so production has migrations 0012–0014. The job stops if they are missing.
+2. **Freeze the old system** (no more entries), or accept that later entries there are not imported.
+3. Change the old database password, then on your own computer: `gh secret set LEGACY_DATABASE_URL` and paste the new connection string at its prompt (never in chat or a file in the repo).
+4. Actions → Legacy import → Run workflow → `dry-run`. It writes nothing to production: it builds the SQL, runs it on an empty local copy of the schema and checks the counts. The log shows pass or fail only.
+5. If it passes: run again with `apply` and type `IMPORT` in confirm. The job prints a Time Travel bookmark first (the undo command is in the log), writes all or nothing, checks the counts, clears the census cache.
+6. Delete the secret: `gh secret delete LEGACY_DATABASE_URL`.
+
+The job refuses to run if production already has families registered through the app: merging them is the owner's decision. Running `apply` twice adds nothing (row IDs come from the old row IDs). Not imported: aid requests (start from zero), priority, the manual member counts, accounts and passwords (people join from the app: branch → name → this is me), orphan photos (the committee re-uploads them), displacement and housing text (the rep sets the current status).
 
 ## 10. Operations
 - **Audit:** Admin → سجل التدقيق, or `SELECT * FROM audit_log ORDER BY created_at DESC`.
