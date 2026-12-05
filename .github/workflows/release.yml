@@ -139,8 +139,8 @@ jobs:
       # separate build without EXPO_PUBLIC_SELF_UPDATE_URL (Phase 5).
       - name: Build signed APK
         working-directory: apps/mobile/android
-        # Phones only: arm64-v8a (current phones) and armeabi-v7a (older 32-bit phones, still common). x86 and x86_64 are for
-        # emulators and some Chromebooks and doubled the APK past 100 MB (v1.0.1: 112 MB, 53 MB of it x86 libraries).
+        # D50: phones only (also set by plugins/with-small-apk.js, which compresses the native libraries for this APK).
+        # v1.0.1 was 112 MB: 53 MB of x86 libraries and every library stored uncompressed.
         run: ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - name: Check the APK is signed with the upload key, not the debug key
         run: |
@@ -160,6 +160,8 @@ jobs:
           echo "native ABIs: $LIBS · size: $(( $(stat -c %s "$APK") / 1048576 )) MB"
           [[ "$LIBS" != *x86* ]] || { echo "::error::x86 libraries are in the APK; the architecture flag was ignored"; exit 1; }
           [[ "$LIBS" == *arm64-v8a* && "$LIBS" == *armeabi-v7a* ]] || { echo "::error::an ARM architecture is missing: $LIBS"; exit 1; }
+          STORED=$(unzip -v "$APK" 'lib/*' | awk '$2=="Stored"' | wc -l)
+          [[ "$STORED" == 0 ]] || { echo "::error::$STORED native libraries are stored uncompressed (expo.useLegacyPackaging not applied)"; exit 1; }
           mkdir -p "$RUNNER_TEMP/out"
           cp "$APK" "$RUNNER_TEMP/out/abutair-${VERSION#v}.apk"
       - name: update.json for the in-app updater

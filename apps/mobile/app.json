@@ -90,7 +90,8 @@
         }
       ],
       "./plugins/with-release-signing",
-      "./plugins/with-self-update"
+      "./plugins/with-self-update",
+      "./plugins/with-small-apk"
     ],
     "experiments": {
       "typedRoutes": true,
