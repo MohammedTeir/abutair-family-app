@@ -29,7 +29,7 @@ export class ChatRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket, code: number) { try { ws.close(code, 'closing'); } catch { /* already closed */ } }
 }
 
-async function isMember(env: Env, conversationId: string, userId: string) {
+export async function isMember(env: Env, conversationId: string, userId: string) {
   if (conversationId === FAMILY_CHANNEL_ID) return true; // every active user
   return !!(await first(env, 'SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?', conversationId, userId));
 }
@@ -53,7 +53,7 @@ export const social = new Hono<AppEnv>()
   .use('*', authed, active)
   .get('/announcements', async (c) => {
     const a = c.get('actor'); const kind = c.req.query('kind'); const before = c.req.query('before');
-    const rows = await all<Record<string, unknown>>(c.env, `SELECT an.id, an.kind, an.title, an.body, an.branch_id AS branchId, b.name AS branchName, an.created_at AS createdAt,
+    const rows = await all<Record<string, unknown>>(c.env, `SELECT an.id, an.kind, an.title, an.body, an.branch_id AS branchId, an.image_key AS imageId, an.author_id AS authorId, b.name AS branchName, an.created_at AS createdAt,
       COALESCE(p.full_name, 'اللجنة') AS authorName,
       (SELECT COUNT(*) FROM announcement_reactions r WHERE r.announcement_id = an.id AND r.kind = 'condolence') AS condolence,
       (SELECT COUNT(*) FROM announcement_reactions r WHERE r.announcement_id = an.id AND r.kind = 'congrats') AS congrats,
@@ -96,13 +96,14 @@ export const social = new Hono<AppEnv>()
     const a = c.get('actor');
     const rows = await all<Record<string, unknown>>(c.env, `SELECT cv.id, cv.kind,
         CASE WHEN cv.kind = 'direct' THEN (SELECT COALESCE(p.full_name, 'عضو') FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) ELSE cv.title END AS title,
-        (SELECT body FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS lastMessage,
+        CASE WHEN cv.kind = 'direct' THEN (SELECT p.photo_id FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) END AS photoId,
+        (SELECT CASE WHEN m.body = '' AND m.media_id IS NOT NULL THEN 'صورة' ELSE m.body END FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS lastMessage,
         (SELECT created_at FROM messages m WHERE m.conversation_id = cv.id ORDER BY m.created_at DESC LIMIT 1) AS lastAt,
         (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL AND m.sender_id != ? AND m.created_at > COALESCE(cm.last_read_at, '')) AS unread,
         COALESCE(cm.muted, 0) AS muted
       FROM conversations cv LEFT JOIN conversation_members cm ON cm.conversation_id = cv.id AND cm.user_id = ?
       WHERE cv.id = ? OR cm.user_id IS NOT NULL
-      ORDER BY cv.id = ? DESC, lastAt DESC`, a.userId, a.userId, a.userId, FAMILY_CHANNEL_ID, FAMILY_CHANNEL_ID);
+      ORDER BY cv.id = ? DESC, lastAt DESC`, a.userId, a.userId, a.userId, a.userId, FAMILY_CHANNEL_ID, FAMILY_CHANNEL_ID);
     return c.json(rows.map((r) => ({ ...r, muted: !!r.muted })));
   })
   .post('/conversations', async (c) => {
@@ -135,7 +136,7 @@ export const social = new Hono<AppEnv>()
     const a = c.get('actor'); const id = c.req.param('id');
     if (!(await isMember(c.env, id, a.userId))) throw forbidden();
     const before = c.req.query('before') ?? null;
-    const rows = await all(c.env, `SELECT m.id, m.conversation_id AS conversationId, COALESCE(m.sender_id, '') AS senderId, m.body, m.created_at AS createdAt, m.client_id AS clientId,
+    const rows = await all(c.env, `SELECT m.id, m.conversation_id AS conversationId, COALESCE(m.sender_id, '') AS senderId, m.body, m.created_at AS createdAt, m.client_id AS clientId, m.media_id AS mediaId, p.photo_id AS senderPhotoId,
         COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = m.sender_id ORDER BY created_at DESC LIMIT 1), 'حساب محذوف') AS senderName
       FROM messages m LEFT JOIN users u ON u.id = m.sender_id LEFT JOIN persons p ON p.id = u.person_id
       WHERE m.conversation_id = ? AND m.deleted_at IS NULL AND (? IS NULL OR m.created_at < ?)

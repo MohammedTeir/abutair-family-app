@@ -15,6 +15,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { ToastHost } from '@/components/toast';
 import { UpdateBanner } from '@/components/update-banner';
 import { initSelfUpdate } from '@/lib/self-update';
+import { usePrefs } from '@/lib/prefs';
 import { font } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -51,7 +52,7 @@ export default function RootLayout() {
   const [fontsLoaded] = useFonts({ IBMPlexSansArabic_400Regular, IBMPlexSansArabic_500Medium, IBMPlexSansArabic_700Bold });
   const load = useSession((s) => s.load);
   const loadOutbox = useOutbox((s) => s.load);
-  useEffect(() => { load(); loadOutbox(); initSelfUpdate(); }, [load, loadOutbox]);
+  useEffect(() => { load(); loadOutbox(); usePrefs.getState().load(); initSelfUpdate(); }, [load, loadOutbox]);
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

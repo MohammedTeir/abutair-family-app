@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import {
+  ageOn,
   registerSchema, questionLoginSchema, refreshSchema, joinSchema, normalizePhone, pushTokenSchema, KBA_LABELS, KBA_MAX_QUESTIONS, kbaMatch, type KbaKey,
   questionStartSchema, LOGIN_QUESTION_KEYS, LOGIN_QUESTION_LABELS, parseLooseDate, last4Digits, type LoginQuestionKey, type Role,
 } from '@abutair/shared';
 import type { AppEnv } from '../env';
-import { ApiError, body, parse, uid, nowIso } from '../lib/http';
+import { ApiError, body, parse, uid, nowIso, today } from '../lib/http';
 import { first, run, all, audit, stmt } from '../lib/db';
 import { issueTokens, rotateRefresh, authed, active } from '../lib/auth';
 import { sha256, decryptField } from '../lib/crypto';
@@ -179,11 +180,14 @@ export const auth = new Hono<AppEnv>()
   .get('/me', authed, async (c) => {
     const a = c.get('actor');
     const u = await first<Record<string, string | null>>(c.env,
-      `SELECT u.id, u.phone, u.role, u.status, u.branch_id, u.person_id, hm.household_id, p.full_name, b.name AS branch_name,
+      `SELECT u.id, u.phone, u.role, u.status, u.branch_id, u.person_id, hm.household_id, p.full_name, b.name AS branch_name, p.photo_id, p.gender, p.vital_status, p.birth_date,
         (SELECT full_name FROM join_requests WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1) AS requested_name,
         (SELECT status FROM join_requests WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1) AS join_status
        FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN household_members hm ON hm.person_id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.id = ?`, a.userId);
-    return c.json({ id: u!.id, phone: u!.phone, role: u!.role, status: u!.status, branchId: u!.branch_id, personId: u!.person_id, householdId: u!.household_id, fullName: u!.full_name ?? u!.requested_name, branchName: u!.branch_name, joinStatus: u!.join_status });
+    return c.json({ id: u!.id, phone: u!.phone, role: u!.role, status: u!.status, branchId: u!.branch_id, personId: u!.person_id, householdId: u!.household_id, fullName: u!.full_name ?? u!.requested_name, branchName: u!.branch_name, joinStatus: u!.join_status,
+      // D46: photos exist once the owner enabled R2; only an adult man with a registry record may add his own.
+      photos: !!c.env.MEDIA, photoId: u!.photo_id ?? null,
+      canHavePhoto: u!.gender === 'm' && u!.vital_status === 'alive' && (!u!.birth_date || ageOn(u!.birth_date, today()) >= 18) });
   })
   .post('/join', authed, async (c) => {
     const a = c.get('actor');

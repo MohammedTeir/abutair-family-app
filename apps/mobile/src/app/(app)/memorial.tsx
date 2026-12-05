@@ -7,7 +7,7 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Field } from '@/components/field';
 import { Button } from '@/components/button';
-import { Card, Chip, ChipRow, EmptyState, ErrorState, ListRow, SectionTitle, SkeletonList } from '@/components/ui';
+import { Avatar, Card, Chip, ChipRow, EmptyState, ErrorState, ListRow, SectionTitle, SkeletonList } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { anniversaryText } from '@/lib/memorial';
@@ -53,7 +53,7 @@ export default function Memorial() {
         : (
           <View>
             {items.map((r) => (
-              <ListRow key={r.id} icon={r.vitalStatus === 'martyr' ? 'martyr' : 'deceased'} title={r.fullName}
+              <ListRow key={r.id} icon={r.vitalStatus === 'martyr' ? 'martyr' : 'deceased'} leading={r.photoId ? <Avatar name={r.fullName} size={44} photoId={r.photoId} /> : undefined} title={r.fullName}
                 subtitle={[word(r), r.deathDate ? formatDate(r.deathDate) : 'التاريخ غير مسجل', r.branchName].filter(Boolean).join(' · ')}
                 onPress={() => router.push(`/tree/${r.id}`)} label={`${r.fullName}، ${word(r)}، عرض الشجرة`} />
             ))}

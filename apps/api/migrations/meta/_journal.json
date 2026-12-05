@@ -64,6 +64,13 @@
       "when": 1796480247794,
       "tag": "0009_login_question",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796491589754,
+      "tag": "0010_photos",
+      "breakpoints": true
     }
   ]
 }

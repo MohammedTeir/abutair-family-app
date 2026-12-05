@@ -35,7 +35,7 @@ export default function Chats() {
                 onPress={() => router.push(`/chat/${item.id}`)}
                 right={
                   <View style={{ alignItems: 'center', gap: 4 }}>
-                    {item.kind === 'direct' ? <Avatar name={item.title || 'عضو'} size={36} /> : null}
+                    {item.kind === 'direct' ? <Avatar name={item.title || 'عضو'} size={36} photoId={item.photoId} /> : null}
                     {item.muted ? <Icon name="mute" size={16} color={c.muted} /> : null}
                     {item.unread ? <View style={{ minWidth: 24, height: 24, borderRadius: 12, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><Text variant="caption" style={{ color: c.surface }}>{item.unread}</Text></View> : null}
                   </View>

@@ -41,11 +41,11 @@ export default function Home() {
           {unread ? <View style={[styles.dot, { backgroundColor: c.accent, borderColor: c.bg }]}><Text variant="caption" style={{ color: c.bg, fontSize: 10, lineHeight: 14 }}>{unread > 9 ? '9+' : unread}</Text></View> : null}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="الحساب والإعدادات" testID="home-avatar" onPress={() => router.push('/account')} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-          <Avatar name={me?.fullName ?? 'أ ط'} size={36} />
+          <Avatar name={me?.fullName ?? 'أ ط'} size={36} photoId={me?.photoId} />
         </Pressable>
       </View>
     ) });
-  }, [nav, me?.fullName, unread, c]);
+  }, [nav, me?.fullName, me?.photoId, unread, c]);
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.md }}>

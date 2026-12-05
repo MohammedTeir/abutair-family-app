@@ -28,6 +28,8 @@ export const persons = sqliteTable('persons', {
   tawjihiYear: integer('tawjihi_year'),
   tawjihiAvg: integer('tawjihi_avg_x10'),
   occupation: text('occupation'),
+  /** D46: photo (media id). Men only, enforced by the API: an adult with an account sets his own; a rep sets one for a deceased or martyr. */
+  photoId: text('photo_id'),
   createdAt: createdAt(),
   updatedAt: text('updated_at').notNull().default(now),
 }, (t) => [index('persons_father').on(t.fatherId), index('persons_mother').on(t.motherId), index('persons_name').on(t.fullName)]);
@@ -153,6 +155,8 @@ export const conversationMembers = sqliteTable('conversation_members', {
 export const messages = sqliteTable('messages', {
   id: id(), conversationId: text('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
   senderId: text('sender_id').references(() => users.id, { onDelete: 'set null' }), body: text('body').notNull(), clientId: text('client_id').notNull(),
+  /** D46: an image message (body may be empty). */
+  mediaId: text('media_id'),
   createdAt: createdAt(), deletedAt: text('deleted_at'),
 }, (t) => [index('msg_conv_created').on(t.conversationId, t.createdAt), uniqueIndex('msg_client').on(t.senderId, t.clientId)]);
 
@@ -162,7 +166,7 @@ export const blocks = sqliteTable('blocks', {
 }, (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] })]);
 
 export const reports = sqliteTable('reports', {
-  id: id(), reporterId: text('reporter_id').notNull(), messageId: text('message_id'), userId: text('user_id'), reason: text('reason').notNull(),
+  id: id(), reporterId: text('reporter_id').notNull(), messageId: text('message_id'), userId: text('user_id'), announcementId: text('announcement_id'), reason: text('reason').notNull(),
   status: text('status', { enum: ['open', 'closed'] }).notNull().default('open'), createdAt: createdAt(),
 });
 
@@ -243,3 +247,16 @@ export const notifications = sqliteTable('notifications', {
   title: text('title').notNull(), body: text('body').notNull().default(''), kind: text('kind').notNull(), refId: text('ref_id'),
   createdAt: createdAt(), readAt: text('read_at'),
 }, (t) => [index('notif_user').on(t.userId, t.createdAt)]);
+
+/** D46: every stored photo or document. The R2 object key is the id. `refId` points at what it belongs to
+ * (person, announcement, message, aid request); reads are authorised from that. Aid documents are AES-GCM encrypted. */
+export const media = sqliteTable('media', {
+  id: id(),
+  kind: text('kind', { enum: ['avatar', 'memorial', 'announcement', 'chat', 'aid_doc'] }).notNull(),
+  refId: text('ref_id').notNull(),
+  uploaderId: text('uploader_id'),
+  bytes: integer('bytes').notNull(),
+  encrypted: integer('encrypted', { mode: 'boolean' }).notNull().default(false),
+  createdAt: createdAt(),
+  deletedAt: text('deleted_at'),
+}, (t) => [index('media_ref').on(t.refId)]);

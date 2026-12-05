@@ -1,0 +1,120 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { env, SELF } from 'cloudflare:test';
+import { stripJpegMetadata } from '../src/lib/media';
+import { api, makeUser, seedRegistry, B1, B2 } from './helpers';
+
+beforeAll(seedRegistry);
+
+const seg = (marker: number, payload: number[]) => [0xff, marker, ((payload.length + 2) >> 8) & 0xff, (payload.length + 2) & 0xff, ...payload];
+const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+/** A JPEG-shaped fixture: JFIF, EXIF with a GPS tag, XMP, a comment, a quantisation table, then the scan. */
+export function fixtureJpeg(extra = 0) {
+  return new Uint8Array([
+    0xff, 0xd8,
+    ...seg(0xe0, ascii('JFIF\0\x01\x01\0\0\x01\0\x01\0\0')),
+    ...seg(0xe1, [...ascii('Exif\0\0'), ...ascii('GPSLatitude 31.5017 GPSLongitude 34.4668')]),
+    ...seg(0xe1, ascii('http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>gps</x:xmpmeta>')),
+    ...seg(0xfe, ascii('taken at home')),
+    ...seg(0xdb, new Array(65).fill(1)),
+    ...seg(0xda, [1, 1, 0, 0, 0x3f, 0]), ...new Array(16 + extra).fill(0x55),
+    0xff, 0xd9,
+  ]);
+}
+const text = (u: Uint8Array) => String.fromCharCode(...u);
+
+async function upload(path: string, token: string, bytes: Uint8Array | string, method = 'PUT') {
+  const res = await SELF.fetch(`https://api.test/v1${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'image/jpeg' }, body: bytes });
+  const t = await res.text(); let json: any = null; try { json = JSON.parse(t); } catch { json = t; }
+  return { status: res.status, json };
+}
+async function fetchMedia(id: string, token?: string) {
+  const res = await SELF.fetch(`https://api.test/v1/media/${id}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()), cache: res.headers.get('cache-control') };
+}
+
+describe('JPEG metadata stripping', () => {
+  it('removes EXIF (GPS), XMP and comments and keeps JFIF, tables and the scan', () => {
+    const src = fixtureJpeg();
+    const out = stripJpegMetadata(src);
+    expect(text(src)).toContain('GPSLatitude');
+    expect(text(out)).not.toMatch(/GPS|Exif|xmpmeta|taken at home/);
+    expect(text(out)).toContain('JFIF');
+    expect([...out.slice(-2)]).toEqual([0xff, 0xd9]);
+    expect(out.length).toBeLessThan(src.length);
+  });
+  it('refuses files that are not JPEG or are cut short', () => {
+    expect(() => stripJpegMetadata(new TextEncoder().encode('\x89PNG\r\n'))).toThrow();
+    expect(() => stripJpegMetadata(fixtureJpeg().slice(0, 30))).toThrow();
+  });
+});
+
+describe('own account photo (men only)', () => {
+  it('an adult man sets his photo; members see it without metadata; signed-out requests are refused', async () => {
+    const man = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    const r = await upload('/me/photo', man.token, fixtureJpeg());
+    expect(r.status).toBe(200);
+    const other = await makeUser('member', { branchId: B2 });
+    const got = await fetchMedia(r.json.photoId, other.token);
+    expect(got.status).toBe(200);
+    expect(text(got.bytes)).not.toContain('GPS');
+    expect(got.cache).toContain('immutable');
+    expect((await fetchMedia(r.json.photoId)).status).toBe(401);
+    const me = (await api('/me', { token: man.token })).json;
+    expect(me.photoId).toBe(r.json.photoId);
+  });
+  it('replacing the photo deletes the old one; removing clears it', async () => {
+    const man = await makeUser('member', { branchId: B2, personId: 'p-f2' });
+    const first = (await upload('/me/photo', man.token, fixtureJpeg())).json.photoId;
+    const second = (await upload('/me/photo', man.token, fixtureJpeg(4))).json.photoId;
+    expect(second).not.toBe(first);
+    expect((await fetchMedia(first, man.token)).status).toBe(404);
+    expect(await env.MEDIA.get(first)).toBeNull();
+    expect((await api('/me/photo', { method: 'DELETE', token: man.token })).status).toBe(200);
+    expect((await fetchMedia(second, man.token)).status).toBe(404);
+  });
+  it('refuses women, minors, accounts without a registry record, non-JPEG and oversized files', async () => {
+    const woman = await makeUser('member', { branchId: B1, personId: 'p-w2' });
+    expect((await upload('/me/photo', woman.token, fixtureJpeg())).json.error).toBe('photo_not_allowed');
+    const boy = await makeUser('member', { branchId: B1, personId: 'p-c1' });
+    expect((await upload('/me/photo', boy.token, fixtureJpeg())).json.error).toBe('photo_not_allowed');
+    const loose = await makeUser('member', { branchId: B1 });
+    expect((await upload('/me/photo', loose.token, fixtureJpeg())).status).toBe(409);
+    const man = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    expect((await upload('/me/photo', man.token, 'not an image')).status).toBe(415);
+    expect((await upload('/me/photo', man.token, fixtureJpeg(450_000))).status).toBe(413);
+  });
+});
+
+describe('memorial photo', () => {
+  it('the rep of the branch sets it for a male martyr; another branch rep and living people are refused', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1 });
+    const r = await upload('/admin/persons/p-f1/photo', rep.token, fixtureJpeg());
+    expect(r.status).toBe(200);
+    const other = await makeUser('branch_rep', { branchId: B2 });
+    expect((await upload('/admin/persons/p-f1/photo', other.token, fixtureJpeg())).status).toBe(403);
+    expect((await upload('/admin/persons/p-c3/photo', rep.token, fixtureJpeg())).status).toBe(400);
+    await env.DB.prepare(`INSERT OR IGNORE INTO persons (id, full_name, gender, vital_status) VALUES ('p-dw', 'متوفاة', 'f', 'deceased')`).run();
+    const hc = await makeUser('high_committee');
+    expect((await upload('/admin/persons/p-dw/photo', hc.token, fixtureJpeg())).json.error).toBe('photo_not_allowed');
+  });
+});
+
+describe('announcement image and moderation', () => {
+  it('only the author adds it; it follows the announcement branch; the high committee removes it', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1 });
+    const an = (await api('/announcements', { token: rep.token, body: { kind: 'graduation', title: 'تخرج تجريبي', body: '', branchId: B1 } })).json;
+    const other = await makeUser('branch_rep', { branchId: B1 });
+    expect((await upload(`/announcements/${an.id}/image`, other.token, fixtureJpeg())).status).toBe(403);
+    const img = (await upload(`/announcements/${an.id}/image`, rep.token, fixtureJpeg())).json.imageId;
+    const b1 = await makeUser('member', { branchId: B1 });
+    const b2 = await makeUser('member', { branchId: B2 });
+    expect((await fetchMedia(img, b1.token)).status).toBe(200);
+    expect((await fetchMedia(img, b2.token)).status).toBe(404);
+    const list = (await api('/announcements', { token: b1.token })).json;
+    expect(list.find((x: any) => x.id === an.id).imageId).toBe(img);
+    expect((await api(`/admin/media/${img}`, { method: 'DELETE', token: b1.token })).status).toBe(403);
+    const hc = await makeUser('high_committee');
+    expect((await api(`/admin/media/${img}`, { method: 'DELETE', token: hc.token })).status).toBe(200);
+    expect((await fetchMedia(img, b1.token)).status).toBe(404);
+  });
+});

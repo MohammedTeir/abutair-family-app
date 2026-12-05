@@ -55,6 +55,13 @@ jobs:
         run: |
           sed -i "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/g; s/00000000000000000000000000000000/${KV_NAMESPACE_ID}/g" wrangler.jsonc
           ! grep -q '00000000-0000-0000-0000-000000000000\|"00000000000000000000000000000000"' wrangler.jsonc
+      - name: Photos bucket only once the owner enabled R2 (D46; repository variable MEDIA_ENABLED=true)
+        if: steps.check.outputs.ok == 'true'
+        env:
+          MEDIA_ENABLED: ${{ vars.MEDIA_ENABLED }}
+        run: |
+          if [ "$MEDIA_ENABLED" = "true" ]; then echo "Photos on: binding the private bucket abutair-media"
+          else sed -i '/"r2_buckets"/d' wrangler.jsonc; echo "::notice::Photos off: R2 not enabled yet (README §8). The app hides photo features."; fi
       - name: Apply database migrations (never the local seed)
         if: steps.check.outputs.ok == 'true'
         run: npx wrangler d1 migrations apply abutair --remote --env production

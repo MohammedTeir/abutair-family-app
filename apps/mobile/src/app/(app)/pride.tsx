@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { PrideData } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
-import { EmptyState, ErrorState, ListRow, SectionTitle, SkeletonList, StatTile } from '@/components/ui';
+import { Avatar, EmptyState, ErrorState, ListRow, SectionTitle, SkeletonList, StatTile } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { EDUCATION } from '@/lib/labels';
 import { space } from '@/theme';
@@ -28,9 +28,9 @@ export default function Pride() {
               <StatTile value={d.counts.bachelor + d.counts.diploma} label="بكالوريوس ودبلوم" />
               <StatTile value={d.counts.tawjihiTop} label="توجيهي 90 فأعلى" />
             </View>
-            {d.hafiz.length ? <><SectionTitle>حفظة كتاب الله</SectionTitle>{d.hafiz.map((p) => <ListRow key={p.id} icon="quran" title={p.fullName} subtitle={p.branchName ?? undefined} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
-            {d.tawjihi.length ? <><SectionTitle>متفوقو الثانوية العامة</SectionTitle>{d.tawjihi.map((p) => <ListRow key={p.id} icon="graduation" title={p.fullName} subtitle={`التوجيهي ${p.year} · المعدل ${p.avg}${p.branchName ? ` · ${p.branchName}` : ''}`} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
-            {d.graduates.length ? <><SectionTitle>الشهادات الجامعية</SectionTitle>{d.graduates.map((p) => <ListRow key={p.id} icon="pride" title={p.fullName} subtitle={[EDUCATION[p.level], p.major, p.branchName].filter(Boolean).join(' · ')} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
+            {d.hafiz.length ? <><SectionTitle>حفظة كتاب الله</SectionTitle>{d.hafiz.map((p) => <ListRow key={p.id} icon="quran" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={p.branchName ?? undefined} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
+            {d.tawjihi.length ? <><SectionTitle>متفوقو الثانوية العامة</SectionTitle>{d.tawjihi.map((p) => <ListRow key={p.id} icon="graduation" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={`التوجيهي ${p.year} · المعدل ${p.avg}${p.branchName ? ` · ${p.branchName}` : ''}`} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
+            {d.graduates.length ? <><SectionTitle>الشهادات الجامعية</SectionTitle>{d.graduates.map((p) => <ListRow key={p.id} icon="pride" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={[EDUCATION[p.level], p.major, p.branchName].filter(Boolean).join(' · ')} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
             <Text variant="caption" color="muted">تظهر هنا معدلات التوجيهي من 90 فأعلى فقط. لإضافة إنجاز: «أسرتي ← طلب تعديل ← إضافة إنجاز».</Text>
           </>
         )}

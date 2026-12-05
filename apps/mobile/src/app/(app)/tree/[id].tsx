@@ -6,7 +6,7 @@ import type { FamilyTree, TreeNode } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
-import { ErrorState, Notice, SectionTitle, SkeletonList } from '@/components/ui';
+import { Avatar, ErrorState, Notice, SectionTitle, SkeletonList } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useTheme } from '@/hooks/use-theme';
 import { MIN_TOUCH, radius, space } from '@/theme';
@@ -80,6 +80,7 @@ function Node({ n, onPress, focus, compact, note }: { n: TreeNode; onPress?: () 
   const label = [n.fullName, vital, !n.isFamilyMember ? 'من خارج العائلة' : null, note].filter(Boolean).join('، ');
   const body = (
     <>
+      {n.photoId ? <Avatar name={n.fullName} size={focus ? 72 : compact ? 36 : 48} photoId={n.photoId} /> : null}
       <Text variant={focus ? 'title' : 'heading'} align="center" style={focus ? { color: c.onPrimaryContainer } : undefined}>{first}</Text>
       {rest && !compact ? <Text variant="caption" align="center" color={focus ? undefined : 'muted'} numberOfLines={2} style={focus ? { color: c.onPrimaryContainer } : undefined}>{rest}</Text> : null}
       {vital ? (

@@ -9,7 +9,7 @@
   // Replace database_id / KV id with the ids printed by `wrangler d1 create` / `wrangler kv namespace create` (README §8).
   "d1_databases": [{ "binding": "DB", "database_name": "abutair", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
   "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
-  
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "abutair-media" }],
   "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatRoom"] }],
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "IP_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }],
@@ -18,7 +18,7 @@
       "vars": { "APP_ENV": "production", "ORPHAN_MAX_AGE": "18" },
       "d1_databases": [{ "binding": "DB", "database_name": "abutair", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
       "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
-      
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "abutair-media" }],
       "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "IP_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }]
     }

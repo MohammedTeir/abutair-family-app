@@ -9,7 +9,7 @@ export class ApiError extends Error {
 }
 
 let refreshing: Promise<boolean> | null = null;
-async function refresh(): Promise<boolean> {
+export async function refresh(): Promise<boolean> {
   const t = useSession.getState().tokens;
   if (!t) return false;
   refreshing ??= (async () => {

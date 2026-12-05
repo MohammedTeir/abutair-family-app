@@ -80,6 +80,14 @@
         }
       ],
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": "يفتح التطبيق معرض الصور لتختار صورة واحدة بنفسك، ولا يقرأ باقي صورك."
+        }
+      ],
       "./plugins/with-release-signing",
       "./plugins/with-self-update"
     ],

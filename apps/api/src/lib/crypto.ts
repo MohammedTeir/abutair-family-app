@@ -26,3 +26,14 @@ export async function decryptField(blob: string, keyB64: string): Promise<string
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, await aesKey(keyB64), u.slice(12));
   return dec.decode(pt);
 }
+
+/** D46: AES-256-GCM for stored aid documents; output = iv[12] || ciphertext. */
+export async function encryptBytes(plain: Uint8Array, keyB64: string): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(keyB64), plain));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return out;
+}
+export async function decryptBytes(blob: Uint8Array, keyB64: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: blob.slice(0, 12) }, await aesKey(keyB64), blob.slice(12)));
+}

@@ -10,6 +10,7 @@ import { social } from './routes/social';
 import { admin } from './routes/admin';
 import { family } from './routes/family';
 import { aid, aidAdmin } from './routes/aid';
+import { media } from './routes/media';
 export { ChatRoom } from './routes/social';
 
 const app = new Hono<AppEnv>();
@@ -26,6 +27,7 @@ app.route('/v1', auth);
 app.route('/v1/admin', admin);
 app.route('/v1/admin', aidAdmin);
 app.route('/v1', social);
+app.route('/v1', media);
 app.route('/v1', family);
 app.route('/v1', aid);
 app.route('/v1', registry);

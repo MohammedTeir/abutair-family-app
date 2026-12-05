@@ -7,6 +7,10 @@ import { Button } from './button';
 import { useTheme } from '@/hooks/use-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { MIN_TOUCH, radius, space } from '@/theme';
+import { Image } from 'expo-image';
+import { useSession } from '@/lib/session';
+import { usePrefs } from '@/lib/prefs';
+import { mediaUrl } from '@/lib/media';
 
 export function Card({ children, style, onPress, label, tone = 'surface' }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; label?: string; tone?: 'surface' | 'container' }) {
   const { c } = useTheme();
@@ -92,11 +96,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   );
 }
 
-export function ListRow({ title, subtitle, onPress, icon, right, badges, label }: { title: string; subtitle?: string; onPress?: () => void; icon?: IconName; right?: ReactNode; badges?: ReactNode; label?: string }) {
+export function ListRow({ title, subtitle, onPress, icon, right, badges, label, leading }: { title: string; subtitle?: string; onPress?: () => void; icon?: IconName; right?: ReactNode; badges?: ReactNode; label?: string; leading?: ReactNode }) {
   const { c } = useTheme();
   const body = (
     <View style={styles.row}>
-      {icon ? <View style={[styles.rowIcon, { backgroundColor: c.primaryContainer }]}><Icon name={icon} size={22} color={c.onPrimaryContainer} /></View> : null}
+      {leading ?? (icon ? <View style={[styles.rowIcon, { backgroundColor: c.primaryContainer }]}><Icon name={icon} size={22} color={c.onPrimaryContainer} /></View> : null)}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="heading" numberOfLines={2}>{title}</Text>
         {subtitle ? <Text variant="caption" color="muted">{subtitle}</Text> : null}
@@ -126,9 +130,15 @@ export function StatTile({ value, label, tone, onPress }: { value: number | stri
 export function SectionTitle({ children, action }: { children: string; action?: ReactNode }) {
   return <View style={styles.section}><Text variant="heading" accessibilityRole="header">{children}</Text>{action}</View>;
 }
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+/** Initials, or the person's photo (D46: men only, set by themselves or, for the departed, by a rep). Data saver shows initials. */
+export function Avatar({ name, size = 40, photoId }: { name: string; size?: number; photoId?: string | null }) {
   const { c } = useTheme();
+  const token = useSession((s) => s.tokens?.accessToken);
+  const dataSaver = usePrefs((s) => s.dataSaver);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join(' ');
+  if (photoId && token && !dataSaver) {
+    return <Image source={{ uri: mediaUrl(photoId), headers: { authorization: `Bearer ${token}` }, cacheKey: `media:${photoId}` }} cachePolicy="disk" accessibilityLabel={`صورة ${name}`} accessible style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer }} transition={120} />;
+  }
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" style={{ color: c.onPrimaryContainer }}>{initials}</Text></View>;
 }
 export function Notice({ icon = 'lock', text }: { icon?: IconName; text: string }) {
