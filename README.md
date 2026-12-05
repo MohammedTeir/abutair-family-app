@@ -202,7 +202,7 @@ Cloudflare, once (`cd apps/api && npx wrangler login`):
 npx wrangler d1 create abutair            # → repository variable D1_DATABASE_ID
 npx wrangler kv namespace create CACHE    # → repository variable KV_NAMESPACE_ID
 ```
-Repository **variables** (Settings → Secrets and variables → Actions → Variables): `API_URL` (production API, `https://…`), `D1_DATABASE_ID`, `KV_NAMESPACE_ID`. Optional secret `GOOGLE_SERVICES_JSON_BASE64` (free Firebase project, package `ps.abutair.family`) for Android push.
+Repository **variables** (Settings → Secrets and variables → Actions → Variables): `API_URL` (production API, `https://…`), `D1_DATABASE_ID`, `KV_NAMESPACE_ID`, and optionally `PRIVACY_URL` and `SUPPORT_URL` (shown in the app's settings). Optional secret `GOOGLE_SERVICES_JSON_BASE64` (free Firebase project, package `ps.abutair.family`) for Android push.
 
 **Each release:** `git tag v1.0.0 && git push origin v1.0.0`, or Actions → Release → Run workflow. The workflow:
 1. runs CI (types, all tests, lint);

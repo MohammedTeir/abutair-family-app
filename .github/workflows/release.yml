@@ -75,6 +75,8 @@ jobs:
     environment: production
     env:
       EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+      EXPO_PUBLIC_PRIVACY_URL: ${{ vars.PRIVACY_URL }}
+      EXPO_PUBLIC_SUPPORT_URL: ${{ vars.SUPPORT_URL }}
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -90,11 +92,16 @@ jobs:
           [[ "${VERSION#v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 17 }
-      - working-directory: .
-        run: npm ci
+      - name: Install (root for packages/shared, then the app's own lockfile)
+        run: npm ci --prefix ../.. && npm ci
       - name: Version name from the tag, versionCode always rising (run number)
         run: |
           node -e '
@@ -129,7 +136,8 @@ jobs:
 
   release:
     needs: [android, deploy-api]
-    if: ${{ !cancelled() && needs.android.result == 'success' }}
+    # Publish only if the API deploy did not fail (skipped is fine: no Cloudflare secrets yet).
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs['deploy-api'].result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
