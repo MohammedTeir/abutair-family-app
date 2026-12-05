@@ -11,6 +11,7 @@ import { SkeletonList, Notice } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 import { EDUCATION } from '@/lib/labels';
+import { onlySent } from '@/lib/format';
 
 type Loaded = PersonCard & { detailLevel: string; achievements?: Achievements; occupation?: string | null };
 type Level = 'diploma' | 'bachelor' | 'master' | 'phd' | 'none';
@@ -39,7 +40,7 @@ function EditForm({ id, p }: { id: string; p: Loaded }) {
     const r = personUpdateSchema.safeParse(input);
     if (!r.success) { const e: Record<string, string> = {}; r.error.issues.forEach((i) => { e[String(i.path[0])] ??= i.message; }); setErrors(e); return; }
     setBusy(true); setErrors({}); setFormError(undefined);
-    try { await api(`/admin/persons/${id}`, { method: 'PATCH', body: r.data }); await qc.invalidateQueries(); toast('حُفظت التعديلات'); router.back(); }
+    try { await api(`/admin/persons/${id}`, { method: 'PATCH', body: onlySent(r.data, input) }); await qc.invalidateQueries(); toast('حُفظت التعديلات'); router.back(); }
     catch (e) { const f = fieldErrors(e); if (Object.keys(f).length) setErrors(f); else setFormError(errorMessage(e)); } finally { setBusy(false); }
   };
   return (

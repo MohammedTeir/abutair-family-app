@@ -30,6 +30,8 @@ export const persons = sqliteTable('persons', {
   occupation: text('occupation'),
   /** D46: photo (media id). Men only, enforced by the API: an adult with an account sets his own; a rep sets one for a deceased or martyr. */
   photoId: text('photo_id'),
+  /** D48: the branch that owns a person who belongs to no household (an ancestor added from a descendant). Household members take their branch from the household. */
+  branchId: text('branch_id'),
   createdAt: createdAt(),
   updatedAt: text('updated_at').notNull().default(now),
 }, (t) => [index('persons_father').on(t.fatherId), index('persons_mother').on(t.motherId), index('persons_name').on(t.fullName)]);

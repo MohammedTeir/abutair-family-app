@@ -92,6 +92,16 @@ for (const [label, viewport, scheme, only] of [
   for (const [name, path] of routes) { if (only && !only.includes(name)) continue; await go(page, path); await settle(page, 1200); await shot(page, errors, `${label}-${name}`); }
   await ctx.close();
 }
+// D48: the parent picker with results, and the add-missing-parent form.
+{
+  const { ctx, page, errors } = await session({ width: 360, height: 740 }, 'light'); await login(page, '0590000000');
+  await go(page, '/admin/parent-link?id=demo-c2&role=father&name=' + encodeURIComponent('اسم تجريبي (ابنة)') + '&gender=f&fam=1'); await settle(page);
+  try {
+    await page.getByTestId('parent-search').fill('تجريبي'); await settle(page, 1800); await shot(page, errors, 'phone-admin-parent-search');
+    await page.getByTestId('parent-add-new').click(); await settle(page); await shot(page, errors, 'phone-admin-parent-add');
+  } catch (e) { report.push({ screen: 'phone-admin-parent', skipped: String(e).slice(0, 120) }); }
+  await ctx.close();
+}
 await b.close();
 fs.writeFileSync('report.json', JSON.stringify(report, null, 1));
 const issues = report.filter((r) => r.skipped || r.docDir !== 'rtl' || r.bad?.length || r.flipped?.length || r.over || r.errors?.length);

@@ -1,0 +1,1 @@
+ALTER TABLE `persons` ADD `branch_id` text;

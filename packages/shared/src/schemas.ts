@@ -103,7 +103,25 @@ export const sponsorshipSchema = z.object({
 }).refine((v) => !v.endDate || v.endDate >= v.startDate, { message: 'تاريخ النهاية قبل البداية', path: ['endDate'] });
 export const sponsorshipUpdateSchema = z.object({ status: z.enum(['active', 'ended']).optional(), endDate: isoDate.nullable().optional() });
 
-export const CHANGE_KINDS = ['add_newborn', 'record_death', 'marriage', 'divorce', 'edit_person', 'achievement'] as const;
+export const CHANGE_KINDS = ['add_newborn', 'record_death', 'marriage', 'divorce', 'edit_person', 'achievement', 'link_parent'] as const;
+
+// D48: parent links. A person's father or mother is an existing registry person (parentId), or nobody (null = unlink).
+export const PARENT_ROLES = ['father', 'mother'] as const;
+export const parentLinkSchema = z.object({ role: z.enum(PARENT_ROLES), parentId: id.nullable() });
+// D48: a parent missing from the registry (a grandfather from before the app). Name and vital status only; vital status has
+// no default so nobody is recorded alive by accident. isFamilyMember = false marks a mother from outside the family.
+export const ancestorCreateSchema = z.object({
+  role: z.enum(PARENT_ROLES),
+  fullName: name,
+  vitalStatus: z.enum(['alive', 'deceased', 'martyr'], { error: 'اختر الحالة' }),
+  isFamilyMember: z.boolean(),
+});
+// The head's request: link a member of his household to a registered parent, or name one who is not registered.
+const linkParentPayload = z.object({
+  personId: id, role: z.enum(PARENT_ROLES), parentId: id.nullable().default(null), parentName: name.nullable().default(null),
+  vitalStatus: z.enum(['alive', 'deceased', 'martyr']).nullable().default(null),
+}).refine((v) => !!v.parentId !== !!v.parentName, { message: 'اختر الوالد من السجل أو اكتب اسمه', path: ['parentId'] })
+  .refine((v) => !v.parentName || !!v.vitalStatus, { message: 'اختر الحالة', path: ['vitalStatus'] });
 export const changeRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('add_newborn'), payload: z.object({ fullName: name, gender: z.enum(['m', 'f']), birthDate: isoDate, motherId: id.nullable().default(null) }) }),
   z.object({ kind: z.literal('record_death'), payload: z.object({ personId: id, vitalStatus: z.enum(['deceased', 'martyr']), deathDate: isoDate }) }),
@@ -111,6 +129,7 @@ export const changeRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('divorce'), payload: z.object({ marriageId: id, endDate: isoDate }) }),
   z.object({ kind: z.literal('edit_person'), payload: z.object({ personId: id, fullName: name.optional(), birthDate: isoDate.optional() }) }),
   z.object({ kind: z.literal('achievement'), payload: achievementSchema.extend({ personId: id }) }),
+  z.object({ kind: z.literal('link_parent'), payload: linkParentPayload }),
 ]);
 
 export const GOVERNORATES = ['north', 'gaza', 'middle', 'khanyounis', 'rafah', 'abroad'] as const;

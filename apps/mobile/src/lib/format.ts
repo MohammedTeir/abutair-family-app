@@ -17,3 +17,9 @@ export const formatMoney = (minor: number, currency: string) => `${(minor / 100)
 export const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 /** Keeps a phone number or code left-to-right inside Arabic text (Unicode isolate), so "+970…" does not become "…970+". */
 export const ltr = (s: string | null | undefined) => (s ? `⁦${s}⁩` : '');
+/**
+ * Keep only the fields the form set. The shared schemas fill defaults (fatherId: null, isFamilyMember: true, …) even when partial,
+ * and a PATCH carrying them would wipe fields the screen never showed.
+ */
+export const onlySent = <T extends Record<string, unknown>>(parsed: T, input: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(parsed).filter(([k]) => k in input)) as Partial<T>;

@@ -6,6 +6,7 @@ import { all, first, run, audit } from '../lib/db';
 import { authed, active } from '../lib/auth';
 import { loadFacts, loadSideFacts, toCard, listOrphans } from '../lib/registry';
 import { decryptField } from '../lib/crypto';
+import { checkParentLink, searchParents } from '../lib/lineage';
 
 const maxAge = (env: Env) => Number(env.ORPHAN_MAX_AGE || 18);
 
@@ -114,10 +115,20 @@ export const registry = new Hono<AppEnv>()
       if (!(await first(c.env, 'SELECT 1 FROM household_members WHERE person_id = ? AND household_id = ?', pid, a.householdId))) throw forbidden();
     }
     if (input.kind === 'divorce' && !(await first(c.env, 'SELECT 1 FROM marriages WHERE id = ? AND husband_id = ?', input.payload.marriageId, head?.head_person_id))) throw forbidden();
+    // D48: check the link now so the head hears at once; the rep's approval checks it again.
+    if (input.kind === 'link_parent') await checkParentLink(c.env, input.payload.personId, input.payload.role, input.payload.parentId);
     const id = uid();
     await run(c.env, 'INSERT INTO change_requests (id, household_id, requested_by, kind, payload) VALUES (?,?,?,?,?)', id, a.householdId, a.userId, input.kind, JSON.stringify(input.payload));
     await audit(c.env, a.userId, 'change_request.create', 'change_request', id, { kind: input.kind });
     return c.json({ id, status: 'pending' }, 201);
+  })
+  // D48: the head's parent picker. Names and branch only (no birth dates or vital status, which stay with the reps).
+  .get('/parent-candidates', async (c) => {
+    const a = c.get('actor');
+    if (!a.householdId) return c.json([]);
+    const head = await first<{ head_person_id: string | null }>(c.env, 'SELECT head_person_id FROM households WHERE id = ?', a.householdId);
+    if (head?.head_person_id !== a.personId && a.role !== 'head') throw forbidden();
+    return c.json(await searchParents(c.env, (c.req.query('q') ?? '').trim(), c.req.query('gender') === 'f' ? 'f' : 'm', false));
   })
   .get('/my-requests', async (c) => c.json(await all(c.env,
     'SELECT id, kind, status, reason, created_at AS createdAt FROM change_requests WHERE requested_by = ? ORDER BY created_at DESC LIMIT 50', c.get('actor').userId)));

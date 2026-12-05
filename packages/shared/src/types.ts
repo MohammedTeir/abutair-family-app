@@ -18,7 +18,7 @@ export type OrphanRow = { id: string; fullName: string; age: number; branchName:
 export type Sponsorship = { id: string; sponsorId: string; sponsorName: string; sponsorKind: 'person' | 'org'; amountMinor: number; currency: string; frequency: string; startDate: string; endDate: string | null; status: 'active' | 'ended' };
 export type OrphanDetail = OrphanRow & { birthDate: string; householdId: string | null; care: { providerPersonId: string | null; providerName: string | null; providerRelation: string | null; notes: string | null } | null; sponsorships: Sponsorship[] };
 export type Sponsor = { id: string; kind: 'person' | 'org'; name: string; contact: string | null; activeCount: number };
-export type RequestRow = { id: string; type: 'join' | 'change'; kind: string; title: string; subtitle: string; branchName: string | null; createdAt: string; payload?: unknown };
+export type RequestRow = { id: string; type: 'join' | 'change'; kind: string; title: string; subtitle: string; branchName: string | null; createdAt: string; payload?: unknown; detail?: string };
 export type AuditRow = { id: string; actorName: string; action: string; entity: string; entityId: string | null; createdAt: string };
 export type ReportRow = { id: string; reason: string; status: 'open' | 'closed'; createdAt: string; reporterName: string; messageId: string | null; messageBody: string | null; messageDeleted: boolean; reportedUserId: string | null; reportedName: string | null;
   /** D46: a reported image (chat photo or announcement image) and the announcement it belongs to. */
@@ -69,3 +69,6 @@ export type FamilyFile = {
   generatedAt: string; household: HouseholdDetail; profile: HouseholdProfile | null; status: HouseholdStatus | null;
   health: Record<string, PersonHealth>; occupations: Record<string, string>;
 };
+
+/** D48: a search result when picking a parent. birthYear and vitalStatus are sent to admins only, to tell same-named people apart. */
+export type ParentCandidate = { id: string; fullName: string; fatherName: string | null; grandfatherName: string | null; branchName: string | null; birthYear?: number | null; vitalStatus?: VitalStatus; isFamilyMember?: boolean };

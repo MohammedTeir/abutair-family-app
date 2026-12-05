@@ -60,6 +60,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `aid_campaigns`, `aid_recipients` | campaign: title, kind, date, place, branch_id (null = family-wide), status · recipient: campaign_id + household_id, status (pending/received/absent), note, notified_at, marked_by | D32 |
 | `notifications` | id, user_id, title, body, kind, ref_id, read_at | In-app inbox; push is generic (D35) |
 | `persons.occupation` | | Job, optional |
+| `persons.branch_id` | | D48: branch of a person with no household (an ancestor added from a descendant). Household members take the household's branch |
 | `announcements` | id, kind (death/wedding/meeting/alert/general/birth/engagement/graduation), title, body, branch_id (null = everyone), image_key, author_id | |
 | `announcement_reactions` | announcement_id, user_id, kind | Condolence or congratulation, one per user |
 | `conversations` | id, kind (channel/group/direct), title, branch_id | The family channel is created by the seed |
@@ -97,7 +98,9 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /households/:id`, `GET /persons/:id` | fields filtered by role |
 | `GET /directory?q=` | active (names and branch only for members) |
 | `GET /my-household` | active with a linked person |
-| `POST /change-requests` (kinds: add_newborn, record_death, marriage, divorce, edit_person, achievement) | head (own household) |
+| `POST /change-requests` (kinds: add_newborn, record_death, marriage, divorce, edit_person, achievement, link_parent) | head (own household) |
+| `GET /parent-candidates?q=&gender=` | head: parent picker, names and branch only (D48) |
+| `GET /admin/parent-search?q=&gender=` · `PUT /admin/persons/:id/parents` `{role, parentId\|null}` · `POST /admin/persons/:id/parents/new` `{role, fullName, vitalStatus, isFamilyMember}` | branch_rep (child in own branch; the parent may be anywhere), high_committee. Checks: exists, gender, not self, no loop, ages; audited old → new (D48) |
 | `GET /tree/:personId` | active (names and vital status only) |
 | `GET /memorial?kind=martyr\|deceased&q&offset`, `GET /memorial/today?date` | active |
 | `GET /stats`, `GET /pride` | active (aggregates; tawjihi listed from 90 up) |

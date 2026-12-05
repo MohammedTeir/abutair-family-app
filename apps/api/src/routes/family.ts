@@ -68,7 +68,7 @@ export const family = new Hono<AppEnv>()
     if (q.length >= 2) { where.push('p.full_name LIKE ?'); params.push(`%${q}%`); }
     const rows = await all<{ id: string; full_name: string; vital_status: 'deceased' | 'martyr'; death_date: string | null; branch_name: string | null; photo_id: string | null }>(c.env,
       `SELECT p.id, p.full_name, p.vital_status, p.death_date, p.photo_id, b.name AS branch_name FROM persons p
-       LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = h.branch_id
+       LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
        WHERE ${where.join(' AND ')} ORDER BY p.death_date IS NULL, p.death_date DESC, p.full_name LIMIT 51 OFFSET ?`, ...params, offset);
     const items: MemorialRow[] = rows.slice(0, 50).map((r) => ({ id: r.id, fullName: r.full_name, vitalStatus: r.vital_status, deathDate: r.death_date, branchName: r.branch_name, photoId: r.photo_id ?? null }));
     return c.json({ items, nextOffset: rows.length > 50 ? offset + 50 : null });
@@ -78,7 +78,7 @@ export const family = new Hono<AppEnv>()
     const t = c.req.query('date') && /^\d{4}-\d{2}-\d{2}$/.test(c.req.query('date')!) ? c.req.query('date')! : today();
     const rows = await all<{ id: string; full_name: string; vital_status: 'deceased' | 'martyr'; death_date: string; branch_name: string | null; photo_id: string | null }>(c.env,
       `SELECT p.id, p.full_name, p.vital_status, p.death_date, p.photo_id, b.name AS branch_name FROM persons p
-       LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = h.branch_id
+       LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
        WHERE p.vital_status IN ('martyr','deceased') AND substr(p.death_date, 6, 5) = ? AND p.death_date < ? ORDER BY p.death_date LIMIT 50`, t.slice(5), t.slice(0, 4) + '-01-01');
     const items: MemorialRow[] = rows.map((r) => ({ id: r.id, fullName: r.full_name, vitalStatus: r.vital_status, deathDate: r.death_date, branchName: r.branch_name, photoId: r.photo_id ?? null, years: yearsSince(r.death_date, t) }));
     return c.json(items);
@@ -102,13 +102,13 @@ export const family = new Hono<AppEnv>()
   // D24: "فخر العائلة". Tawjihi averages are listed only from 90 up; lower ones are never shown.
   .get('/pride', async (c) => {
     const hafiz = await all<{ id: string; fullName: string; branchName: string | null }>(c.env,
-      `SELECT p.id, p.full_name AS fullName, p.photo_id AS photoId, b.name AS branchName FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = h.branch_id
+      `SELECT p.id, p.full_name AS fullName, p.photo_id AS photoId, b.name AS branchName FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
        WHERE p.quran_hafiz = 1 ORDER BY p.full_name LIMIT 500`);
     const graduates = await all<PrideData['graduates'][number]>(c.env,
-      `SELECT p.id, p.full_name AS fullName, p.photo_id AS photoId, b.name AS branchName, p.education_level AS level, p.major FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = h.branch_id
+      `SELECT p.id, p.full_name AS fullName, p.photo_id AS photoId, b.name AS branchName, p.education_level AS level, p.major FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
        WHERE p.education_level IS NOT NULL ORDER BY CASE p.education_level WHEN 'phd' THEN 0 WHEN 'master' THEN 1 WHEN 'bachelor' THEN 2 ELSE 3 END, p.full_name LIMIT 500`);
     const tawjihi = await all<{ id: string; fullName: string; branchName: string | null; year: number; avg10: number }>(c.env,
-      `SELECT p.id, p.full_name AS fullName, p.photo_id AS photoId, b.name AS branchName, p.tawjihi_year AS year, p.tawjihi_avg_x10 AS avg10 FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = h.branch_id
+      `SELECT p.id, p.full_name AS fullName, p.photo_id AS photoId, b.name AS branchName, p.tawjihi_year AS year, p.tawjihi_avg_x10 AS avg10 FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
        WHERE p.tawjihi_avg_x10 >= 900 AND p.tawjihi_year IS NOT NULL ORDER BY p.tawjihi_year DESC, p.tawjihi_avg_x10 DESC LIMIT 500`);
     const level = (l: string) => graduates.filter((g) => g.level === l).length;
     const data: PrideData = {

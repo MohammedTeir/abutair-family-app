@@ -13,6 +13,7 @@ import { space } from '@/theme';
 
 function describe(r: RequestRow): string | null {
   const p = r.payload as Record<string, string | null> | undefined;
+  if (r.detail) return r.detail;
   if (!p) return null;
   if (r.kind === 'add_newborn') return `${p.fullName} · ${p.gender === 'f' ? 'أنثى' : 'ذكر'} · ${p.birthDate}`;
   if (r.kind === 'record_death') return `${p.vitalStatus === 'martyr' ? 'شهيد' : 'متوفى'} · ${p.deathDate}`;

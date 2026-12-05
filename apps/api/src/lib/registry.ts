@@ -9,11 +9,11 @@ export type FactRow = {
 };
 
 const FACTS_SQL = `SELECT p.id, p.full_name, p.gender, p.birth_date, p.vital_status, p.death_date, p.is_family_member,
-  f.vital_status AS father_status, m.vital_status AS mother_status, hm.household_id, hm.house_id, hm.relation, h.branch_id, b.name AS branch_name
+  f.vital_status AS father_status, m.vital_status AS mother_status, hm.household_id, hm.house_id, hm.relation, COALESCE(h.branch_id, p.branch_id) AS branch_id, b.name AS branch_name
   FROM persons p
   LEFT JOIN household_members hm ON hm.person_id = p.id
   LEFT JOIN households h ON h.id = hm.household_id
-  LEFT JOIN branches b ON b.id = h.branch_id
+  LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
   LEFT JOIN persons f ON f.id = p.father_id
   LEFT JOIN persons m ON m.id = p.mother_id`;
 

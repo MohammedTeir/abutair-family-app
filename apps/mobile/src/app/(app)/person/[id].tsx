@@ -72,8 +72,8 @@ export default function PersonScreen() {
             ) : null}
             <ListRow icon="tree" title="شجرة العائلة" subtitle="الآباء والأبناء والإخوة" onPress={() => router.push(`/tree/${f.id}`)} />
             <SectionTitle>الوالدان</SectionTitle>
-            <ListRow title={f.fatherName ?? 'الأب غير مسجل'} subtitle="الأب" onPress={f.fatherId ? () => router.push(`/person/${f.fatherId}`) : undefined} />
-            <ListRow title={f.motherName ?? 'الأم غير مسجلة'} subtitle="الأم" onPress={f.motherId ? () => router.push(`/person/${f.motherId}`) : undefined} />
+            <ParentRow child={f} role="father" canEdit={canEdit} />
+            <ParentRow child={f} role="mother" canEdit={canEdit} />
             {f.marriages.length ? <><SectionTitle>الزواج</SectionTitle>{f.marriages.map((m) => <MarriageRow key={m.id} m={m} canEdit={canEdit} />)}</> : null}
             {f.hasNationalId ? (
               <Card style={{ gap: space.sm }}>
@@ -177,6 +177,33 @@ function PhotoHeader({ personId, name, photoId, managed }: { personId: string; n
 
 type Marriage = { id: string; spouseId: string; spouseName: string; status: string };
 /** Marriage row; the rep of the branch or the high committee can record a divorce or a marriage ended by death. */
+/** D48: a parent row; reps of the person's branch and the high committee can link, change or unlink. */
+function ParentRow({ child, role, canEdit }: { child: Full; role: 'father' | 'mother'; canEdit: boolean }) {
+  const qc = useQueryClient(); const [busy, setBusy] = useState(false);
+  const isFather = role === 'father';
+  const parentId = isFather ? child.fatherId : child.motherId; const parentName = isFather ? child.fatherName : child.motherName;
+  const open = () => router.push({ pathname: '/admin/parent-link', params: { id: child.id, role, name: child.fullName, gender: child.gender, fam: child.isFamilyMember ? '1' : '0' } });
+  const unlink = () => Alert.alert('إلغاء الربط', `سيُفصل ${child.fullName} عن ${isFather ? 'أبيه' : 'أمه'} ${parentName ?? ''}. لا يُحذف أحد من السجل.`, [
+    { text: 'تراجع', style: 'cancel' },
+    { text: 'إلغاء الربط', style: 'destructive', onPress: async () => {
+      setBusy(true);
+      try { await api(`/admin/persons/${child.id}/parents`, { method: 'PUT', body: { role, parentId: null } }); await qc.invalidateQueries(); toast('أُلغي الربط'); }
+      catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(false); }
+    } },
+  ]);
+  return (
+    <View>
+      <ListRow title={parentName ?? (isFather ? 'الأب غير مسجل' : 'الأم غير مسجلة')} subtitle={isFather ? 'الأب' : 'الأم'} onPress={parentId ? () => router.push(`/person/${parentId}`) : undefined} />
+      {canEdit ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          <Button variant="text" compact icon={parentId ? 'edit' : 'tree'} label={parentId ? 'تغيير' : 'ربط'} onPress={open} testID={`parent-${role}-link`} />
+          {parentId ? <Button variant="text" compact icon="delete" label="إلغاء الربط" onPress={unlink} busy={busy} testID={`parent-${role}-unlink`} /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function MarriageRow({ m, canEdit }: { m: Marriage; canEdit: boolean }) {
   const qc = useQueryClient();
   const set = (status: string) => api(`/admin/marriages/${m.id}`, { method: 'PATCH', body: { status, endDate: status === 'active' ? null : new Date().toISOString().slice(0, 10) } })
