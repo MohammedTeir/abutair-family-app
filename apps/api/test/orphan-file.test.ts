@@ -52,7 +52,7 @@ describe('orphan file (D49)', () => {
     await env.DB.prepare(`INSERT INTO persons (id, full_name, gender, birth_date) VALUES ('of-old', 'يتيم سابق كبر', 'm', '2000-01-01')`).run();
     const oc = await makeUser('orphans_committee');
     await put(oc.token, { accountHolder: 'صاحب حساب' }, 'of-old');
-    await purgeAgedOrphanFiles(env);
+    await purgeAgedOrphanFiles(env as any);
     expect(await env.DB.prepare(`SELECT 1 FROM orphan_file WHERE person_id = 'of-old'`).first()).toBeNull();
     expect(await env.DB.prepare(`SELECT 1 FROM orphan_file WHERE person_id = 'p-c1'`).first()).not.toBeNull();
   });
