@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import type { Census } from '@abutair/shared';
 import { Screen } from '@/components/screen';
@@ -11,12 +11,13 @@ import { useMe } from '@/hooks/use-me';
 import { space } from '@/theme';
 
 export default function AdminHome() {
-  const { me } = useMe(); const [branchId, setBranchId] = useState<string | null>(null);
+  const { me, isAdmin } = useMe(); const [branchId, setBranchId] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['admin', 'census', branchId], queryFn: () => api<Census>(`/admin/census${branchId ? `?branchId=${branchId}` : ''}`) });
   const all = useQuery({ queryKey: ['admin', 'census', null], queryFn: () => api<Census>('/admin/census'), enabled: me?.role !== 'branch_rep' });
   const t = q.data?.totals; const role = me?.role;
   const orphansAccess = role === 'high_committee' || role === 'orphans_committee' || role === 'branch_rep';
   const sponsorsAccess = role === 'high_committee' || role === 'orphans_committee';
+  if (me && !isAdmin) return <Redirect href="/" />; // hidden tab; also turns away a direct link
   return (
     <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       {role !== 'branch_rep' && all.data && all.data.branches.length > 1 ? (
@@ -65,7 +66,7 @@ export default function AdminHome() {
         <>
           <ListRow icon="branch" title="إضافة فرع" onPress={() => router.push('/admin/branch-new')} />
           <ListRow icon="provider" title="المستخدمون والصلاحيات" onPress={() => router.push('/admin/users')} />
-          <ListRow icon="report" title="بلاغات المحادثات" onPress={() => router.push('/admin/reports')} />
+          <ListRow icon="report" title="البلاغات" onPress={() => router.push('/admin/reports')} />
           <ListRow icon="audit" title="سجل التدقيق" onPress={() => router.push('/admin/audit')} />
           <ListRow icon="export" title="تصدير البيانات (Excel / CSV)" onPress={() => router.push('/admin/export')} />
         </>

@@ -1,8 +1,11 @@
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
+import { useMe } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { stackOptions } from '@/components/header';
 export default function AdminLayout() {
-  const { c } = useTheme();
+  const { c } = useTheme(); const { me, isAdmin } = useMe();
+  // The admin tab is hidden from members; this also turns away a direct link. The server refuses their requests anyway.
+  if (me && !isAdmin) return <Redirect href="/" />;
   return <Stack screenOptions={stackOptions(c, true)}>
     <Stack.Screen name="orphans" options={{ title: 'الأيتام' }} />
     <Stack.Screen name="orphan/[id]" options={{ title: 'ملف اليتيم' }} />
@@ -18,7 +21,7 @@ export default function AdminLayout() {
     <Stack.Screen name="household-new" options={{ title: 'أسرة جديدة', presentation: 'modal' }} />
     <Stack.Screen name="person-new" options={{ title: 'إضافة فرد', presentation: 'modal' }} />
     <Stack.Screen name="person-edit" options={{ title: 'تعديل البيانات', presentation: 'modal' }} />
-    <Stack.Screen name="reports" options={{ title: 'بلاغات المحادثات' }} />
+    <Stack.Screen name="reports" options={{ title: 'البلاغات' }} />
     <Stack.Screen name="audit" options={{ title: 'سجل التدقيق' }} />
     <Stack.Screen name="export" options={{ title: 'تصدير البيانات' }} />
     <Stack.Screen name="needs" options={{ title: 'السكن والاحتياجات' }} />
