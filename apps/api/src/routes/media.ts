@@ -2,7 +2,7 @@
 // stored without an owner. Women's photos are refused here (owner decision 2026-12-05); for announcement and chat images
 // that rule cannot be checked by software and rests on the written rule, reports and removal by the high committee.
 import { Hono } from 'hono';
-import { ageOn, canEditRegistry, canModerate, canReadAid, type Actor } from '@abutair/shared';
+import { ageOn, canEditOrphans, canEditRegistry, canModerate, canReadAid, type Actor } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, forbidden, notFound, today } from '../lib/http';
 import { audit, first, run } from '../lib/db';
@@ -32,6 +32,7 @@ async function canRead(env: Env, a: Actor, m: MediaRow): Promise<boolean> {
       const r = await first<{ requested_by: string; branch_id: string }>(env, 'SELECT r.requested_by, h.branch_id FROM aid_requests r JOIN households h ON h.id = r.household_id WHERE r.id = ?', m.ref_id);
       return !!r && (r.requested_by === a.userId || canReadAid(a, r.branch_id));
     }
+    case 'orphan': return seesAll(a); // D49: the orphans committee and the high committee only
     default: return false;
   }
 }
@@ -64,10 +65,11 @@ export const media = new Hono<AppEnv>()
     const bytes = await readMedia(c.env, m.id, !!m.encrypted);
     if (!bytes) throw notFound('الصورة غير موجودة');
     if (m.kind === 'aid_doc' && m.uploader_id !== a.userId) await audit(c.env, a.userId, 'aid_doc.view', 'aid_request', m.ref_id, { mediaId: m.id });
+    if (m.kind === 'orphan') await audit(c.env, a.userId, 'orphan.photo.view', 'person', m.ref_id, { mediaId: m.id });
     return new Response(bytes, { headers: {
       'content-type': 'image/jpeg',
       // Ids are never reused, so a photo can be cached for good; documents are never kept on the phone.
-      'cache-control': m.kind === 'aid_doc' ? 'no-store' : 'private, max-age=31536000, immutable',
+      'cache-control': m.kind === 'aid_doc' || m.kind === 'orphan' ? 'no-store' : 'private, max-age=31536000, immutable',
     } });
   })
   // ---- own account photo ----
@@ -127,6 +129,27 @@ export const media = new Hono<AppEnv>()
     await run(c.env, 'UPDATE announcements SET image_key = NULL WHERE id = ?', id);
     await removeMedia(c.env, [an.image_key]);
     await audit(c.env, a.userId, 'announcement.image.remove', 'announcement', id);
+    return c.json({ ok: true });
+  })
+  // ---- orphan photo (D49): committees only, encrypted, never cached on the phone. Girls' photos are refused like all women's photos. ----
+  .put('/admin/orphans/:id/photo', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditOrphans(a)) throw forbidden();
+    const p = await first<{ gender: string; vital_status: string }>(c.env, 'SELECT gender, vital_status FROM persons WHERE id = ?', id);
+    if (!p) throw notFound('الشخص غير موجود');
+    if (p.gender !== 'm') throw noWomen();
+    if (p.vital_status !== 'alive') throw forbidden();
+    const old = await first<{ id: string }>(c.env, `SELECT id FROM media WHERE kind = 'orphan' AND ref_id = ? AND deleted_at IS NULL`, id);
+    const mediaId = await putMedia(c.env, c.req.raw, 'orphan', id, a.userId);
+    if (old) await removeMedia(c.env, [old.id]);
+    await audit(c.env, a.userId, 'orphan.photo.set', 'person', id);
+    return c.json({ id: mediaId });
+  })
+  .delete('/admin/orphans/:id/photo', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditOrphans(a)) throw forbidden();
+    const old = await first<{ id: string }>(c.env, `SELECT id FROM media WHERE kind = 'orphan' AND ref_id = ? AND deleted_at IS NULL`, id);
+    if (old) { await removeMedia(c.env, [old.id]); await audit(c.env, a.userId, 'orphan.photo.remove', 'person', id); }
     return c.json({ ok: true });
   })
   // ---- moderation: the high committee removes any photo (D11 store rule; the no-women rule for announcements and chat) ----

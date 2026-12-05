@@ -200,7 +200,8 @@ export const admin = new Hono<AppEnv>()
   .get('/orphans/:id/file', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');
     if (!canEditOrphans(a)) throw forbidden();
-    if (!(await first(c.env, 'SELECT 1 FROM persons WHERE id = ?', id))) throw notFound();
+    const person = await first<{ gender: 'm' | 'f' }>(c.env, 'SELECT gender FROM persons WHERE id = ?', id);
+    if (!person) throw notFound();
     const f = await first<Record<string, string | number | null>>(c.env, 'SELECT * FROM orphan_file WHERE person_id = ?', id);
     await audit(c.env, a.userId, 'orphan.file.view', 'person', id);
     const view: OrphanFileView = {
@@ -208,6 +209,8 @@ export const admin = new Hono<AppEnv>()
       guardianPhone: (f?.guardian_phone as string) ?? null, guardianPhone2: (f?.guardian_phone2 as string) ?? null,
       hasAccount: !!f?.account_enc, hasGuardianNationalId: !!f?.guardian_national_id_enc, hasAddress: !!(f?.address_current_enc || f?.address_origin_enc),
       needsReview: !!f?.needs_review, updatedAt: (f?.updated_at as string) ?? null,
+      gender: person.gender,
+      photoId: (await first<{ id: string }>(c.env, `SELECT id FROM media WHERE kind = 'orphan' AND ref_id = ? AND deleted_at IS NULL`, id))?.id ?? null,
     };
     return c.json(view);
   })

@@ -7,15 +7,15 @@ import { File, UploadType } from 'expo-file-system';
 import { API_URL, ApiError, refresh } from './api';
 import { useSession } from './session';
 
-export type ImageUse = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc';
-const LONGEST: Record<ImageUse, number> = { avatar: 512, memorial: 768, announcement: 1280, chat: 1280, aid_doc: 1600 };
-const QUALITY: Record<ImageUse, number> = { avatar: 0.7, memorial: 0.7, announcement: 0.7, chat: 0.65, aid_doc: 0.8 };
+export type ImageUse = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc' | 'orphan';
+const LONGEST: Record<ImageUse, number> = { avatar: 512, memorial: 768, announcement: 1280, chat: 1280, aid_doc: 1600, orphan: 768 };
+const QUALITY: Record<ImageUse, number> = { avatar: 0.7, memorial: 0.7, announcement: 0.7, chat: 0.65, aid_doc: 0.8, orphan: 0.7 };
 
 export const mediaUrl = (id: string) => `${API_URL}/v1/media/${id}`;
 
 /** Opens the system photo picker and returns a small JPEG on the device, or null if the user cancelled. */
 export async function pickImage(use: ImageUse): Promise<string | null> {
-  const square = use === 'avatar' || use === 'memorial';
+  const square = use === 'avatar' || use === 'memorial' || use === 'orphan';
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: square, aspect: square ? [1, 1] : undefined, quality: 1, exif: false });
   if (r.canceled || !r.assets[0]) return null;
   const a = r.assets[0];

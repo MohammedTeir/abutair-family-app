@@ -5,8 +5,8 @@ import { ApiError, uid, nowIso } from './http';
 import { all, run } from './db';
 import { decryptBytes, encryptBytes } from './crypto';
 
-export type MediaKind = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc';
-export const MEDIA_LIMIT: Record<MediaKind, number> = { avatar: 400_000, memorial: 400_000, announcement: 900_000, chat: 900_000, aid_doc: 1_600_000 };
+export type MediaKind = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc' | 'orphan';
+export const MEDIA_LIMIT: Record<MediaKind, number> = { avatar: 400_000, memorial: 400_000, announcement: 900_000, chat: 900_000, aid_doc: 1_600_000, orphan: 400_000 };
 export const AID_DOCS_MAX = 3;
 
 export function requirePhotos(env: Env): R2Bucket {
@@ -65,7 +65,8 @@ export function stripJpegMetadata(src: Uint8Array): Uint8Array {
 export async function putMedia(env: Env, req: Request, kind: MediaKind, refId: string, uploaderId: string | null): Promise<string> {
   const bucket = requirePhotos(env);
   const clean = stripJpegMetadata(await readCapped(req, MEDIA_LIMIT[kind]));
-  const encrypted = kind === 'aid_doc';
+  // Aid documents and orphan photos (D49) are encrypted at rest.
+  const encrypted = kind === 'aid_doc' || kind === 'orphan';
   const stored = encrypted ? await encryptBytes(clean, env.ID_ENC_KEY) : clean;
   const id = uid();
   await bucket.put(id, stored, { httpMetadata: { contentType: encrypted ? 'application/octet-stream' : 'image/jpeg' } });

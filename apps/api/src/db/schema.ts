@@ -277,7 +277,7 @@ export const notifications = sqliteTable('notifications', {
  * (person, announcement, message, aid request); reads are authorised from that. Aid documents are AES-GCM encrypted. */
 export const media = sqliteTable('media', {
   id: id(),
-  kind: text('kind', { enum: ['avatar', 'memorial', 'announcement', 'chat', 'aid_doc'] }).notNull(),
+  kind: text('kind', { enum: ['avatar', 'memorial', 'announcement', 'chat', 'aid_doc', 'orphan'] }).notNull(),
   refId: text('ref_id').notNull(),
   uploaderId: text('uploader_id'),
   bytes: integer('bytes').notNull(),

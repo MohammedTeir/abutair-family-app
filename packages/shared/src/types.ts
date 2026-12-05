@@ -73,6 +73,6 @@ export type FamilyFile = {
 /** D48: a search result when picking a parent. birthYear and vitalStatus are sent to admins only, to tell same-named people apart. */
 /** D49: orphan file as listed (secrets shown only as present or absent; GET …/file/reveal returns them, audited). */
 export type OrphanFileView = { payMethod: 'bank' | 'wallet' | null; payInstitution: string | null; accountHolder: string | null; guardianPhone: string | null; guardianPhone2: string | null;
-  hasAccount: boolean; hasGuardianNationalId: boolean; hasAddress: boolean; needsReview: boolean; updatedAt: string | null };
+  hasAccount: boolean; hasGuardianNationalId: boolean; hasAddress: boolean; needsReview: boolean; updatedAt: string | null; photoId: string | null; gender: 'm' | 'f' };
 export type OrphanFileSecrets = { account: string | null; guardianNationalId: string | null; addressCurrent: string | null; addressOrigin: string | null };
 export type ParentCandidate = { id: string; fullName: string; fatherName: string | null; grandfatherName: string | null; greatGrandfatherName?: string | null; branchName: string | null; birthYear?: number | null; vitalStatus?: VitalStatus; isFamilyMember?: boolean };
