@@ -211,7 +211,7 @@ Repository **variables** (Settings → Secrets and variables → Actions → Var
 **Each release:** Actions → Release → Run workflow → type the version (`1.0.1`), or `git tag v1.0.1 && git push origin v1.0.1`. A manual run creates the tag itself when it publishes. The version must be higher each time. The workflow:
 1. runs CI (types, all tests, lint);
 2. deploys the API: D1 migrations (never the seed), `wrangler deploy --env production`, and sets `JWT_SECRET`/`ID_ENC_KEY` on the Worker **only if missing** (an existing key is never replaced). Skipped with a notice while Cloudflare secrets or ids are missing;
-3. builds a signed APK with Gradle on the runner (no paid build service), refusing to build without the upload key or with a placeholder `API_URL`, and checks the APK is not debug-signed;
+3. builds a signed APK with Gradle on the runner (no paid build service; Gradle's dependency and build cache is kept between releases, so the first build takes about 30 minutes and later ones should be shorter), refusing to build without the upload key or with a placeholder `API_URL`, and checks the APK is not debug-signed;
 4. publishes a GitHub Release with the APK, `update.json` and `SHA256SUMS.txt`. Installed apps read `update.json` and offer the update (DESIGN D45): size shown first, download on tap, Android's installer, APK deleted at the next launch. To force everyone below a build to update (a security fix), set the repository variable `MIN_VERSION_CODE` (each build's versionCode is 1000 + the workflow run number, shown in the run log and in `update.json`). **The repository is public, so anyone can download the APK**; it shows nothing without an approved account.
 
 **Photos (DESIGN D46), once, when the owner wants them:**
