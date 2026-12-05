@@ -29,6 +29,7 @@ export default function HouseholdScreen() {
           {me && (me.householdId === id || canReadNeeds(toActor(me), q.data!.branchId)) ? <StatusCard householdId={id} canEdit={canEdit} /> : null}
           {me && canSeeHouseholdDetails(toActor(me), q.data!.branchId, id) ? <ProfileCard householdId={id} canEdit={canEdit} canSetPriority={canEdit} /> : null}
           {me?.role === 'high_committee' ? <Button variant="secondary" icon="print" label="ملف الأسرة للطباعة (PDF)" onPress={print} busy={printing} hint="سري: فيه بيانات صحية وأرقام تواصل. يُسجَّل في سجل التدقيق" /> : null}
+          {me?.role === 'high_committee' ? <Button variant="secondary" icon="branch" label="نقل إلى فرع آخر" onPress={() => router.push({ pathname: '/admin/household-move', params: { id, from: q.data!.branchId } })} testID="household-move" /> : null}
           {canEdit ? <Button variant="secondary" icon="add" label="إضافة فرد" onPress={() => router.push({ pathname: '/admin/person-new', params: { householdId: id } })} /> : null}
         </>
       )}

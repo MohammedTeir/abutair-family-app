@@ -1,0 +1,1 @@
+ALTER TABLE `branches` ADD `is_holding` integer DEFAULT false NOT NULL;

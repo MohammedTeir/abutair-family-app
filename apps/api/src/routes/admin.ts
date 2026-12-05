@@ -3,7 +3,7 @@ import {
   canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
+  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -267,6 +267,34 @@ export const admin = new Hono<AppEnv>()
     await invalidateCensus(c.env, input.branchId);
     return c.json({ id, headPersonId: headId }, 201);
   })
+  // D49: move a household to another branch (the families imported without one, or a correction). High committee only.
+  .patch('/households/:id/branch', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (a.role !== 'high_committee') throw forbidden();
+    const { branchId } = parse(householdMoveSchema, await body(c.req.raw));
+    const from = await branchOfHousehold(c.env, id);
+    if (!(await first(c.env, 'SELECT 1 FROM branches WHERE id = ?', branchId))) throw notFound('الفرع غير موجود');
+    if (from === branchId) return c.json({ ok: true });
+    await c.env.DB.batch([
+      stmt(c.env, 'UPDATE households SET branch_id = ? WHERE id = ?', branchId, id),
+      // Members' accounts follow; committee and rep accounts keep their own branch.
+      stmt(c.env, `UPDATE users SET branch_id = ? WHERE role IN ('member','head') AND person_id IN (SELECT person_id FROM household_members WHERE household_id = ?)`, branchId, id),
+      // Household-less people added from this household (ancestors up both lines, and spouses such as a widow's late husband) follow too,
+      // so the new branch's rep can edit them (D48).
+      stmt(c.env, `WITH RECURSIVE up(id, depth) AS (
+          SELECT person_id, 0 FROM household_members WHERE household_id = ?
+          UNION SELECT CASE k.n WHEN 1 THEN p.father_id ELSE p.mother_id END, up.depth + 1 FROM up JOIN persons p ON p.id = up.id JOIN (SELECT 1 AS n UNION ALL SELECT 2) k
+          WHERE up.depth < 40 AND (CASE k.n WHEN 1 THEN p.father_id ELSE p.mother_id END) IS NOT NULL
+        ), linked AS (
+          SELECT id FROM up
+          UNION SELECT CASE WHEN mr.husband_id = hm.person_id THEN mr.wife_id ELSE mr.husband_id END FROM marriages mr JOIN household_members hm ON hm.person_id IN (mr.husband_id, mr.wife_id) WHERE hm.household_id = ?
+        )
+        UPDATE persons SET branch_id = ? WHERE branch_id = ? AND id IN (SELECT id FROM linked) AND id NOT IN (SELECT person_id FROM household_members)`, id, id, branchId, from),
+      auditStmt(c.env, a.userId, 'household.move', 'household', id, { from, to: branchId }),
+    ]);
+    await Promise.all([invalidateCensus(c.env, from), invalidateCensus(c.env, branchId)]);
+    return c.json({ ok: true });
+  })
   .post('/persons', async (c) => {
     const a = c.get('actor'); const input = parse(personCreateSchema, await body(c.req.raw));
     if (!input.householdId) throw new ApiError(400, 'validation', 'اختر الأسرة', { householdId: 'اختر الأسرة' });
@@ -446,6 +474,7 @@ export const admin = new Hono<AppEnv>()
   })
   .post('/invite-codes', async (c) => {
     const a = c.get('actor'); const input = parse(inviteSchema, await body(c.req.raw));
+    if (await first(c.env, 'SELECT 1 FROM branches WHERE id = ? AND is_holding = 1', input.branchId)) throw new ApiError(400, 'validation', 'لا دعوات لفرع بلا فرع', { branchId: 'اختر فرعًا حقيقيًا' });
     if (!canEditRegistry(a, input.branchId)) throw forbidden();
     const code = randomToken(6).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase().padEnd(8, 'X');
     const id = uid(); const expiresAt = new Date(Date.now() + input.days * 86400_000).toISOString();

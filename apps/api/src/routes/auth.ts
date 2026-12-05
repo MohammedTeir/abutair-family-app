@@ -207,7 +207,7 @@ export const auth = new Hono<AppEnv>()
       branchId = inv.branch_id; viaInvite = true;
       await run(c.env, 'UPDATE invite_codes SET uses = uses + 1 WHERE id = ?', inv.id);
     }
-    if (!branchId || !(await first(c.env, 'SELECT id FROM branches WHERE id = ?', branchId))) throw new ApiError(400, 'validation', 'اختر الفرع', { branchId: 'اختر الفرع' });
+    if (!branchId || !(await first(c.env, 'SELECT id FROM branches WHERE id = ? AND is_holding = 0', branchId))) throw new ApiError(400, 'validation', 'اختر الفرع', { branchId: 'اختر الفرع' });
     if (input.personId) {
       const taken = await first(c.env, 'SELECT id FROM users WHERE person_id = ? AND deleted_at IS NULL', input.personId);
       if (taken) throw new ApiError(409, 'person_taken', 'هذا الاسم مرتبط بحساب آخر، تواصل مع مندوب الفرع');
@@ -243,7 +243,7 @@ export const auth = new Hono<AppEnv>()
     const keys = Object.keys(await kbaFacts(c.env, personId)) as KbaKey[];
     return c.json({ questions: keys.map((key) => ({ key, label: KBA_LABELS[key] })) });
   })
-  .get('/join/branches', authed, async (c) => c.json(await all(c.env, 'SELECT id, name FROM branches ORDER BY name')))
+  .get('/join/branches', authed, async (c) => c.json(await all(c.env, 'SELECT id, name FROM branches WHERE is_holding = 0 ORDER BY name')))
   .get('/join/candidates', authed, async (c) => {
     // Lets a new user find themself in the registry by name within a branch. Returns names only, unclaimed people only.
     const branchId = c.req.query('branchId'); const q = (c.req.query('q') ?? '').trim();

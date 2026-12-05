@@ -7,6 +7,8 @@ const createdAt = () => text('created_at').notNull().default(now);
 
 export const branches = sqliteTable('branches', {
   id: id(), name: text('name').notNull().unique(), createdAt: createdAt(),
+  /** D49: the temporary «بلا فرع» branch for imported families with no branch. Hidden from members; the high committee moves its families out. */
+  isHolding: integer('is_holding', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const persons = sqliteTable('persons', {

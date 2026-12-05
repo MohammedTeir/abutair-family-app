@@ -103,6 +103,8 @@ export const sponsorshipSchema = z.object({
 }).refine((v) => !v.endDate || v.endDate >= v.startDate, { message: 'تاريخ النهاية قبل البداية', path: ['endDate'] });
 export const sponsorshipUpdateSchema = z.object({ status: z.enum(['active', 'ended']).optional(), endDate: isoDate.nullable().optional() });
 
+export const householdMoveSchema = z.object({ branchId: id });
+
 export const CHANGE_KINDS = ['add_newborn', 'record_death', 'marriage', 'divorce', 'edit_person', 'achievement', 'link_parent'] as const;
 
 // D48: parent links. A person's father or mother is an existing registry person (parentId), or nobody (null = unlink).

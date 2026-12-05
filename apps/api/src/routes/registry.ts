@@ -34,8 +34,13 @@ export async function householdDetail(env: Env, householdId: string, full: boole
 
 export const registry = new Hono<AppEnv>()
   .use('*', authed, active)
-  .get('/branches', async (c) => c.json(await all(c.env,
-    'SELECT b.id, b.name, (SELECT COUNT(*) FROM households h WHERE h.branch_id = b.id) AS households FROM branches b ORDER BY b.name')))
+  // D49: the holding branch («بلا فرع») is listed for the high committee only.
+  .get('/branches', async (c) => {
+    const hc = c.get('actor').role === 'high_committee';
+    const rows = await all<{ id: string; name: string; households: number; is_holding: number }>(c.env,
+      `SELECT b.id, b.name, b.is_holding, (SELECT COUNT(*) FROM households h WHERE h.branch_id = b.id) AS households FROM branches b ${hc ? '' : 'WHERE b.is_holding = 0'} ORDER BY b.is_holding, b.name`);
+    return c.json(rows.map(({ is_holding, ...r }) => ({ ...r, isHolding: !!is_holding })));
+  })
   .get('/branches/:id/households', async (c) => {
     const a = c.get('actor'); const branchId = c.req.param('id');
     const showCounts = canSeeHouseholdDetails(a, branchId);

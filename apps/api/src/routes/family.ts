@@ -88,7 +88,7 @@ export const family = new Hono<AppEnv>()
     const cached = await c.env.CACHE.get('stats:v1', 'json');
     if (cached) return c.json(cached);
     const r = await first<FamilyStats>(c.env, `SELECT
-      (SELECT COUNT(*) FROM branches) AS branches,
+      (SELECT COUNT(*) FROM branches WHERE is_holding = 0) AS branches,
       (SELECT COUNT(*) FROM households) AS households,
       (SELECT COUNT(*) FROM persons p JOIN household_members hm ON hm.person_id = p.id WHERE p.vital_status = 'alive' AND p.is_family_member = 1) AS members,
       (SELECT COUNT(*) FROM persons p JOIN household_members hm ON hm.person_id = p.id WHERE p.vital_status = 'alive' AND p.is_family_member = 0) AS inLaws,

@@ -5,7 +5,7 @@ export type Me = { id: string; phone: string; role: Role; status: 'pending' | 'a
   /** D46: photos are on (R2 enabled); this account's photo; whether it may have one (adult man with a registry record). */
   photos?: boolean; photoId?: string | null; canHavePhoto?: boolean };
 export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
-export type Branch = { id: string; name: string; households: number };
+export type Branch = { id: string; name: string; households: number; isHolding?: boolean };
 export type Announcement = { id: string; kind: 'death' | 'wedding' | 'meeting' | 'alert' | 'general' | 'birth' | 'engagement' | 'graduation'; title: string; body: string; branchId: string | null; branchName: string | null; authorName: string | null; createdAt: string; reactions: { condolence: number; congrats: number }; myReaction: string | null; imageId?: string | null; authorId?: string | null };
 export type PersonCard = { id: string; fullName: string; gender: 'm' | 'f'; birthDate: string | null; vitalStatus: VitalStatus; deathDate: string | null; relation: string | null; orphanKind: OrphanKind | null; isWidow: boolean; sponsored: boolean | null; isFamilyMember: boolean };
 export type House = { id: string; motherId: string | null; motherName: string | null; members: PersonCard[] };
