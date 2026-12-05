@@ -64,7 +64,8 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `announcement_reactions` | announcement_id, user_id, kind | Condolence or congratulation, one per user |
 | `conversations` | id, kind (channel/group/direct), title, branch_id | The family channel is created by the seed |
 | `conversation_members` | conversation_id, user_id, muted, last_read_at | |
-| `messages` | id, conversation_id, sender_id, body, client_id (idempotency), created_at, deleted_at | |
+| `messages` | id, conversation_id, sender_id, body, media_id (D46), client_id (idempotency), created_at, deleted_at | |
+| `media` | id (= R2 key), kind (avatar/memorial/announcement/chat/aid_doc), ref_id, uploader_id, bytes, encrypted, created_at, deleted_at · `persons.photo_id` | D46 |
 | `blocks`, `reports` | | UGC safety (Apple 1.2) |
 | `sessions` | id, user_id, refresh_hash, expires_at, revoked_at | |
 | `device_grants` | id, user_id, created_by, expires_at, used_at | «السماح بجهاز جديد»: one sign-in without questions (DESIGN D42) |
@@ -105,6 +106,9 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /households/:id/profile`, `PUT /households/:id/profile` | read: that household, branch_rep (own branch), committees (admin fields only for admins) · write: head of that household, branch_rep (own branch), high_committee, logged |
 | `PUT /admin/households/:id/priority` `{priority, adminNotes}` | branch_rep (own branch), high_committee, logged |
 | `GET /persons/:id/health`, `PUT /admin/persons/:id/health` | read: head of that household, committees and branch_rep (own branch, logged) · write: branch_rep (own branch), high_committee |
+| `POST /aid-requests/:id/documents`, `DELETE /aid-requests/:id/documents/:mediaId` | the head who sent it, while pending; at most 3; encrypted; logged (D46) |
+| `GET /media/:id` | active; per kind (D46); aid documents: sender, rep of that branch, committees, each view logged, `no-store` |
+| `PUT/DELETE /me/photo` · `PUT/DELETE /admin/persons/:id/photo` · `PUT/DELETE /announcements/:id/image` · `POST /conversations/:id/images` · `DELETE /admin/media/:id` | own photo: adult living man · memorial: editor of a deceased man · announcement: its author · chat: members · remove: moderators (all D46; 503 `photos_off` without R2) |
 | `POST /aid-requests`, `GET /my-aid` | head (own household; at most 3 pending) · `my-aid` lists the household's campaigns, and requests for the head only |
 | `GET /admin/aid-requests?status=open\|pending\|done\|all`, `POST /admin/aid-requests/:id/decide` | read: committees, branch_rep (own branch) · decide: branch_rep (own branch), high_committee |
 | `GET/POST /admin/aid/campaigns`, `GET/PATCH /admin/aid/campaigns/:id`, `POST /admin/aid/campaigns/:id/recipients` (list or filter), `PATCH/DELETE /admin/aid/campaigns/:id/recipients/:householdId`, `POST /admin/aid/campaigns/:id/notify` | branch campaign: its rep and high_committee · family-wide: high_committee; reps see and mark their branch's households · logged |
@@ -209,6 +213,14 @@ Repository **variables** (Settings → Secrets and variables → Actions → Var
 2. deploys the API: D1 migrations (never the seed), `wrangler deploy --env production`, and sets `JWT_SECRET`/`ID_ENC_KEY` on the Worker **only if missing** (an existing key is never replaced). Skipped with a notice while Cloudflare secrets or ids are missing;
 3. builds a signed APK with Gradle on the runner (no paid build service), refusing to build without the upload key or with a placeholder `API_URL`, and checks the APK is not debug-signed;
 4. publishes a GitHub Release with the APK, `update.json` and `SHA256SUMS.txt`. Installed apps read `update.json` and offer the update (DESIGN D45): size shown first, download on tap, Android's installer, APK deleted at the next launch. To force everyone below a build to update (a security fix), set the repository variable `MIN_VERSION_CODE` (each build's versionCode is 1000 + the workflow run number, shown in the run log and in `update.json`). **The repository is public, so anyone can download the APK**; it shows nothing without an approved account.
+
+**Photos (DESIGN D46), once, when the owner wants them:**
+1. Cloudflare dashboard → R2 → enable R2. Cloudflare asks for a payment method even for the free tier (10 GB stored, 1M writes and 10M reads a month, free downloads); the owner enters it in the dashboard, never in chat.
+2. `cd apps/api && npx wrangler r2 bucket create abutair-media` (private: do not turn on a public URL or custom domain for it).
+3. Edit the Cloudflare API token used by GitHub (`CLOUDFLARE_API_TOKEN`) and add the permission **Workers R2 Storage: Edit** for the account (Cloudflare's docs name the group "Workers R2 Storage Write"; which exact permission a deploy needs was not verified).
+4. Repository variable `MEDIA_ENABLED` = `true`, then run the Release workflow. Until then the API is deployed without the bucket binding and the app hides every photo control.
+
+The bucket holds account, memorial, announcement and chat photos (metadata removed) and aid documents (encrypted). A daily scheduled job deletes aid documents 90 days after their request closed.
 
 Not automated on purpose: Play Store upload and iOS (Phase 5: owner's go, a Google Play account, an Apple Developer account and a macOS runner).
 

@@ -212,4 +212,12 @@ describe('aid request documents', () => {
     expect(await purgeOldAidDocs(env as any)).toBeGreaterThanOrEqual(1);
     expect((await fetchMedia(d.json.mediaId, head.token)).status).toBe(404);
   });
+  it('deleting the account deletes the documents it sent', async () => {
+    const head = await makeUser('head', { personId: 'p-f2' });
+    const id = (await api('/aid-requests', { token: head.token, body: { type: 'medical', description: 'تقرير طبي للحالة' } })).json.id;
+    const d = await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST');
+    expect(d.status).toBe(201);
+    expect((await api('/me', { token: head.token, method: 'DELETE' })).status).toBe(200);
+    expect(await env.MEDIA.get(d.json.mediaId)).toBeNull();
+  });
 });

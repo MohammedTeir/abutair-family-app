@@ -261,7 +261,7 @@ export const auth = new Hono<AppEnv>()
     // The registry person record stays: it belongs to the family census, not to the login (explained in the app).
     const id = c.get('actor').userId; const personId = c.get('actor').personId;
     // D46: their own photo and the photos they sent in chats go too (announcement images stay with the announcement).
-    const photos = await mediaIdsWhere(c.env, `uploader_id = ? AND (kind = 'chat' OR kind = 'avatar')`, id);
+    const photos = await mediaIdsWhere(c.env, `uploader_id = ? AND kind IN ('chat','avatar','aid_doc')`, id);
     await c.env.DB.batch([
       stmt(c.env, `UPDATE messages SET body = '', media_id = NULL, deleted_at = ? WHERE sender_id = ?`, nowIso(), id),
       stmt(c.env, `UPDATE persons SET photo_id = NULL WHERE id = ? AND photo_id IN (SELECT id FROM media WHERE kind = 'avatar')`, personId),

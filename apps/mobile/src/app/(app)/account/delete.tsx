@@ -27,7 +27,7 @@ export default function DeleteAccount() {
     <Screen footer={<>{error ? <Text color="danger" accessibilityRole="alert">⚠ {error}</Text> : null}<Button variant="destructive" label="حذف حسابي نهائيًا" icon="delete" onPress={submit} busy={busy} disabled={!online} /></>}>
       <Text variant="title" accessibilityRole="header">حذف الحساب</Text>
       <Card style={{ gap: space.sm }}>
-        <Row icon="delete" color={c.danger} title="ما يُحذف فورًا" body="حسابك ورقم جوالك، وجلسات الدخول، ورسائلك في المحادثات، وتفاعلاتك، وطلباتك، وإعدادات الإشعارات." />
+        <Row icon="delete" color={c.danger} title="ما يُحذف فورًا" body="حسابك ورقم جوالك، وجلسات الدخول، ورسائلك وصورك في المحادثات، وصورتك الشخصية، ووثائق طلبات المساعدة التي أرفقتها، وتفاعلاتك، وطلباتك، وإعدادات الإشعارات." />
         <Row icon="census" color={c.muted} title="ما يبقى في سجل العائلة، ولماذا" body="اسمك وصلتك بأسرتك في سجل حصر العائلة، لأنه سجل للعائلة كلها وليس لحسابك. لحذف بياناتك من السجل تواصل مع مندوب فرعك أو اللجنة العليا." />
         <Row icon="audit" color={c.muted} title="سجل التدقيق" body="تبقى قيود سجل التدقيق (من عدّل ماذا ومتى) لحماية بيانات العائلة، دون رقم جوالك." />
       </Card>

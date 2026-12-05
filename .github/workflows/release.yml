@@ -135,8 +135,17 @@ jobs:
       - name: Check the APK is signed with the upload key, not the debug key
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
-          SIGNER=$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -m1 'Signer #1 certificate DN')
-          echo "$SIGNER"; [[ "$SIGNER" != *"Android Debug"* ]]
+          SIGNER_TOOL=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          echo "using $SIGNER_TOOL"
+          # Prints only the schemes and the signer's name (DN), never certificate digests.
+          if ! OUT=$("$SIGNER_TOOL" verify --verbose --print-certs "$APK" 2>&1); then
+            grep -viE 'digest|sha-?1|sha-?256|md5' <<<"$OUT" | head -20
+            echo "::error::The APK signature does not verify"; exit 1
+          fi
+          grep -E 'Verified using|certificate DN' <<<"$OUT" || true
+          DN=$(grep -E 'certificate DN' <<<"$OUT" || true)
+          [[ -n "$DN" ]] || { echo "::error::apksigner showed no signer"; exit 1; }
+          [[ "$DN" != *"Android Debug"* ]] || { echo "::error::The APK is signed with the debug key"; exit 1; }
           mkdir -p "$RUNNER_TEMP/out"
           cp "$APK" "$RUNNER_TEMP/out/abutair-${VERSION#v}.apk"
       - name: update.json for the in-app updater

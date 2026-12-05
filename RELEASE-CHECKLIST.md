@@ -16,7 +16,7 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 - ✅ No digital goods sold, so no IAP. Sponsorship amounts are records only; no money moves through the app
 - ✅ Permissions asked only when needed: notifications after the first announcement is opened; no location, contacts, camera, microphone or photos (blocked in app.json on Android)
 - ✅ Chat safety (Guideline 1.2): users report and block from a message; the high committee gets a push, reviews reports in Admin → بلاغات المحادثات, and can remove the message or block the sender (4 API tests)
-- 🟡 Privacy labels: data collected = phone number, name, family relations, messages; no tracking, no ads, no analytics SDK. Fill in App Store Privacy and Play Data Safety from this list
+- 🟡 Privacy labels: data collected = phone number, name, family relations, messages, **photos** (D46: account and memorial photos of men, announcement and chat images, aid document photos; user-chosen through the system picker, metadata removed, aid documents encrypted, deleted with the account) and health info only inside aid documents the head chooses to attach; no tracking, no ads, no analytics SDK. Fill in App Store Privacy and Play Data Safety from this list
 - ⬜ **Privacy policy URL** (required by both stores; placeholder shown in the app today)
 - ⬜ **Support URL / contact**
 
@@ -48,3 +48,4 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 ## Data
 - ⬜ PostgreSQL import script: owner shares the **schema only** plus a few fake rows; the real import is run by the owner
 - ⬜ Remove nothing from production by hand; the seed file is local only
+- ⬜ Photos (D46): on a real phone, pick a photo from the system picker (no permission prompt on Android 13+; the photos prompt text on older Android and iOS), check the uploaded file has no GPS (download it from the bucket and run `exiftool`), check a woman's linked account has no photo button, report an announcement image and remove it
