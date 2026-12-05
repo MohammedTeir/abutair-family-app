@@ -60,6 +60,8 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `aid_campaigns`, `aid_recipients` | campaign: title, kind, date, place, branch_id (null = family-wide), status · recipient: campaign_id + household_id, status (pending/received/absent), note, notified_at, marked_by | D32 |
 | `notifications` | id, user_id, title, body, kind, ref_id, read_at | In-app inbox; push is generic (D35) |
 | `persons.occupation` | | Job, optional |
+| `branches.is_holding` | | D49: the temporary «بلا فرع» branch for imported families with no branch; high committee only |
+| `orphan_file` | person_id, pay_method, pay_institution, account_enc, account_holder, guardian_phone(2), guardian_national_id_enc, address_current_enc, address_origin_enc, needs_review | D49: committees only; *_enc encrypted with `ID_ENC_KEY`; removed a year after 18 |
 | `persons.branch_id` | | D48: branch of a person with no household (an ancestor added from a descendant). Household members take the household's branch |
 | `announcements` | id, kind (death/wedding/meeting/alert/general/birth/engagement/graduation), title, body, branch_id (null = everyone), image_key, author_id | |
 | `announcement_reactions` | announcement_id, user_id, kind | Condolence or congratulation, one per user |
@@ -99,6 +101,9 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /directory?q=` | active (names and branch only for members) |
 | `GET /my-household` | active with a linked person |
 | `POST /change-requests` (kinds: add_newborn, record_death, marriage, divorce, edit_person, achievement, link_parent) | head (own household) |
+| `PATCH /admin/households/:id/branch` `{branchId}` | high_committee; audited, members' accounts and household-less relatives follow (D49) |
+| `GET/POST /admin/persons/:id/late-husband` | branch_rep (own branch), high_committee: a widow's late husband who is not registered, and the fatherless children to link (D49) |
+| `GET/PUT /admin/orphans/:id/file` · `GET /admin/orphans/:id/file/reveal` · `PUT/DELETE /admin/orphans/:id/photo` | orphans_committee, high_committee; reveal and photo views audited, `no-store` (D49) |
 | `GET /parent-candidates?q=&gender=` | head: parent picker, names and branch only (D48) |
 | `GET /admin/parent-search?q=&gender=` · `PUT /admin/persons/:id/parents` `{role, parentId\|null}` · `POST /admin/persons/:id/parents/new` `{role, fullName, vitalStatus, isFamilyMember}` | branch_rep (child in own branch; the parent may be anywhere), high_committee. Checks: exists, gender, not self, no loop, ages; audited old → new (D48) |
 | `GET /tree/:personId` | active (names and vital status only) |
