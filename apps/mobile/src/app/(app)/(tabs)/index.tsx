@@ -107,6 +107,7 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
       <View style={[styles.kind, { borderColor: c[k.color] }]}><Icon name={k.icon} size={16} color={c[k.color]} /><Text variant="caption" style={{ color: c[k.color] }}>{k.label}</Text></View>
       <Text variant="heading" style={{ marginTop: space.sm }} numberOfLines={3}>{a.title}</Text>
       {a.body ? <Text color="muted" numberOfLines={2}>{a.body}</Text> : null}
+      {a.imageId ? <Text variant="caption" color="muted">فيه صورة · اضغط للعرض</Text> : null}
       <Text variant="caption" color="muted" style={{ marginTop: space.xs }}>{a.branchName ?? 'كل العائلة'} · {relativeTime(a.createdAt)}{a.reactions.condolence + a.reactions.congrats ? ` · ${a.kind === 'death' ? `${a.reactions.condolence} تعزية` : `${a.reactions.congrats} تهنئة`}` : ''}</Text>
     </Card>
   );

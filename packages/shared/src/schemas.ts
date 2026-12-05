@@ -40,8 +40,8 @@ export const conversationCreateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('group'), title: z.string().trim().min(2).max(60), memberIds: z.array(id).min(1).max(500) }),
 ]);
 export const messageSchema = z.object({ body: z.string().trim().min(1, 'الرسالة فارغة').max(4000), clientId: z.string().min(8).max(64) });
-export const reportSchema = z.object({ messageId: id.optional(), userId: id.optional(), reason: z.string().trim().min(3).max(500) })
-  .refine((v) => v.messageId || v.userId, { message: 'حدد الرسالة أو الشخص' });
+export const reportSchema = z.object({ messageId: id.optional(), userId: id.optional(), announcementId: id.optional(), reason: z.string().trim().min(3).max(500) })
+  .refine((v) => v.messageId || v.userId || v.announcementId, { message: 'حدد الرسالة أو الشخص أو الإعلان' });
 export const reportDecideSchema = z.object({ action: z.enum(['dismiss', 'remove_message', 'block_user']) });
 export const blockSchema = z.object({ userId: id });
 export const pushTokenSchema = z.object({ token: z.string().min(10).max(300), platform: z.enum(['ios', 'android']) });

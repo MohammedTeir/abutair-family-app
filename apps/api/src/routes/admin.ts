@@ -8,6 +8,7 @@ import {
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
 import { all, first, run, audit, stmt, auditStmt } from '../lib/db';
+import { removeMedia } from '../lib/media';
 import { authed, active } from '../lib/auth';
 import { computeCensus, listOrphans, invalidateCensus } from '../lib/registry';
 import { encryptField, randomToken, sha256 } from '../lib/crypto';
@@ -435,19 +436,21 @@ export const admin = new Hono<AppEnv>()
     if (!canModerate(c.get('actor'))) throw forbidden();
     const status = c.req.query('status') === 'closed' ? 'closed' : 'open';
     const rows = await all<Record<string, string | number | null>>(c.env, `SELECT r.id, r.reason, r.status, r.created_at AS createdAt, r.message_id AS messageId,
-        m.body AS messageBody, m.deleted_at IS NOT NULL AS messageDeleted, COALESCE(m.sender_id, r.user_id) AS reportedUserId,
+        m.body AS messageBody, m.deleted_at IS NOT NULL AS messageDeleted, COALESCE(m.sender_id, an.author_id, r.user_id) AS reportedUserId,
+        m.media_id AS messageMediaId, r.announcement_id AS announcementId, an.title AS announcementTitle, an.image_key AS announcementImageId,
         COALESCE(rp.full_name, 'مستخدم') AS reporterName, tp.full_name AS reportedName
-      FROM reports r LEFT JOIN messages m ON m.id = r.message_id
+      FROM reports r LEFT JOIN messages m ON m.id = r.message_id LEFT JOIN announcements an ON an.id = r.announcement_id
       LEFT JOIN users ru ON ru.id = r.reporter_id LEFT JOIN persons rp ON rp.id = ru.person_id
-      LEFT JOIN users tu ON tu.id = COALESCE(m.sender_id, r.user_id) LEFT JOIN persons tp ON tp.id = tu.person_id
+      LEFT JOIN users tu ON tu.id = COALESCE(m.sender_id, an.author_id, r.user_id) LEFT JOIN persons tp ON tp.id = tu.person_id
       WHERE r.status = ? ORDER BY r.created_at DESC LIMIT 100`, status);
     return c.json(rows.map((r) => ({ ...r, messageDeleted: !!r.messageDeleted })));
   })
   .post('/reports/:id/decide', async (c) => {
     const a = c.get('actor'); if (!canModerate(a)) throw forbidden();
     const { action } = parse(reportDecideSchema, await body(c.req.raw)); const id = c.req.param('id');
-    const r = await first<{ message_id: string | null; target: string | null; status: string }>(c.env,
-      'SELECT r.message_id, COALESCE(m.sender_id, r.user_id) AS target, r.status FROM reports r LEFT JOIN messages m ON m.id = r.message_id WHERE r.id = ?', id);
+    const r = await first<{ message_id: string | null; media_id: string | null; announcement_id: string | null; image_key: string | null; target: string | null; status: string }>(c.env,
+      `SELECT r.message_id, m.media_id, r.announcement_id, an.image_key, COALESCE(m.sender_id, an.author_id, r.user_id) AS target, r.status
+       FROM reports r LEFT JOIN messages m ON m.id = r.message_id LEFT JOIN announcements an ON an.id = r.announcement_id WHERE r.id = ?`, id);
     if (!r) throw notFound('البلاغ غير موجود');
     if (r.status !== 'open') throw new ApiError(409, 'already_decided', 'تم البت في هذا البلاغ');
     if (action === 'block_user' && (!r.target || r.target === a.userId)) throw new ApiError(400, 'validation', 'لا يمكن حظر هذا الحساب');
@@ -456,12 +459,18 @@ export const admin = new Hono<AppEnv>()
       batch.push(stmt(c.env, `UPDATE messages SET body = '', deleted_at = ? WHERE id = ?`, nowIso(), r.message_id));
       batch.push(stmt(c.env, `UPDATE reports SET status = 'closed' WHERE message_id = ?`, r.message_id));
     }
+    // D46: for a reported announcement, removing the content removes its image (the text stays for its author to fix or delete).
+    if (action !== 'dismiss' && r.announcement_id) {
+      batch.push(stmt(c.env, 'UPDATE announcements SET image_key = NULL WHERE id = ?', r.announcement_id));
+      batch.push(stmt(c.env, `UPDATE reports SET status = 'closed' WHERE announcement_id = ?`, r.announcement_id));
+    }
     if (action === 'block_user' && r.target) {
       batch.push(stmt(c.env, `UPDATE users SET status = 'blocked' WHERE id = ?`, r.target));
       batch.push(stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), r.target));
     }
     batch.push(auditStmt(c.env, a.userId, `report.${action}`, 'report', id));
     await c.env.DB.batch(batch);
+    if (action !== 'dismiss') await removeMedia(c.env, [r.media_id, r.announcement_id ? r.image_key : null]);
     return c.json({ ok: true });
   })
   .get('/audit', async (c) => {

@@ -8,6 +8,7 @@ import { Text } from '@/components/text';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { EmptyState } from '@/components/ui';
+import { RemoteImage } from '@/components/remote-image';
 import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
 import { ANN, CONGRATS_KINDS } from '@/lib/labels';
@@ -33,6 +34,11 @@ export default function AnnouncementDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['announcements'] }),
     onError: (e) => toast(errorMessage(e), { tone: 'error' }),
   });
+  const report = useMutation({
+    mutationFn: (reason: string) => api('/reports', { body: { announcementId: id, reason } }),
+    onSuccess: () => toast('وصل البلاغ، شكرًا لك', { tone: 'ok' }),
+    onError: (e) => toast(errorMessage(e), { tone: 'error' }),
+  });
   const del = useMutation({
     mutationFn: () => api(`/announcements/${id}`, { method: 'DELETE' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['announcements'] }); toast('حُذف الإعلان'); router.back(); },
@@ -47,11 +53,19 @@ export default function AnnouncementDetail() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name={k.icon} color={c[k.color]} /><Text variant="label" style={{ color: c[k.color] }}>{k.label}</Text></View>
       <Text variant="title" accessibilityRole="header">{a.title}</Text>
       <Text variant="caption" color="muted">{a.authorName} · {a.branchName ?? 'كل العائلة'} · {formatDate(a.createdAt)} {formatTime(a.createdAt)}</Text>
+      {a.imageId ? <RemoteImage id={a.imageId} label={`صورة الإعلان: ${a.title}`} style={{ width: '100%', aspectRatio: 4 / 3, marginTop: space.sm }} testID="announcement-image" /> : null}
       {a.body ? <Text style={{ marginTop: space.sm }} selectable>{a.body}</Text> : null}
       {a.kind === 'death' || CONGRATS_KINDS.includes(a.kind) ? (
         <Button variant={mine ? 'primary' : 'secondary'} icon={a.kind === 'death' ? 'deceased' : k.icon} haptic
           label={a.kind === 'death' ? (mine ? `قدّمتَ التعزية (${a.reactions.condolence})` : `قدّم التعزية (${a.reactions.condolence})`) : (mine ? `هنّأتَ (${a.reactions.congrats})` : `قدّم التهنئة (${a.reactions.congrats})`)}
           onPress={() => react.mutate(reactionKind)} busy={react.isPending} />
+      ) : null}
+      {me && a.authorId !== me.id ? (
+        <Button variant="text" icon="report" label="الإبلاغ عن الإعلان" onPress={() => Alert.alert('الإبلاغ عن الإعلان', 'يصل البلاغ إلى اللجنة العليا للمراجعة.', [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'صورة امرأة أو طفل', onPress: () => report.mutate('صورة امرأة أو طفل') },
+          { text: 'محتوى غير مناسب', onPress: () => report.mutate('محتوى غير مناسب') },
+        ])} busy={report.isPending} />
       ) : null}
       {me && (me.role === 'high_committee') ? (
         <Button variant="text" icon="delete" label="حذف الإعلان" onPress={() => Alert.alert('حذف الإعلان؟', 'سيختفي عن كل أفراد العائلة.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => del.mutate() }])} busy={del.isPending} />

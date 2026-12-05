@@ -118,3 +118,53 @@ describe('announcement image and moderation', () => {
     expect((await fetchMedia(img, b1.token)).status).toBe(404);
   });
 });
+
+describe('chat photos', () => {
+  it('a member sends a photo once per clientId; outsiders cannot read it; the list says صورة', async () => {
+    const a = await makeUser('member', { branchId: B1 });
+    const b = await makeUser('member', { branchId: B1 });
+    const conv = (await api('/conversations', { token: a.token, body: { kind: 'direct', userId: b.userId } })).json.id;
+    const first = await upload(`/conversations/${conv}/images?clientId=img-client-0001`, a.token, fixtureJpeg(), 'POST');
+    expect(first.status).toBe(201);
+    const again = await upload(`/conversations/${conv}/images?clientId=img-client-0001`, a.token, fixtureJpeg(), 'POST');
+    expect(again.json.id).toBe(first.json.id);
+    expect(again.json.mediaId).toBe(first.json.mediaId);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM media WHERE kind = 'chat' AND uploader_id = ? AND deleted_at IS NULL`).bind(a.userId).first<{ n: number }>())!.n).toBe(1);
+    expect((await fetchMedia(first.json.mediaId, b.token)).status).toBe(200);
+    const outsider = await makeUser('member', { branchId: B1 });
+    expect((await fetchMedia(first.json.mediaId, outsider.token)).status).toBe(404);
+    expect((await upload(`/conversations/${conv}/images?clientId=img-client-0002`, outsider.token, fixtureJpeg(), 'POST')).status).toBe(403);
+    const list = (await api('/conversations', { token: b.token })).json;
+    expect(list.find((x: any) => x.id === conv).lastMessage).toBe('صورة');
+    const msgs = (await api(`/conversations/${conv}/messages`, { token: b.token })).json;
+    expect(msgs[0].mediaId).toBe(first.json.mediaId);
+  });
+  it('deleting the account removes its chat photos and own photo', async () => {
+    const man = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    const other = await makeUser('member', { branchId: B1 });
+    const own = (await upload('/me/photo', man.token, fixtureJpeg())).json.photoId;
+    const conv = (await api('/conversations', { token: man.token, body: { kind: 'direct', userId: other.userId } })).json.id;
+    const sent = (await upload(`/conversations/${conv}/images?clientId=img-client-0003`, man.token, fixtureJpeg(), 'POST')).json.mediaId;
+    expect((await api('/me', { method: 'DELETE', token: man.token })).status).toBe(200);
+    expect(await env.MEDIA.get(own)).toBeNull();
+    expect(await env.MEDIA.get(sent)).toBeNull();
+    expect((await env.DB.prepare(`SELECT photo_id FROM persons WHERE id = 'p-c3'`).first<{ photo_id: string | null }>())!.photo_id).toBeNull();
+  });
+});
+
+describe('reported announcement image', () => {
+  it('removing the reported content removes the image and closes the report', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1 });
+    const an = (await api('/announcements', { token: rep.token, body: { kind: 'wedding', title: 'فرح تجريبي', body: '', branchId: B1 } })).json;
+    const img = (await upload(`/announcements/${an.id}/image`, rep.token, fixtureJpeg())).json.imageId;
+    const member = await makeUser('member', { branchId: B1 });
+    const report = (await api('/reports', { token: member.token, body: { announcementId: an.id, reason: 'صورة غير مناسبة' } })).json.id;
+    const hc = await makeUser('high_committee');
+    const open = (await api('/admin/reports', { token: hc.token })).json.find((r: any) => r.id === report);
+    expect(open.announcementImageId).toBe(img);
+    expect((await api(`/admin/reports/${report}/decide`, { token: hc.token, body: { action: 'remove_message' } })).status).toBe(200);
+    expect(await env.MEDIA.get(img)).toBeNull();
+    const list = (await api('/announcements', { token: member.token })).json;
+    expect(list.find((x: any) => x.id === an.id).imageId).toBeNull();
+  });
+});

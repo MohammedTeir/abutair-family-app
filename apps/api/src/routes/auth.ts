@@ -10,6 +10,7 @@ import { first, run, all, audit, stmt } from '../lib/db';
 import { issueTokens, rotateRefresh, authed, active } from '../lib/auth';
 import { sha256, decryptField } from '../lib/crypto';
 import { notifyUsers } from '../lib/notify';
+import { mediaIdsWhere, removeMedia } from '../lib/media';
 
 export const FAMILY_CHANNEL_ID = 'family-channel';
 /** Question login (D42): 3 wrong submissions lock the number for 24 hours (a rep's "allow new device" still works). */
@@ -258,9 +259,12 @@ export const auth = new Hono<AppEnv>()
   .delete('/me', authed, async (c) => {
     // Account deletion (App Store 5.1.1(v), Play): removes login, sessions, push tokens, chat messages, reactions and requests.
     // The registry person record stays: it belongs to the family census, not to the login (explained in the app).
-    const id = c.get('actor').userId;
+    const id = c.get('actor').userId; const personId = c.get('actor').personId;
+    // D46: their own photo and the photos they sent in chats go too (announcement images stay with the announcement).
+    const photos = await mediaIdsWhere(c.env, `uploader_id = ? AND (kind = 'chat' OR kind = 'avatar')`, id);
     await c.env.DB.batch([
-      stmt(c.env, `UPDATE messages SET body = '', deleted_at = ? WHERE sender_id = ?`, nowIso(), id),
+      stmt(c.env, `UPDATE messages SET body = '', media_id = NULL, deleted_at = ? WHERE sender_id = ?`, nowIso(), id),
+      stmt(c.env, `UPDATE persons SET photo_id = NULL WHERE id = ? AND photo_id IN (SELECT id FROM media WHERE kind = 'avatar')`, personId),
       stmt(c.env, 'DELETE FROM announcement_reactions WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM conversation_members WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM push_tokens WHERE user_id = ?', id),
@@ -272,6 +276,7 @@ export const auth = new Hono<AppEnv>()
       stmt(c.env, 'UPDATE messages SET sender_id = NULL WHERE sender_id = ?', id),
       stmt(c.env, 'DELETE FROM users WHERE id = ?', id),
     ]);
+    await removeMedia(c.env, photos);
     await audit(c.env, null, 'user.deleted', 'user', id);
     return c.json({ ok: true });
   });

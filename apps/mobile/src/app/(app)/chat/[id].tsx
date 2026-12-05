@@ -10,6 +10,10 @@ import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
 import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
 import { OfflineBanner } from '@/components/screen';
+import { RemoteImage } from '@/components/remote-image';
+import { pickImage, uploadImage } from '@/lib/media';
+import { useOnline } from '@/lib/net';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { toast } from '@/components/toast';
 import { api, API_URL, errorMessage } from '@/lib/api';
 import { useShallow } from 'zustand/react/shallow';
@@ -21,6 +25,7 @@ import { useMe } from '@/hooks/use-me';
 import { font, space, type as t, MIN_TOUCH } from '@/theme';
 
 type Row = Message & { pending?: boolean; failed?: string };
+const PHOTO_RULE_SEEN = 'abutair.chatPhotoRule.v1';
 
 /** Live updates over a WebSocket to the conversation's Durable Object; falls back to polling when the socket drops. */
 function useLive(id: string, onMessage: (m: Message) => void) {
@@ -77,6 +82,20 @@ export default function ChatScreen() {
     useOutbox.getState().add({ id: clientId, kind: 'message', path: `/conversations/${id}/messages`, body: { body, clientId }, conversationId: id, createdAt: new Date().toISOString() });
     setText('');
   };
+  // D46: photos go straight to the server (the offline outbox carries text only), so they need a connection.
+  const online = useOnline(); const [sendingPhoto, setSendingPhoto] = useState(false);
+  const sendPhoto = async () => {
+    // The rule is shown once, before the first photo (it cannot be checked by software).
+    if (!(await AsyncStorage.getItem(PHOTO_RULE_SEEN))) {
+      const ok = await new Promise<boolean>((resolve) => Alert.alert('قبل إرسال الصور', 'لا تُرسل صور النساء ولا الأطفال. أي صورة مخالفة يُبلَّغ عنها وتُحذف.', [{ text: 'إلغاء', style: 'cancel', onPress: () => resolve(false) }, { text: 'فهمت', onPress: () => resolve(true) }]));
+      if (!ok) return;
+      await AsyncStorage.setItem(PHOTO_RULE_SEEN, '1');
+    }
+    const uri = await pickImage('chat'); if (!uri) return;
+    setSendingPhoto(true);
+    try { onMessage(await uploadImage<Message>(`/conversations/${id}/images?clientId=${newClientId()}`, uri, 'POST')); qc.invalidateQueries({ queryKey: ['conversations'] }); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setSendingPhoto(false); }
+  };
   const onLongPress = (m: Row) => {
     if (m.senderId === me?.id || !m.senderId) return;
     Alert.alert(m.senderName, undefined, [
@@ -110,10 +129,11 @@ export default function ChatScreen() {
               const mine = item.senderId === me?.id;
               return (
                 <Pressable onLongPress={() => onLongPress(item)} accessibilityHint={mine ? undefined : 'اضغط مطولًا للإبلاغ أو الحظر'}
-                  accessibilityLabel={`${mine ? 'أنت' : item.senderName}: ${item.body}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}`}
+                  accessibilityLabel={`${mine ? 'أنت' : item.senderName}: ${item.mediaId ? 'صورة' : item.body}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}`}
                   style={[styles.bubble, mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer } : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: 1 }]}>
                   {!mine && conv?.kind !== 'direct' ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
-                  <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text>
+                  {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 220, height: 220 }} /> : null}
+                  {item.body ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text> : null}
                   <Text variant="caption" color={item.failed ? 'danger' : 'muted'}>{item.failed ? `⚠ ${item.failed}` : item.pending ? '◷ بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
                 </Pressable>
               );
@@ -125,6 +145,12 @@ export default function ChatScreen() {
         </Pressable>
       ) : null}
       <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: c.hairline }]}>
+        {me?.photos ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={online ? undefined : 'يحتاج اتصالًا بالإنترنت'} accessibilityState={{ disabled: !online || sendingPhoto, busy: sendingPhoto }}
+            disabled={!online || sendingPhoto} onPress={sendPhoto} style={[styles.send, { backgroundColor: c.primaryContainer, opacity: !online || sendingPhoto ? 0.5 : 1 }]} testID="chat-photo">
+            <Icon name="add" color={c.onPrimaryContainer} />
+          </Pressable>
+        ) : null}
         <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder="اكتب رسالة…" placeholderTextColor={c.muted} multiline maxLength={4000}
           accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.bg, writingDirection: 'rtl' }]} />
         <Pressable accessibilityRole="button" accessibilityLabel="إرسال" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={() => { send(); flush(); }}

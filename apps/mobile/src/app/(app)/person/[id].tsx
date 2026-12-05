@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Achievements, PersonCard, PersonHealth } from '@abutair/shared';
 import { canReadHealth, isOrphan } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Button } from '@/components/button';
-import { Card, ErrorState, Notice, SkeletonList, SectionTitle, ListRow } from '@/components/ui';
+import { Avatar, Card, ErrorState, Notice, SkeletonList, SectionTitle, ListRow } from '@/components/ui';
+import { pickImage, uploadImage } from '@/lib/media';
 import { Icon } from '@/components/icon';
 import { PersonBadges } from '@/screens/household-view';
 import { toast } from '@/components/toast';
@@ -18,8 +19,8 @@ import { useMe, toActor } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { space } from '@/theme';
 
-type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; occupation?: string | null; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
-type Names = { detailLevel: 'names'; id: string; fullName: string; branchName: string | null; householdId: string | null };
+type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; occupation?: string | null; photoId?: string | null; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
+type Names = { detailLevel: 'names'; id: string; fullName: string; branchName: string | null; householdId: string | null; photoId?: string | null };
 const MSTATUS: Record<string, string> = { active: 'قائم', divorced: 'منفصل', widowed: 'انتهى بالوفاة' };
 
 export default function PersonScreen() {
@@ -37,6 +38,7 @@ export default function PersonScreen() {
       <Stack.Screen options={{ title: p?.fullName ?? 'فرد' }} />
       {q.isLoading ? <SkeletonList count={2} /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : p!.detailLevel === 'names' ? (
         <>
+          {p!.photoId ? <Avatar name={p!.fullName} size={96} photoId={p!.photoId} /> : null}
           <Text variant="title">{p!.fullName}</Text>
           <Text color="muted">{p!.branchName}</Text>
           <Notice text="تظهر لك الأسماء فقط." />
@@ -48,8 +50,10 @@ export default function PersonScreen() {
         const canEdit = me?.role === 'high_committee' || (me?.role === 'branch_rep' && me.branchId === f.branchId);
         return (
           <>
+            {f.photoId ? <Avatar name={f.fullName} size={96} photoId={f.photoId} /> : null}
             <Text variant="title" accessibilityRole="header">{f.fullName}</Text>
             <PersonBadges p={f} />
+            {canEdit && me?.photos && f.gender === 'm' && f.vitalStatus !== 'alive' ? <MemorialPhoto id={f.id} has={!!f.photoId} /> : null}
             <Card style={{ gap: space.xs }}>
               <Text>الفرع: {f.branchName ?? '—'}</Text>
               {f.relation ? <Text>الصلة: {RELATION[f.relation]}</Text> : null}
@@ -111,5 +115,31 @@ function HealthCard({ id, gender, canEdit }: { id: string; gender: 'm' | 'f'; ca
         </>
       )}
     </Card>
+  );
+}
+
+/** D46: a photo for a male martyr or deceased, set by the rep of the branch or the high committee, with the family's consent. */
+function MemorialPhoto({ id, has }: { id: string; has: boolean }) {
+  const qc = useQueryClient(); const [busy, setBusy] = useState(false);
+  const done = () => Promise.all([qc.invalidateQueries({ queryKey: ['person', id] }), qc.invalidateQueries({ queryKey: ['memorial'] })]);
+  const change = async () => {
+    const uri = await pickImage('memorial'); if (!uri) return;
+    setBusy(true);
+    try { await uploadImage(`/admin/persons/${id}/photo`, uri); await done(); toast('حُفظت صورة الذكرى', { tone: 'ok' }); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await api(`/admin/persons/${id}/photo`, { method: 'DELETE' }); await done(); toast('أُزيلت الصورة'); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(false); }
+  };
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        <Button variant="secondary" compact icon="edit" label={has ? 'تغيير صورة الذكرى' : 'إضافة صورة الذكرى'} busy={busy} onPress={change} />
+        {has ? <Button variant="text" compact icon="delete" label="إزالة الصورة" disabled={busy} onPress={remove} /> : null}
+      </View>
+      <Text variant="caption" color="muted">أضف الصورة بموافقة الأهل. تظهر لأفراد العائلة المسجلين فقط.</Text>
+    </View>
   );
 }

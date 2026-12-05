@@ -4,6 +4,7 @@ import { announcementSchema, reactSchema, canPostAnnouncement, conversationCreat
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, uid, nowIso } from '../lib/http';
 import { all, first, run, audit, stmt } from '../lib/db';
+import { putMedia, removeMedia } from '../lib/media';
 import { authed, active, actorFromToken } from '../lib/auth';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
@@ -36,6 +37,25 @@ export async function isMember(env: Env, conversationId: string, userId: string)
 async function displayName(env: Env, userId: string) {
   const r = await first<{ n: string | null }>(env, `SELECT COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS n FROM users u LEFT JOIN persons p ON p.id = u.person_id WHERE u.id = ?`, userId);
   return r?.n ?? 'عضو';
+}
+
+/** After a message is stored: returns it, and if this call created it, marks it read for the sender, broadcasts and pushes. */
+async function deliver(env: Env, ctx: { waitUntil(p: Promise<unknown>): void }, senderId: string, id: string, conv: { kind: string; title: string | null }, clientId: string, createdId: string | null) {
+  const saved = await first<{ id: string; created_at: string; body: string; media_id: string | null }>(env, 'SELECT id, created_at, body, media_id FROM messages WHERE sender_id = ? AND client_id = ?', senderId, clientId);
+  const sender = await first<{ photo_id: string | null }>(env, 'SELECT p.photo_id FROM users u LEFT JOIN persons p ON p.id = u.person_id WHERE u.id = ?', senderId);
+  const senderName = await displayName(env, senderId);
+  const message = { id: saved!.id, conversationId: id, senderId, senderName, body: saved!.body, createdAt: saved!.created_at, clientId, mediaId: saved!.media_id, senderPhotoId: sender?.photo_id ?? null };
+  if (saved!.id === createdId) {
+    await run(env, 'UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?', saved!.created_at, id, senderId);
+    const stub = env.CHAT.get(env.CHAT.idFromName(id));
+    ctx.waitUntil(stub.fetch('https://chat/broadcast', { method: 'POST', body: JSON.stringify({ type: 'message', message }) }).then(() => undefined, () => undefined));
+    const recipients = conv.kind === 'channel'
+      ? await all<{ id: string }>(env, `SELECT u.id FROM users u WHERE u.status = 'active' AND u.id != ? AND NOT EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = ? AND cm.user_id = u.id AND cm.muted = 1) AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?)`, senderId, id, senderId)
+      : await all<{ id: string }>(env, `SELECT cm.user_id AS id FROM conversation_members cm WHERE cm.conversation_id = ? AND cm.user_id != ? AND cm.muted = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = cm.user_id AND b.blocked_id = ?)`, id, senderId, senderId);
+    const title = conv.kind === 'direct' ? senderName : conv.title ?? 'محادثة';
+    ctx.waitUntil(pushToUsers(env, recipients.map((r) => r.id), title, saved!.media_id ? 'صورة جديدة' : 'رسالة جديدة', { type: 'message', conversationId: id }));
+  }
+  return message;
 }
 
 export const social = new Hono<AppEnv>()
@@ -76,10 +96,11 @@ export const social = new Hono<AppEnv>()
   })
   .delete('/announcements/:id', async (c) => {
     const a = c.get('actor');
-    const an = await first<{ branch_id: string | null; author_id: string | null }>(c.env, 'SELECT branch_id, author_id FROM announcements WHERE id = ? AND deleted_at IS NULL', c.req.param('id'));
+    const an = await first<{ branch_id: string | null; author_id: string | null; image_key: string | null }>(c.env, 'SELECT branch_id, author_id, image_key FROM announcements WHERE id = ? AND deleted_at IS NULL', c.req.param('id'));
     if (!an) throw notFound();
     if (an.author_id !== a.userId && a.role !== 'high_committee') throw forbidden();
     await run(c.env, 'UPDATE announcements SET deleted_at = ? WHERE id = ?', nowIso(), c.req.param('id'));
+    await removeMedia(c.env, [an.image_key]);
     await audit(c.env, a.userId, 'announcement.delete', 'announcement', c.req.param('id'));
     return c.json({ ok: true });
   })
@@ -153,20 +174,23 @@ export const social = new Hono<AppEnv>()
     const msgId = uid();
     // Idempotent on (sender, clientId): the offline outbox can retry safely.
     await run(c.env, 'INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, body, client_id) VALUES (?,?,?,?,?)', msgId, id, a.userId, input.body, input.clientId);
-    const saved = await first<{ id: string; created_at: string }>(c.env, 'SELECT id, created_at FROM messages WHERE sender_id = ? AND client_id = ?', a.userId, input.clientId);
-    const senderName = await displayName(c.env, a.userId);
-    const message = { id: saved!.id, conversationId: id, senderId: a.userId, senderName, body: input.body, createdAt: saved!.created_at, clientId: input.clientId };
-    if (saved!.id === msgId) {
-      await run(c.env, 'UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?', saved!.created_at, id, a.userId);
-      const stub = c.env.CHAT.get(c.env.CHAT.idFromName(id));
-      c.executionCtx.waitUntil(stub.fetch('https://chat/broadcast', { method: 'POST', body: JSON.stringify({ type: 'message', message }) }).then(() => undefined, () => undefined));
-      const recipients = conv.kind === 'channel'
-        ? await all<{ id: string }>(c.env, `SELECT u.id FROM users u WHERE u.status = 'active' AND u.id != ? AND NOT EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = ? AND cm.user_id = u.id AND cm.muted = 1) AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?)`, a.userId, id, a.userId)
-        : await all<{ id: string }>(c.env, `SELECT cm.user_id AS id FROM conversation_members cm WHERE cm.conversation_id = ? AND cm.user_id != ? AND cm.muted = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = cm.user_id AND b.blocked_id = ?)`, id, a.userId, a.userId);
-      const title = conv.kind === 'direct' ? senderName : conv.title ?? 'محادثة';
-      c.executionCtx.waitUntil(pushToUsers(c.env, recipients.map((r) => r.id), title, 'رسالة جديدة', { type: 'message', conversationId: id }));
-    }
-    return c.json(message, 201);
+    return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, input.clientId, msgId), 201);
+  })
+  // D46: a photo message. The body is the JPEG; clientId in the query keeps retries idempotent. No caption.
+  .post('/conversations/:id/images', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!(await isMember(c.env, id, a.userId))) throw forbidden();
+    const clientId = c.req.query('clientId') ?? '';
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(clientId)) throw new ApiError(400, 'validation', 'طلب غير صالح');
+    const conv = await first<{ kind: string; title: string | null }>(c.env, 'SELECT kind, title FROM conversations WHERE id = ?', id);
+    if (!conv) throw notFound();
+    const prior = await first<{ id: string }>(c.env, 'SELECT id FROM messages WHERE sender_id = ? AND client_id = ?', a.userId, clientId);
+    if (prior) return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, null), 201);
+    const msgId = uid();
+    const mediaId = await putMedia(c.env, c.req.raw, 'chat', msgId, a.userId);
+    const r = await run(c.env, `INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, body, client_id, media_id) VALUES (?,?,?,'',?,?)`, msgId, id, a.userId, clientId, mediaId);
+    if (!r.meta.changes) await removeMedia(c.env, [mediaId]); // a parallel retry won
+    return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, msgId), 201);
   })
   .post('/conversations/:id/read', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');
@@ -194,10 +218,10 @@ export const social = new Hono<AppEnv>()
   .post('/reports', async (c) => {
     const a = c.get('actor'); const input = parse(reportSchema, await body(c.req.raw));
     const id = uid();
-    await run(c.env, 'INSERT INTO reports (id, reporter_id, message_id, user_id, reason) VALUES (?,?,?,?,?)', id, a.userId, input.messageId ?? null, input.userId ?? null, input.reason);
+    await run(c.env, 'INSERT INTO reports (id, reporter_id, message_id, user_id, announcement_id, reason) VALUES (?,?,?,?,?,?)', id, a.userId, input.messageId ?? null, input.userId ?? null, input.announcementId ?? null, input.reason);
     await audit(c.env, a.userId, 'report.create', 'report', id);
     // Tell the high committee without putting the reported text on lock screens.
     const mods = await all<{ id: string }>(c.env, `SELECT id FROM users WHERE role = 'high_committee' AND status = 'active' AND deleted_at IS NULL`);
-    c.executionCtx.waitUntil(pushToUsers(c.env, mods.map((m) => m.id), 'بلاغ جديد', 'وصل بلاغ عن محادثة، افتح التطبيق للمراجعة', { type: 'report' }).catch(() => undefined));
+    c.executionCtx.waitUntil(pushToUsers(c.env, mods.map((m) => m.id), 'بلاغ جديد', input.announcementId ? 'وصل بلاغ عن إعلان، افتح التطبيق للمراجعة' : 'وصل بلاغ عن محادثة، افتح التطبيق للمراجعة', { type: 'report' }).catch(() => undefined));
     return c.json({ id }, 201);
   });
