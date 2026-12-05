@@ -29,7 +29,7 @@ export default function Phone() {
       <Text color="muted">سنرسل لك رمزًا من ٦ أرقام. لن نشارك رقمك مع أحد.</Text>
       <Field ref={ref} label="رقم الجوال" value={phone} onChangeText={setPhone} error={error} placeholder="059xxxxxxx"
         keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" autoFocus returnKeyType="send" onSubmitEditing={submit}
-        style={{ textAlign: 'left', writingDirection: 'ltr' }} testID="phone-input" />
+        style={{ writingDirection: 'ltr' }} testID="phone-input" />
     </Screen>
   );
 }

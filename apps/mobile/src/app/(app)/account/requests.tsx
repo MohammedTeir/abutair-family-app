@@ -4,11 +4,12 @@ import { EmptyState, ErrorState, ListRow, SkeletonList } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { CHANGE_KIND, STATUS } from '@/lib/labels';
 import { relativeTime } from '@/lib/format';
+import { useShallow } from 'zustand/react/shallow';
 import { useOutbox } from '@/lib/outbox';
 
 export default function MyRequests() {
   const q = useQuery({ queryKey: ['my-requests'], queryFn: () => api<{ id: string; kind: string; status: string; reason: string | null; createdAt: string }[]>('/my-requests') });
-  const queued = useOutbox((s) => s.items.filter((i) => i.kind === 'change'));
+  const queued = useOutbox(useShallow((s) => s.items.filter((i) => i.kind === 'change')));
   return (
     <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       {queued.map((o) => <ListRow key={o.id} icon="offline" title={CHANGE_KIND[String(o.body.kind)] ?? 'طلب'} subtitle={o.failed ? `⚠ ${o.failed}` : 'بانتظار الاتصال للإرسال'} />)}

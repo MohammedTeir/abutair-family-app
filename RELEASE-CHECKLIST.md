@@ -30,8 +30,8 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 
 ## Quality
 - ✅ API: 29 tests (auth, every role, census rules, encryption, chat, moderation, deletion, CSV injection); shared rules: 24 tests
-- ✅ App: typecheck, lint, 11 unit tests (token storage, refresh, offline queue, inline errors, badges)
-- ✅ Screens rendered in a browser at 3 sizes, light and dark, 0 console errors (`design/screens/`)
+- ✅ App: typecheck, lint, 14 unit tests (token storage, refresh, offline queue, inline errors, badges, RTL/stability rules)
+- ✅ All 47 screen states rendered RTL in a browser (phone, tablet, light, dark) and checked by script: RTL document, no left-aligned Arabic, no overflow, 0 console errors (`design/screens/`)
 - ✅ No secret values in the built JavaScript; `.dev.vars` git-ignored
 - 🟡 Maestro flows written and syntax-checked (`apps/mobile/.maestro`); **not run**: needs an emulator or phone
 - ⬜ Run on a real Android phone (preview APK) and an iPhone (TestFlight): RTL headers, push, Keychain, share sheet, TalkBack/VoiceOver

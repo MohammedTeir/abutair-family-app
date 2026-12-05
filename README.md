@@ -160,7 +160,7 @@ maestro test apps/mobile/.maestro -e OTP_CODE=<dev code> -e PHONE=0591111111 -e 
 ```
 Flows: sign-in → join, wrong code rejected, committee opens an orphan file, account deletion is reachable and guarded. They never run against production or real numbers.
 
-**Screens without a phone:** `EXPO_PUBLIC_API_URL=http://127.0.0.1:8787 npx expo export -p web` renders the app in a browser; screenshots in `design/screens/` were made this way. The web build is for review only (tokens stay in memory there) and is not shipped.
+**Screens without a phone:** `EXPO_PUBLIC_API_URL=http://127.0.0.1:8787 npx expo export -p web` renders the app in a browser; screenshots in `design/screens/` were made this way, and `design/tools/check-screens.mjs` checks every screen (RTL, overflow, console errors). The web build is for review only (tokens stay in memory there) and is not shipped.
 
 ## 8. Deploy (Phase 5, needs the owner's Cloudflare and Expo accounts)
 

@@ -48,7 +48,7 @@ export default function Reports() {
               <Text variant="caption" color="muted">{formatDate(r.createdAt)} {formatTime(r.createdAt)} · من {r.reporterName}</Text>
               <Text variant="heading">{r.reportedName ? `عن: ${r.reportedName}` : 'عن مستخدم'}</Text>
               {r.messageId ? (
-                <View accessible accessibilityLabel={r.messageDeleted ? 'الرسالة محذوفة' : `نص الرسالة: ${r.messageBody ?? ''}`} style={{ borderStartWidth: 3, borderColor: c.accent, paddingStart: space.sm }}>
+                <View accessible accessibilityLabel={r.messageDeleted ? 'الرسالة محذوفة' : `نص الرسالة: ${r.messageBody ?? ''}`} style={{ backgroundColor: c.bg, borderRadius: 8, padding: space.sm }}>
                   <Text color={r.messageDeleted ? 'muted' : 'text'}>{r.messageDeleted ? 'الرسالة محذوفة' : `«${r.messageBody}»`}</Text>
                 </View>
               ) : null}

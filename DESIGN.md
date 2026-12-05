@@ -191,4 +191,10 @@ Fixed during verification:
 - Household title used only the first word of the head's name; now first two words.
 - Lint: setState inside an effect (person edit), impure `Date.now()` during render (age), missing tab-icon display name.
 
-Not verifiable here (needs a device): native RTL header mirroring (the web preview draws the back arrow LTR because forced RTL is a native setting), push notifications, SecureStore on real Keychain/Keystore, haptics, the share sheet for export, WebSocket behaviour on mobile networks in Gaza, screen readers (TalkBack/VoiceOver).
+RTL audit (2026-12-05, second pass, all 47 screens checked by script, `design/tools/check-screens.mjs`):
+- The first screenshots were only half RTL in the browser (text right-aligned, but tabs, chips and headers left-to-right). The web build now sets the document to RTL, so it matches the phone.
+- Physical `textAlign: 'left'/'right'` replaced by natural alignment everywhere: React Native swaps left/right under RTL on phones but the web does not, so physical values gave different results per platform. Arabic inputs set `writingDirection: 'rtl'`; number fields keep `ltr`.
+- Bug: the family chat screen crashed with "Maximum update depth exceeded" (a store selector returned a new array every render). Fixed with `useShallow`, also on «طلباتي».
+- Guard tests (`src/__tests__/rtl-rules.test.ts`) fail the build on physical alignment, physical left/right spacing, or an array selector without `useShallow`.
+
+Not verifiable here (needs a device): push notifications, SecureStore on real Keychain/Keystore, haptics, the share sheet for export, WebSocket behaviour on mobile networks in Gaza, screen readers (TalkBack/VoiceOver).

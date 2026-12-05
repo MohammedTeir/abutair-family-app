@@ -19,7 +19,7 @@ export default function NewHousehold() {
       <Text color="muted">أدخل رب الأسرة. تضيف الزوجات والأبناء بعد الحفظ.</Text>
       <Field ref={nameRef} label="اسم رب الأسرة الرباعي" value={fullName} onChangeText={setFullName} error={f.errors['head.fullName']} />
       <Choice label="الجنس" value={gender} options={[{ value: 'm', label: 'ذكر' }, { value: 'f', label: 'أنثى (أرملة ربة أسرة)' }]} onChange={setGender} />
-      <Field ref={dateRef} label="تاريخ الميلاد (اختياري)" value={birthDate} onChangeText={setBirthDate} error={f.errors['head.birthDate']} placeholder="1980-01-31" style={{ textAlign: 'left', writingDirection: 'ltr' }} />
+      <Field ref={dateRef} label="تاريخ الميلاد (اختياري)" value={birthDate} onChangeText={setBirthDate} error={f.errors['head.birthDate']} placeholder="1980-01-31" style={{ writingDirection: 'ltr' }} />
     </Screen>
   );
 }

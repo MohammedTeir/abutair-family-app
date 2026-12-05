@@ -66,7 +66,7 @@ export default function ChangeRequest() {
         </>
       ) : null}
       <Field ref={dateRef} label={kind === 'add_newborn' ? 'تاريخ الميلاد' : kind === 'record_death' ? 'تاريخ الوفاة' : 'تاريخ الزواج (اختياري)'} value={date} onChangeText={setDate}
-        error={dateErr} placeholder="2026-01-31" keyboardType="numbers-and-punctuation" style={{ textAlign: 'left', writingDirection: 'ltr' }} hint="السنة-الشهر-اليوم" />
+        error={dateErr} placeholder="2026-01-31" keyboardType="numbers-and-punctuation" style={{ writingDirection: 'ltr' }} hint="السنة-الشهر-اليوم" />
     </Screen>
   );
 }

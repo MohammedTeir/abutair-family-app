@@ -44,10 +44,10 @@ export default function NewPerson() {
       {relation === 'child' && h && h.houses.length ? <Choice label="البيت (الأم)" value={houseId} options={h.houses.map((x) => ({ value: x.id, label: x.motherName ?? 'بيت' }))} onChange={setHouseId} /> : null}
       <Field ref={nameRef} label="الاسم الرباعي" value={fullName} onChangeText={setFullName} error={errors.fullName} />
       {relation !== 'wife' ? <Choice label="الجنس" value={gender} options={[{ value: 'm', label: 'ذكر' }, { value: 'f', label: 'أنثى' }]} onChange={setGender} /> : null}
-      <Field ref={dateRef} label="تاريخ الميلاد" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate} placeholder="2015-01-31" hint="ضروري لحساب اليتم" style={{ textAlign: 'left', writingDirection: 'ltr' }} />
+      <Field ref={dateRef} label="تاريخ الميلاد" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate} placeholder="2015-01-31" hint="ضروري لحساب اليتم" style={{ writingDirection: 'ltr' }} />
       <Choice label="الحالة" value={vital} options={[{ value: 'alive', label: 'على قيد الحياة' }, { value: 'deceased', label: 'متوفى' }, { value: 'martyr', label: 'شهيد' }]} onChange={setVital} />
-      {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ textAlign: 'left', writingDirection: 'ltr' }} /> : null}
-      <Field ref={idRef} label="رقم الهوية (اختياري)" value={nationalId} onChangeText={setNationalId} error={errors.nationalId} keyboardType="number-pad" maxLength={9} style={{ textAlign: 'left', writingDirection: 'ltr' }} />
+      {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ writingDirection: 'ltr' }} /> : null}
+      <Field ref={idRef} label="رقم الهوية (اختياري)" value={nationalId} onChangeText={setNationalId} error={errors.nationalId} keyboardType="number-pad" maxLength={9} style={{ writingDirection: 'ltr' }} />
       <Notice text="رقم الهوية يُشفّر ولا يراه إلا لجنة الأيتام واللجنة العليا." />
     </Screen>
   );

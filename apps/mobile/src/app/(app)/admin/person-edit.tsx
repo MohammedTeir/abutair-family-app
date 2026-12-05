@@ -36,11 +36,11 @@ function EditForm({ id, p }: { id: string; p: Loaded }) {
   return (
     <Screen footer={<>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}<Button label="حفظ التعديلات" onPress={submit} busy={busy} /></>}>
       <Field label="الاسم الرباعي" value={fullName} onChangeText={setFullName} error={errors.fullName} />
-      <Field label="تاريخ الميلاد" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate} placeholder="2015-01-31" style={{ textAlign: 'left', writingDirection: 'ltr' }} />
+      <Field label="تاريخ الميلاد" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate} placeholder="2015-01-31" style={{ writingDirection: 'ltr' }} />
       <Choice label="الحالة" value={vital} options={[{ value: 'alive', label: 'على قيد الحياة' }, { value: 'deceased', label: 'متوفى' }, { value: 'martyr', label: 'شهيد' }]} onChange={setVital} />
-      {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ textAlign: 'left', writingDirection: 'ltr' }} /> : null}
+      {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ writingDirection: 'ltr' }} /> : null}
       {vital !== 'alive' && p.vitalStatus === 'alive' && p.gender === 'm' ? <Notice icon="alert" text="تسجيل وفاة الزوج يحوّل زوجاته إلى أرامل تلقائيًا، وأبناءه دون ١٨ إلى أيتام." /> : null}
-      <Field label="رقم الهوية (اتركه فارغًا لعدم التغيير)" value={nationalId} onChangeText={setNationalId} error={errors.nationalId} keyboardType="number-pad" maxLength={9} style={{ textAlign: 'left', writingDirection: 'ltr' }} />
+      <Field label="رقم الهوية (اتركه فارغًا لعدم التغيير)" value={nationalId} onChangeText={setNationalId} error={errors.nationalId} keyboardType="number-pad" maxLength={9} style={{ writingDirection: 'ltr' }} />
     </Screen>
   );
 }

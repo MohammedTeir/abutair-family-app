@@ -26,7 +26,7 @@ export default function Account() {
         <View style={{ flex: 1 }}>
           <Text variant="heading">{me?.fullName ?? '—'}</Text>
           <Text variant="caption" color="muted">{me ? ROLE_LABELS[me.role] : ''}{me?.branchName ? ` · ${me.branchName}` : ''}</Text>
-          <Text variant="caption" color="muted" style={{ writingDirection: 'ltr', textAlign: 'right' }}>{me?.phone}</Text>
+          <Text variant="caption" color="muted" style={{ writingDirection: 'ltr' }}>{me?.phone}</Text>
         </View>
       </Card>
       <SectionTitle>الإعدادات</SectionTitle>

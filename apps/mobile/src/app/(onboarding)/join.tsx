@@ -56,7 +56,7 @@ export default function Join() {
         <Chip label="اختيار الفرع" selected={mode === 'branch'} onPress={() => setMode('branch')} />
       </View>
       {mode === 'code' ? (
-        <Field ref={codeRef} label="رمز الدعوة" value={inviteCode} onChangeText={setInviteCode} error={errors.inviteCode} autoCapitalize="characters" autoCorrect={false} hint="يعطيك إياه مندوب الفرع" style={{ textAlign: 'left', writingDirection: 'ltr', letterSpacing: 2 }} />
+        <Field ref={codeRef} label="رمز الدعوة" value={inviteCode} onChangeText={setInviteCode} error={errors.inviteCode} autoCapitalize="characters" autoCorrect={false} hint="يعطيك إياه مندوب الفرع" style={{ writingDirection: 'ltr', letterSpacing: 2 }} />
       ) : (
         <View style={{ gap: space.sm }}>
           <Text variant="label">الفرع</Text>

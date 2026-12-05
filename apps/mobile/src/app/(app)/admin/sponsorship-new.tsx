@@ -31,12 +31,12 @@ export default function NewSponsorship() {
         </>
       )}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <View style={{ flex: 1 }}><Field ref={amountRef} label="المبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" error={f.errors.amount} style={{ textAlign: 'left', writingDirection: 'ltr' }} /></View>
+        <View style={{ flex: 1 }}><Field ref={amountRef} label="المبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" error={f.errors.amount} style={{ writingDirection: 'ltr' }} /></View>
       </View>
       <Choice label="العملة" value={currency} options={CURRENCIES.map((c) => ({ value: c, label: ({ ILS: 'شيكل', USD: 'دولار', JOD: 'دينار', EUR: 'يورو' } as const)[c] }))} onChange={setCurrency} />
       <Choice label="الدورية" value={frequency} options={(['monthly', 'quarterly', 'yearly', 'once'] as const).map((v) => ({ value: v, label: FREQ[v] }))} onChange={setFrequency} />
-      <Field ref={startRef} label="تاريخ البداية" value={start} onChangeText={setStart} error={f.errors.startDate} placeholder="2026-01-31" hint="السنة-الشهر-اليوم" style={{ textAlign: 'left', writingDirection: 'ltr' }} />
-      <Field ref={endRef} label="تاريخ النهاية (اختياري)" value={end} onChangeText={setEnd} error={f.errors.endDate} placeholder="2027-01-31" style={{ textAlign: 'left', writingDirection: 'ltr' }} />
+      <Field ref={startRef} label="تاريخ البداية" value={start} onChangeText={setStart} error={f.errors.startDate} placeholder="2026-01-31" hint="السنة-الشهر-اليوم" style={{ writingDirection: 'ltr' }} />
+      <Field ref={endRef} label="تاريخ النهاية (اختياري)" value={end} onChangeText={setEnd} error={f.errors.endDate} placeholder="2027-01-31" style={{ writingDirection: 'ltr' }} />
     </Screen>
   );
 }

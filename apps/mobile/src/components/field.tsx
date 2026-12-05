@@ -7,7 +7,8 @@ import { radius, space, type as t, MIN_TOUCH } from '@/theme';
 /** Instance type of a TextInput (has focus/blur). */
 export type InputRef = ComponentRef<typeof TextInput>;
 type Props = TextInputProps & { label: string; error?: string; hint?: string };
-/** Label above, error directly under the field that caused it (DESIGN.md forms rule). */
+/** Natural text alignment (no textAlign): right in Arabic on every platform; never set physical 'left'/'right'.
+ * Label above, error directly under the field that caused it (DESIGN.md forms rule). */
 export const Field = forwardRef<InputRef, Props>(function Field({ label, error, hint, style, multiline, ...rest }, ref) {
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -23,7 +24,7 @@ export const Field = forwardRef<InputRef, Props>(function Field({ label, error, 
         onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
         multiline={multiline}
-        style={[t.body, styles.input, multiline && styles.multi, { color: c.text, backgroundColor: c.surface, borderColor: error ? c.danger : focused ? c.primary : c.border, textAlign: 'right' }, style]}
+        style={[t.body, styles.input, multiline && styles.multi, { color: c.text, backgroundColor: c.surface, borderColor: error ? c.danger : focused ? c.primary : c.border, writingDirection: 'rtl' }, style]}
         {...rest}
       />
       {error ? <Text variant="caption" color="danger" accessibilityLiveRegion="polite" accessibilityRole="alert">⚠ {error}</Text> : hint ? <Text variant="caption" color="muted">{hint}</Text> : null}

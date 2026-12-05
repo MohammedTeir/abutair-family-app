@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
 import { OfflineBanner } from '@/components/screen';
 import { toast } from '@/components/toast';
 import { api, API_URL, errorMessage } from '@/lib/api';
+import { useShallow } from 'zustand/react/shallow';
 import { useOutbox, newClientId, flush } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { formatTime } from '@/lib/format';
@@ -62,7 +63,7 @@ export default function ChatScreen() {
   useQuery({ queryKey: ['poll', id], queryFn: async () => { await q.refetch(); return 1; }, refetchInterval: live ? false : 10_000, enabled: !live && !!q.data });
   const latestId = q.data?.pages[0]?.[0]?.id;
   useEffect(() => { api(`/conversations/${id}/read`, { body: {} }).then(() => qc.invalidateQueries({ queryKey: ['conversations'] })).catch(() => {}); }, [id, latestId, qc]);
-  const outbox = useOutbox((s) => s.items.filter((i) => i.conversationId === id));
+  const outbox = useOutbox(useShallow((s) => s.items.filter((i) => i.conversationId === id)));
   const rows: Row[] = useMemo(() => {
     const server = q.data?.pages.flat() ?? [];
     const sent = new Set(server.map((m) => m.clientId));
@@ -125,7 +126,7 @@ export default function ChatScreen() {
       ) : null}
       <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: c.hairline }]}>
         <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder="اكتب رسالة…" placeholderTextColor={c.muted} multiline maxLength={4000}
-          accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.bg, textAlign: 'right' }]} />
+          accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.bg, writingDirection: 'rtl' }]} />
         <Pressable accessibilityRole="button" accessibilityLabel="إرسال" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={() => { send(); flush(); }}
           style={[styles.send, { backgroundColor: text.trim() ? c.primary : c.skeleton }]}>
           <Icon name="send" color={text.trim() ? c.onPrimary : c.muted} />

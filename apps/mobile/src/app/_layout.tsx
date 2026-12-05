@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { I18nManager, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { Stack, SplashScreen, ThemeProvider, DarkTheme, DefaultTheme } from 'expo-router';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,7 +16,9 @@ import { ToastHost } from '@/components/toast';
 import { font } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
-if (Platform.OS === 'web') { I18nManager.allowRTL(true); I18nManager.forceRTL(true); } // native: forcesRTL in app.json
+// Native: forcesRTL in app.json (expo-localization) makes the whole layout RTL from first launch.
+// Web (review build only): the document direction does the same in the browser.
+if (Platform.OS === 'web' && typeof document !== 'undefined') { document.documentElement.dir = 'rtl'; document.documentElement.lang = 'ar'; }
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }) });
 
 function Gate() {
