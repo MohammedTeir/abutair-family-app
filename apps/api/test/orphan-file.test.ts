@@ -64,11 +64,11 @@ describe('orphan photo (D49)', () => {
     const res = await SELF.fetch(`https://api.test/v1${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'image/jpeg' }, body: jpeg() });
     return { status: res.status, json: await res.json<any>() };
   };
-  it('committees add it (boys only); stored encrypted; only committees read it, never cached, every view audited', async () => {
+  it('committees add it (any orphan, boy or girl); stored encrypted; only committees read it, never cached, every view audited', async () => {
     const oc = await makeUser('orphans_committee');
-    expect((await upload('/admin/orphans/p-c2/photo', oc.token)).status).toBe(403); // p-c2 is a girl
     const rep = await makeUser('branch_rep', { branchId: B1 });
     expect((await upload('/admin/orphans/p-c1/photo', rep.token)).status).toBe(403);
+    expect((await upload('/admin/orphans/p-c2/photo', oc.token)).status).toBe(200); // a girl: allowed, optional
     const r = await upload('/admin/orphans/p-c1/photo', oc.token);
     expect(r.status).toBe(200);
     const row = await env.DB.prepare('SELECT kind, encrypted FROM media WHERE id = ?').bind(r.json.id).first();

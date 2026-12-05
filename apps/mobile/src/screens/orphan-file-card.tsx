@@ -52,13 +52,11 @@ export function OrphanFileCard({ id }: { id: string }) {
               <RemoteImage id={f.photoId} noCache contentFit="cover" label="صورة اليتيم" style={{ width: 88, height: 88, borderRadius: 12 }} />
             </Pressable>
           ) : null}
-          {f.gender === 'm' ? (
-            <View style={{ gap: space.xs, flex: 1 }}>
+          <View style={{ gap: space.xs, flex: 1 }}>
               <Button compact variant="secondary" icon="image" label={f.photoId ? 'تغيير الصورة' : 'إضافة صورة'} onPress={setPhoto} busy={photoBusy} testID="orphan-photo" />
               {f.photoId ? <Button compact variant="text" icon="delete" label="إزالة الصورة" onPress={removePhoto} disabled={photoBusy} /> : null}
-              <Text variant="caption" color="muted">للجهات الكافلة. تراها لجنة الأيتام واللجنة العليا فقط، ولا تُحفظ على الهاتف.</Text>
+              <Text variant="caption" color="muted">اختيارية، للجهات الكافلة. تراها لجنة الأيتام واللجنة العليا فقط، ولا تُحفظ على الهاتف.</Text>
             </View>
-          ) : <Text variant="caption" color="muted" style={{ flex: 1 }}>لا تُضاف صور الإناث، حسب قرار العائلة.</Text>}
           <ImageViewer id={viewing ? f.photoId : null} label="صورة اليتيم" noCache onClose={() => setViewing(false)} />
         </View>
       ) : null}

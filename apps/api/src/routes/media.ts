@@ -131,13 +131,12 @@ export const media = new Hono<AppEnv>()
     await audit(c.env, a.userId, 'announcement.image.remove', 'announcement', id);
     return c.json({ ok: true });
   })
-  // ---- orphan photo (D49): committees only, encrypted, never cached on the phone. Girls' photos are refused like all women's photos. ----
+  // ---- orphan photo (D49): committees only, encrypted, never cached on the phone. Optional, for any orphan, boy or girl (owner decision 2026-12-05). ----
   .put('/admin/orphans/:id/photo', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');
     if (!canEditOrphans(a)) throw forbidden();
-    const p = await first<{ gender: string; vital_status: string }>(c.env, 'SELECT gender, vital_status FROM persons WHERE id = ?', id);
+    const p = await first<{ vital_status: string }>(c.env, 'SELECT vital_status FROM persons WHERE id = ?', id);
     if (!p) throw notFound('الشخص غير موجود');
-    if (p.gender !== 'm') throw noWomen();
     if (p.vital_status !== 'alive') throw forbidden();
     const old = await first<{ id: string }>(c.env, `SELECT id FROM media WHERE kind = 'orphan' AND ref_id = ? AND deleted_at IS NULL`, id);
     const mediaId = await putMedia(c.env, c.req.raw, 'orphan', id, a.userId);
