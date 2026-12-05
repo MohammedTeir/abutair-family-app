@@ -79,7 +79,8 @@
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      "./plugins/with-release-signing"
     ],
     "experiments": {
       "typedRoutes": true,

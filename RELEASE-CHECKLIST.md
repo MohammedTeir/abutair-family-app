@@ -20,6 +20,13 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 - ⬜ **Privacy policy URL** (required by both stores; placeholder shown in the app today)
 - ⬜ **Support URL / contact**
 
+## Release pipeline (D44)
+- ⬜ Owner ran `scripts/setup-release-secrets.sh` and backed up `~/abutair-release-keys` (USB + second place)
+- ⬜ Repository variables `API_URL`, `D1_DATABASE_ID`, `KV_NAMESPACE_ID`; secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
+- ⬜ Optional: `GOOGLE_SERVICES_JSON_BASE64` for Android push (test on a device)
+- ⬜ First run of the Release workflow watched end to end (never run yet)
+- ✅ Workflows pinned to commit hashes; no secrets in the repo; the API deploy never replaces an existing `ID_ENC_KEY`
+
 ## Backend (Cloudflare)
 - ⬜ Cloudflare account, Workers Paid plan (Durable Objects), D1 database, KV namespace: owner
 - ⬜ Secrets set with `wrangler secret put` (`JWT_SECRET`, `ID_ENC_KEY`). Never through chat

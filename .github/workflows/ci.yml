@@ -1,0 +1,24 @@
+# Checks every push and pull request, and runs first in every release. No secrets are used here.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test --workspace packages/shared
+      - run: npm test --workspace apps/api
+      - run: npm test --workspace apps/mobile -- --ci
+      - run: npx eslint src
+        working-directory: apps/mobile

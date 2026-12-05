@@ -188,22 +188,35 @@ Flows: register → join, wrong login answers rejected, committee opens an orpha
 
 **Screens without a phone:** `EXPO_PUBLIC_API_URL=http://127.0.0.1:8787 npx expo export -p web` renders the app in a browser; screenshots in `design/screens/` were made this way, and `design/tools/check-screens.mjs` checks every screen (RTL, overflow, console errors). The web build is for review only (tokens stay in memory there) and is not shipped.
 
-## 8. Deploy (Phase 5, needs the owner's Cloudflare and Expo accounts)
+## 8. Release (GitHub Actions, DESIGN D44)
 
+**Once, on the owner's computer** (never in chat or on a shared machine):
 ```bash
-cd apps/api
-npx wrangler login
-npx wrangler d1 create abutair            # put the id in wrangler.jsonc
-npx wrangler kv namespace create CACHE
-npx wrangler secret put JWT_SECRET        # repeat for each secret above
-npm run db:migrate:remote
-npx wrangler deploy
-# First administrator (once): register with the owner's own phone in the app (no SMS; the session stays open), then
-npx wrangler d1 execute abutair --remote --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970XXXXXXXXX'"
-# After that, every role change is made in the app (Admin → المستخدمون والصلاحيات) and is audited.
-cd ../mobile
-eas build --profile preview --platform android
+gh auth login                               # as an admin of the GitHub repository
+bash scripts/setup-release-secrets.sh       # makes the keys and stores them in GitHub secrets without printing them
 ```
+It creates the Android upload key, `JWT_SECRET` and `ID_ENC_KEY`, stores them as GitHub Actions secrets, and keeps the only readable copy in `~/abutair-release-keys`. **Back that folder up** (USB + a second place): without the keystore installed apps can never be updated, and without `ID_ENC_KEY` the national IDs cannot be read. Running it again never overwrites an existing secret. It also offers to set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` through gh's hidden prompt.
+
+Cloudflare, once (`cd apps/api && npx wrangler login`):
+```bash
+npx wrangler d1 create abutair            # → repository variable D1_DATABASE_ID
+npx wrangler kv namespace create CACHE    # → repository variable KV_NAMESPACE_ID
+```
+Repository **variables** (Settings → Secrets and variables → Actions → Variables): `API_URL` (production API, `https://…`), `D1_DATABASE_ID`, `KV_NAMESPACE_ID`. Optional secret `GOOGLE_SERVICES_JSON_BASE64` (free Firebase project, package `ps.abutair.family`) for Android push.
+
+**Each release:** `git tag v1.0.0 && git push origin v1.0.0`, or Actions → Release → Run workflow. The workflow:
+1. runs CI (types, all tests, lint);
+2. deploys the API: D1 migrations (never the seed), `wrangler deploy --env production`, and sets `JWT_SECRET`/`ID_ENC_KEY` on the Worker **only if missing** (an existing key is never replaced). Skipped with a notice while Cloudflare secrets or ids are missing;
+3. builds a signed APK and AAB with Gradle on the runner (no paid build service), refusing to build without the upload key or with a placeholder `API_URL`, and checks the APK is not debug-signed;
+4. publishes a GitHub Release with the APK, AAB and `SHA256SUMS.txt`. **The repository is public, so anyone can download the APK**; it shows nothing without an approved account.
+
+Not automated on purpose: Play Store upload and iOS (Phase 5: owner's go, a Google Play account, an Apple Developer account and a macOS runner).
+
+First administrator (once): register with the owner's own phone in the app (no SMS; the session stays open), then
+```bash
+npx wrangler d1 execute abutair --remote --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970XXXXXXXXX'"
+```
+After that, every role change is made in the app (Admin → المستخدمون والصلاحيات) and is audited.
 
 ## 9. Importing the existing PostgreSQL database (after the app is built)
 1. Owner shares the **schema only** plus a few fake rows.
