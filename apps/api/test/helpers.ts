@@ -14,7 +14,7 @@ export async function api(path: string, opts: { method?: string; token?: string;
   });
   const text = await res.text();
   let json: any = null; try { json = JSON.parse(text); } catch { json = text; }
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }
 /** Registers a new pending account (no SMS, DESIGN D41). */
 export async function signIn(phone = nextPhone()) {

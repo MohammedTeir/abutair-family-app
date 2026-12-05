@@ -15,6 +15,7 @@ export default function AdminLayout() {
     <Stack.Screen name="sponsor-new" options={{ title: 'كافل جديد', presentation: 'modal' }} />
     <Stack.Screen name="requests" options={{ title: 'الطلبات' }} />
     <Stack.Screen name="parent-link" options={{ title: 'ربط بالوالد' }} />
+    <Stack.Screen name="orphan-file" options={{ title: 'الصرف والوصي والعنوان', presentation: 'modal' }} />
     <Stack.Screen name="late-husband" options={{ title: 'إضافة الزوج المتوفى' }} />
     <Stack.Screen name="household-move" options={{ title: 'نقل الأسرة إلى فرع', presentation: 'modal' }} />
     <Stack.Screen name="users" options={{ title: 'المستخدمون والصلاحيات' }} />

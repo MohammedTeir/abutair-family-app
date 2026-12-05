@@ -112,6 +112,21 @@ export const lateHusbandSchema = z.object({
   isFamilyMember: z.boolean(),
   childIds: z.array(id).max(30).default([]),
 });
+// D49: the orphan file. No defaults on purpose: a field left out keeps its stored value, null clears it.
+// (The account number and addresses are never sent back to the form, so a save that omits them must not erase them.)
+const optText = (max: number) => z.string().trim().min(1).max(max).nullable().optional();
+export const orphanFileSchema = z.object({
+  payMethod: z.enum(['bank', 'wallet']).nullable().optional(),
+  payInstitution: optText(80),
+  account: z.string().trim().regex(/^[0-9][0-9 -]{3,33}$/, 'رقم الحساب أرقام فقط').nullable().optional(),
+  accountHolder: optText(120),
+  guardianPhone: z.string().trim().regex(/^\+?[0-9\s-]{8,20}$/, 'رقم الجوال غير صالح').nullable().optional(),
+  guardianPhone2: z.string().trim().regex(/^\+?[0-9\s-]{8,20}$/, 'رقم الجوال غير صالح').nullable().optional(),
+  guardianNationalId: z.string().regex(/^\d{9}$/, 'رقم الهوية 9 أرقام').nullable().optional(),
+  addressCurrent: optText(300),
+  addressOrigin: optText(300),
+  needsReview: z.boolean().optional(),
+});
 export const householdMoveSchema = z.object({ branchId: id });
 
 export const CHANGE_KINDS = ['add_newborn', 'record_death', 'marriage', 'divorce', 'edit_person', 'achievement', 'link_parent'] as const;

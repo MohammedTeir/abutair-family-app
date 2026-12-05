@@ -10,6 +10,7 @@ import { social } from './routes/social';
 import { admin } from './routes/admin';
 import { family } from './routes/family';
 import { aid, aidAdmin, purgeOldAidDocs } from './routes/aid';
+import { purgeAgedOrphanFiles } from './lib/orphan-file';
 import { media } from './routes/media';
 export { ChatRoom } from './routes/social';
 
@@ -42,5 +43,6 @@ export default {
   fetch: app.fetch,
   async scheduled(_e: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
     ctx.waitUntil(purgeOldAidDocs(env).then(() => undefined, () => undefined));
+    ctx.waitUntil(purgeAgedOrphanFiles(env).then(() => undefined, () => undefined));
   },
 } satisfies ExportedHandler<AppEnv['Bindings']>;

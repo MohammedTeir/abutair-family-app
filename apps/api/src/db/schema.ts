@@ -68,6 +68,27 @@ export const orphanCare = sqliteTable('orphan_care', {
   updatedAt: text('updated_at').notNull().default(now),
 });
 
+/**
+ * D49: the orphan file, read and written by the orphans committee and the high committee only (never the branch rep).
+ * Account number, the guardian's national ID and both addresses are encrypted like national IDs; every reveal is audited.
+ * Kept apart from orphan_care so the care form (which rewrites its whole row) can never wipe it.
+ */
+export const orphanFile = sqliteTable('orphan_file', {
+  personId: text('person_id').primaryKey().references(() => persons.id, { onDelete: 'cascade' }),
+  payMethod: text('pay_method', { enum: ['bank', 'wallet'] }),
+  payInstitution: text('pay_institution'),
+  accountEnc: text('account_enc'),
+  accountHolder: text('account_holder'),
+  guardianPhone: text('guardian_phone'),
+  guardianPhone2: text('guardian_phone2'),
+  guardianNationalIdEnc: text('guardian_national_id_enc'),
+  addressCurrentEnc: text('address_current_enc'),
+  addressOriginEnc: text('address_origin_enc'),
+  needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
+  updatedBy: text('updated_by'),
+  updatedAt: text('updated_at').notNull().default(now),
+});
+
 export const sponsors = sqliteTable('sponsors', {
   id: id(), kind: text('kind', { enum: ['person', 'org'] }).notNull(), name: text('name').notNull(), contact: text('contact'), notes: text('notes'), createdAt: createdAt(),
 });

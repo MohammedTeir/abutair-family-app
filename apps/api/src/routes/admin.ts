@@ -3,7 +3,7 @@ import {
   canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
+  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -11,7 +11,7 @@ import { all, first, run, audit, stmt, auditStmt } from '../lib/db';
 import { removeMedia } from '../lib/media';
 import { authed, active } from '../lib/auth';
 import { computeCensus, listOrphans, invalidateCensus } from '../lib/registry';
-import { encryptField, randomToken, sha256 } from '../lib/crypto';
+import { encryptField, decryptField, randomToken, sha256 } from '../lib/crypto';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
 import { branchOfPerson, checkParentLink, searchParents, PARENT_COL, type ParentRole } from '../lib/lineage';
@@ -192,6 +192,59 @@ export const admin = new Hono<AppEnv>()
         ON CONFLICT(person_id) DO UPDATE SET provider_person_id = excluded.provider_person_id, provider_name = excluded.provider_name, provider_relation = excluded.provider_relation, notes = excluded.notes, updated_at = excluded.updated_at`,
         id, input.providerPersonId, input.providerName, input.providerRelation, input.notes, nowIso()),
       auditStmt(c.env, a.userId, 'orphan.care.update', 'person', id),
+    ]);
+    return c.json({ ok: true });
+  })
+
+  // ---------- orphan file (D49): committees only; the branch rep never sees it ----------
+  .get('/orphans/:id/file', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditOrphans(a)) throw forbidden();
+    if (!(await first(c.env, 'SELECT 1 FROM persons WHERE id = ?', id))) throw notFound();
+    const f = await first<Record<string, string | number | null>>(c.env, 'SELECT * FROM orphan_file WHERE person_id = ?', id);
+    await audit(c.env, a.userId, 'orphan.file.view', 'person', id);
+    const view: OrphanFileView = {
+      payMethod: (f?.pay_method as OrphanFileView['payMethod']) ?? null, payInstitution: (f?.pay_institution as string) ?? null, accountHolder: (f?.account_holder as string) ?? null,
+      guardianPhone: (f?.guardian_phone as string) ?? null, guardianPhone2: (f?.guardian_phone2 as string) ?? null,
+      hasAccount: !!f?.account_enc, hasGuardianNationalId: !!f?.guardian_national_id_enc, hasAddress: !!(f?.address_current_enc || f?.address_origin_enc),
+      needsReview: !!f?.needs_review, updatedAt: (f?.updated_at as string) ?? null,
+    };
+    return c.json(view);
+  })
+  .get('/orphans/:id/file/reveal', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditOrphans(a)) throw forbidden();
+    const f = await first<{ account_enc: string | null; guardian_national_id_enc: string | null; address_current_enc: string | null; address_origin_enc: string | null }>(c.env,
+      'SELECT account_enc, guardian_national_id_enc, address_current_enc, address_origin_enc FROM orphan_file WHERE person_id = ?', id);
+    if (!f) throw notFound('لا ملف لهذا اليتيم');
+    await audit(c.env, a.userId, 'orphan.file.reveal', 'person', id);
+    c.header('cache-control', 'no-store');
+    const dec = (v: string | null) => (v ? decryptField(v, c.env.ID_ENC_KEY) : Promise.resolve(null));
+    const [account, guardianNationalId, addressCurrent, addressOrigin] = await Promise.all([dec(f.account_enc), dec(f.guardian_national_id_enc), dec(f.address_current_enc), dec(f.address_origin_enc)]);
+    return c.json({ account, guardianNationalId, addressCurrent, addressOrigin });
+  })
+  .put('/orphans/:id/file', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditOrphans(a)) throw forbidden();
+    const input = parse(orphanFileSchema, await body(c.req.raw));
+    if (!(await first(c.env, 'SELECT 1 FROM persons WHERE id = ?', id))) throw notFound();
+    const enc = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : encryptField(v, c.env.ID_ENC_KEY));
+    // Only the fields sent are written; secrets are encrypted before they reach the database.
+    const cols: Record<string, unknown> = {
+      pay_method: input.payMethod, pay_institution: input.payInstitution, account_holder: input.accountHolder,
+      guardian_phone: input.guardianPhone, guardian_phone2: input.guardianPhone2,
+      account_enc: await enc(input.account?.replace(/[ -]/g, '')), guardian_national_id_enc: await enc(input.guardianNationalId),
+      address_current_enc: await enc(input.addressCurrent), address_origin_enc: await enc(input.addressOrigin),
+      needs_review: input.needsReview === undefined ? undefined : input.needsReview ? 1 : 0,
+    };
+    const set = Object.entries(cols).filter(([, v]) => v !== undefined);
+    const names = set.map(([k]) => k);
+    await c.env.DB.batch([
+      stmt(c.env, `INSERT INTO orphan_file (person_id, updated_by, updated_at${names.map((n) => `, ${n}`).join('')}) VALUES (?, ?, ?${names.map(() => ', ?').join('')})
+        ON CONFLICT(person_id) DO UPDATE SET updated_by = excluded.updated_by, updated_at = excluded.updated_at${names.map((n) => `, ${n} = excluded.${n}`).join('')}`,
+        id, a.userId, nowIso(), ...set.map(([, v]) => v)),
+      // The audit names the fields changed, never their values.
+      auditStmt(c.env, a.userId, 'orphan.file.update', 'person', id, { fields: Object.keys(input) }),
     ]);
     return c.json({ ok: true });
   })

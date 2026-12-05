@@ -3,7 +3,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Achievements, PersonCard, PersonHealth } from '@abutair/shared';
-import { canReadHealth, isOrphan } from '@abutair/shared';
+import { ageOn, canReadHealth, isOrphan } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Button } from '@/components/button';
@@ -14,7 +14,8 @@ import { PersonBadges } from '@/screens/household-view';
 import { toast } from '@/components/toast';
 import { ImageViewer } from '@/components/image-viewer';
 import { api, errorMessage } from '@/lib/api';
-import { formatDate } from '@/lib/format';
+import { formatDate, todayIso } from '@/lib/format';
+import { OrphanFileCard } from '@/screens/orphan-file-card';
 import { EDUCATION, RELATION } from '@/lib/labels';
 import { useMe, toActor } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
@@ -88,6 +89,8 @@ export default function PersonScreen() {
               </Card>
             ) : null}
             {me && f.vitalStatus === 'alive' && (canReadHealth(toActor(me), f.branchId) || (me.householdId === f.householdId && (me.role === 'head' || me.role === 'member'))) ? <HealthCard id={f.id} gender={f.gender} canEdit={canEdit} /> : null}
+            {/* D49: in the year after turning 18 the orphan page is gone but the file is kept; committees reach it here. */}
+            {!isOrphan(f.orphanKind) && (me?.role === 'high_committee' || me?.role === 'orphans_committee') && f.vitalStatus === 'alive' && f.birthDate && ageOn(f.birthDate, todayIso()) === 18 ? <OrphanFileCard id={f.id} /> : null}
             {isOrphan(f.orphanKind) && (me?.role === 'high_committee' || me?.role === 'orphans_committee' || me?.role === 'branch_rep') ? (
               <Button icon="orphan" label="ملف اليتيم والكفالات" onPress={() => router.push(`/admin/orphan/${f.id}`)} />
             ) : null}

@@ -12,6 +12,7 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { FREQ, ORPHAN_KIND } from '@/lib/labels';
 import { useMe } from '@/hooks/use-me';
 import { space } from '@/theme';
+import { OrphanFileCard } from '@/screens/orphan-file-card';
 
 export default function OrphanFile() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { me } = useMe(); const qc = useQueryClient();
@@ -42,6 +43,7 @@ export default function OrphanFile() {
               {o!.care.notes ? <Text color="muted">{o!.care.notes}</Text> : null}
             </Card>
           ) : <Text color="muted">لا معيل مسجّل بعد.</Text>}
+          {canEdit ? <OrphanFileCard id={id} /> : null}
           <SectionTitle action={canEdit ? <Button compact variant="text" icon="add" label="كفالة" onPress={() => router.push({ pathname: '/admin/sponsorship-new', params: { orphanId: id } })} /> : undefined}>الكفالات</SectionTitle>
           {o!.sponsorships.length === 0 ? <EmptyState icon="unsponsored" title="لا كفالات مسجّلة" body={canEdit ? 'أضف كفالة عند توفر كافل.' : undefined} /> : o!.sponsorships.map((s) => (
             <Card key={s.id} style={{ gap: 4 }}>
