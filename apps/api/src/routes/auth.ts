@@ -128,6 +128,7 @@ export const auth = new Hono<AppEnv>()
       stmt(c.env, 'DELETE FROM announcement_reactions WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM conversation_members WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM push_tokens WHERE user_id = ?', id),
+      stmt(c.env, 'DELETE FROM notifications WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM sessions WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM join_requests WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM blocks WHERE blocker_id = ? OR blocked_id = ?', id, id),

@@ -13,7 +13,7 @@ const NODE_COLS = 'p.id, p.full_name, p.gender, p.vital_status, p.is_family_memb
 const node = (r: NodeRow): TreeNode => ({ id: r.id, fullName: r.full_name, gender: r.gender, vitalStatus: r.vital_status, isFamilyMember: !!r.is_family_member });
 
 /** Head of this household? Same rule as change requests: the linked head person, or role "head" in that household. */
-async function isHeadOf(env: Env, a: { householdId?: string | null; personId: string | null; role: string }, householdId: string) {
+export async function isHeadOf(env: Env, a: { householdId?: string | null; personId: string | null; role: string }, householdId: string) {
   if (a.householdId !== householdId) return false;
   if (a.role === 'head') return true;
   const h = await first<{ head_person_id: string | null }>(env, 'SELECT head_person_id FROM households WHERE id = ?', householdId);

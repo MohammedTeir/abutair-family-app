@@ -55,3 +55,51 @@ export function normalizePhone(input: string): string | null {
   if (!/^\+\d{8,15}$/.test(s)) return null;
   return s;
 }
+
+/** D33: child age bands for aid planning (milk and nappies, school supplies). Null outside 0–15 or when the birth date is unknown. */
+export const AGE_BANDS = ['0-1', '2-5', '6-10', '11-15'] as const;
+export type AgeBand = (typeof AGE_BANDS)[number];
+export const AGE_BAND_LABELS: Record<AgeBand, string> = { '0-1': 'أقل من سنتين', '2-5': 'من 2 إلى 5', '6-10': 'من 6 إلى 10', '11-15': 'من 11 إلى 15' };
+export function ageBand(birth: string | null, today: string): AgeBand | null {
+  if (!birth) return null;
+  const a = ageOn(birth, today);
+  if (a < 0) return null;
+  if (a < 2) return '0-1';
+  if (a <= 5) return '2-5';
+  if (a <= 10) return '6-10';
+  if (a <= 15) return '11-15';
+  return null;
+}
+
+/**
+ * D31: suggested household priority, 1 = most urgent, 5 = ordinary. A written rule, so reps can explain it;
+ * the rep confirms or changes it, and the app never acts on the suggestion alone.
+ */
+export type PriorityFacts = { orphans: number; widows: number; living: string | null; healthCases: number; pregnant: number; under5: number; members: number; warDamage: string | null };
+export const PRIORITY_RULES = [
+  'أيتام في الأسرة: 3 نقاط',
+  'أرملة في الأسرة: 2',
+  'السكن في خيمة أو مركز إيواء: 2، والنزوح عند أقارب: 1',
+  'هدم كلي للبيت: 2، وهدم جزئي: 1',
+  'كل فرد بمرض مزمن أو إعاقة أو إصابة حرب: 1، وبحد أقصى 2',
+  'حامل في الأسرة: 1',
+  'طفلان أو أكثر دون 6 سنوات: 1',
+  'ثمانية أفراد أو أكثر: 1',
+  'المجموع 7 فأكثر = أولوية 1، و5–6 = 2، و3–4 = 3، و1–2 = 4، وصفر = 5',
+] as const;
+export function suggestPriority(f: PriorityFacts): { priority: 1 | 2 | 3 | 4 | 5; score: number; reasons: string[] } {
+  const reasons: string[] = []; let score = 0;
+  const add = (n: number, why: string) => { score += n; reasons.push(why); };
+  if (f.orphans > 0) add(3, f.orphans === 1 ? 'يتيم في الأسرة' : `${f.orphans} أيتام في الأسرة`);
+  if (f.widows > 0) add(2, 'أرملة في الأسرة');
+  if (f.living === 'tent' || f.living === 'shelter') add(2, f.living === 'tent' ? 'تسكن في خيمة' : 'تسكن في مركز إيواء');
+  else if (f.living === 'displaced') add(1, 'نازحة عند أقارب');
+  if (f.warDamage === 'total') add(2, 'البيت مهدوم كليًا');
+  else if (f.warDamage === 'partial') add(1, 'البيت مهدوم جزئيًا');
+  if (f.healthCases > 0) add(Math.min(2, f.healthCases), f.healthCases === 1 ? 'فرد بحالة صحية' : `${f.healthCases} أفراد بحالات صحية`);
+  if (f.pregnant > 0) add(1, 'حامل في الأسرة');
+  if (f.under5 >= 2) add(1, `${f.under5} أطفال دون 6 سنوات`);
+  if (f.members >= 8) add(1, `${f.members} أفراد`);
+  const priority = score >= 7 ? 1 : score >= 5 ? 2 : score >= 3 ? 3 : score >= 1 ? 4 : 5;
+  return { priority, score, reasons };
+}

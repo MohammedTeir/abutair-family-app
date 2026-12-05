@@ -63,6 +63,7 @@ export const personCreateSchema = z.object({
   householdId: id.optional(),
   houseId: id.nullable().optional(),
   relation: z.enum(['head', 'wife', 'child', 'other']).optional(),
+  occupation: z.string().trim().max(60, 'المهنة طويلة جدًا').nullable().optional(),
 }).extend(achievementSchema.shape);
 export const personUpdateSchema = personCreateSchema.partial().omit({ householdId: true });
 export const householdCreateSchema = z.object({
@@ -128,6 +129,92 @@ export const APP_TEXT_KEYS = ['history'] as const;
 export const decideSchema = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(500).optional(), role: z.enum(ROLES).optional() });
 export const inviteSchema = z.object({ branchId: id, maxUses: z.number().int().min(1).max(500).default(20), days: z.number().int().min(1).max(60).default(14) });
 export const userUpdateSchema = z.object({ role: z.enum(ROLES).optional(), status: z.enum(['active', 'blocked']).optional(), branchId: id.nullable().optional() });
+
+
+// ---------- D30: health and vulnerability (sensitive) ----------
+/** Short labels only, e.g. "سكري" or "بتر في الساق". No diagnoses, reports or medicine names. */
+const healthText = z.string().trim().max(60, 'اكتب وصفًا قصيرًا فقط').nullable().default(null);
+export const personHealthSchema = z.object({ chronicIllness: healthText, disability: healthText, warInjury: healthText, pregnant: z.boolean().default(false) });
+
+// ---------- D31: household profile, contact and priority ----------
+export const WAR_DAMAGE = ['none', 'minor', 'partial', 'total'] as const;
+export const WAR_DAMAGE_LABELS: Record<(typeof WAR_DAMAGE)[number], string> = { none: 'لا أضرار', minor: 'أضرار بسيطة', partial: 'هدم جزئي', total: 'هدم كلي' };
+const phoneOpt = z.string().trim().regex(/^\+?[0-9٠-٩\s-]{8,20}$/, 'رقم الجوال غير صالح').nullable().default(null);
+export const householdProfileSchema = z.object({
+  phonePrimary: phoneOpt,
+  phoneSecondary: phoneOpt,
+  originArea: z.string().trim().max(40, 'اكتب اسم المنطقة فقط').nullable().default(null),
+  abroadCountry: z.string().trim().max(40, 'اسم الدولة طويل جدًا').nullable().default(null),
+  warDamage: z.enum(WAR_DAMAGE).nullable().default(null),
+});
+export const householdAdminSchema = z.object({
+  priority: z.number().int().min(1, 'الأولوية من 1 إلى 5').max(5, 'الأولوية من 1 إلى 5').nullable(),
+  adminNotes: z.string().trim().max(1000, 'الملاحظات طويلة جدًا').nullable().default(null),
+});
+
+// ---------- D34: aid requests from a head of household ----------
+export const AID_REQUEST_TYPES = ['financial', 'medical', 'damage'] as const;
+export const AID_REQUEST_TYPE_LABELS: Record<(typeof AID_REQUEST_TYPES)[number], string> = { financial: 'مساعدة مالية', medical: 'مساعدة طبية', damage: 'أضرار البيت' };
+export const AID_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'done'] as const;
+export const AID_REQUEST_STATUS_LABELS: Record<(typeof AID_REQUEST_STATUSES)[number], string> = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', done: 'تم التنفيذ' };
+export const aidRequestSchema = z.object({
+  type: z.enum(AID_REQUEST_TYPES),
+  description: z.string().trim().min(10, 'اشرح الطلب في جملة على الأقل').max(1000, 'النص طويل جدًا'),
+});
+export const aidRequestDecideSchema = z.object({
+  status: z.enum(['approved', 'rejected', 'done']),
+  response: z.string().trim().max(500, 'الرد طويل جدًا').nullable().default(null),
+});
+
+// ---------- D32: aid campaigns (distribution) ----------
+export const AID_KINDS = ['food', 'cash', 'medical', 'school', 'clothes', 'hygiene', 'other'] as const;
+export const AID_KIND_LABELS: Record<(typeof AID_KINDS)[number], string> = { food: 'سلة غذائية', cash: 'مساعدة نقدية', medical: 'مساعدة طبية', school: 'قرطاسية ومدرسة', clothes: 'ملابس', hygiene: 'مواد نظافة', other: 'أخرى' };
+export const RECIPIENT_STATUSES = ['pending', 'received', 'absent'] as const;
+export const RECIPIENT_STATUS_LABELS: Record<(typeof RECIPIENT_STATUSES)[number], string> = { pending: 'لم يستلم بعد', received: 'استلم', absent: 'لم يحضر' };
+export const campaignSchema = z.object({
+  title: z.string().trim().min(3, 'العنوان قصير جدًا').max(80, 'العنوان طويل جدًا'),
+  kind: z.enum(AID_KINDS),
+  date: isoDate,
+  place: z.string().trim().max(60, 'اكتب اسم المكان فقط').nullable().default(null),
+  branchId: id.nullable().default(null),
+  notes: z.string().trim().max(500, 'الملاحظات طويلة جدًا').nullable().default(null),
+});
+/** Choose households by what the registry already knows. All fields optional; together they narrow (AND). */
+export const recipientFilterSchema = z.object({
+  branchId: id.optional(),
+  governorate: z.enum(GOVERNORATES).optional(),
+  livingStatus: z.enum(LIVING_STATUSES).optional(),
+  need: z.enum(NEEDS).optional(),
+  maxPriority: z.number().int().min(1).max(5).optional(),
+});
+export const addRecipientsSchema = z.object({
+  householdIds: z.array(id).min(1).max(2000).optional(),
+  filter: recipientFilterSchema.optional(),
+}).refine((v) => v.householdIds || v.filter, { message: 'اختر الأسر أو حدد التصفية', path: ['filter'] });
+export const recipientUpdateSchema = z.object({ status: z.enum(RECIPIENT_STATUSES), note: z.string().trim().max(200, 'الملاحظة طويلة جدًا').nullable().default(null) });
+export const campaignUpdateSchema = z.object({ status: z.enum(['open', 'closed']) });
+
+// ---------- D35: targeted notifications ----------
+export const audienceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('all') }),
+  z.object({ kind: z.literal('branch'), branchId: id }),
+  z.object({ kind: z.literal('households'), householdIds: z.array(id).min(1).max(2000) }),
+  z.object({ kind: z.literal('campaign'), campaignId: id }),
+  z.object({ kind: z.literal('filter'), filter: recipientFilterSchema }),
+]);
+export const notifySchema = z.object({
+  title: z.string().trim().min(3, 'العنوان قصير جدًا').max(80, 'العنوان طويل جدًا'),
+  body: z.string().trim().max(500, 'النص طويل جدًا').default(''),
+  audience: audienceSchema,
+});
+
+// ---------- D37: export with chosen columns ----------
+export const EXPORT_COLUMNS = ['branch', 'head', 'members', 'children', 'governorate', 'area', 'living', 'needs', 'phone', 'phone2', 'priority', 'warDamage', 'origin', 'abroad', 'healthCases', 'notes'] as const;
+export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
+export const EXPORT_COLUMN_LABELS: Record<ExportColumn, string> = {
+  branch: 'الفرع', head: 'رب الأسرة', members: 'عدد الأفراد', children: 'أطفال دون 16', governorate: 'المحافظة', area: 'المنطقة', living: 'مكان السكن', needs: 'الاحتياجات',
+  phone: 'الهاتف', phone2: 'هاتف بديل', priority: 'الأولوية', warDamage: 'أضرار البيت', origin: 'المنطقة الأصلية', abroad: 'دولة الاغتراب', healthCases: 'حالات صحية', notes: 'ملاحظات إدارية',
+};
 
 export type AnnouncementInput = z.infer<typeof announcementSchema>;
 export type SponsorshipInput = z.infer<typeof sponsorshipSchema>;

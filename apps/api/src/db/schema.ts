@@ -27,6 +27,7 @@ export const persons = sqliteTable('persons', {
   quranHafiz: integer('quran_hafiz', { mode: 'boolean' }).notNull().default(false),
   tawjihiYear: integer('tawjihi_year'),
   tawjihiAvg: integer('tawjihi_avg_x10'),
+  occupation: text('occupation'),
   createdAt: createdAt(),
   updatedAt: text('updated_at').notNull().default(now),
 }, (t) => [index('persons_father').on(t.fatherId), index('persons_mother').on(t.motherId), index('persons_name').on(t.fullName)]);
@@ -178,3 +179,51 @@ export const householdStatus = sqliteTable('household_status', {
 export const appTexts = sqliteTable('app_texts', {
   key: text('key').primaryKey(), body: text('body').notNull().default(''), updatedBy: text('updated_by'), updatedAt: text('updated_at').notNull().default(now),
 });
+
+/** D30: health and vulnerability. Sensitive: committees and the branch rep only; reads are audited. needs_review marks legacy imports to confirm. */
+export const personHealth = sqliteTable('person_health', {
+  personId: text('person_id').primaryKey().references(() => persons.id, { onDelete: 'cascade' }),
+  chronicIllness: text('chronic_illness'), disability: text('disability'), warInjury: text('war_injury'),
+  pregnant: integer('pregnant', { mode: 'boolean' }).notNull().default(false),
+  needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
+  updatedBy: text('updated_by'), updatedAt: text('updated_at').notNull().default(now),
+});
+
+/** D31: contact, origin, war damage; priority and admin notes are admin-only. */
+export const householdProfile = sqliteTable('household_profile', {
+  householdId: text('household_id').primaryKey().references(() => households.id, { onDelete: 'cascade' }),
+  phonePrimary: text('phone_primary'), phoneSecondary: text('phone_secondary'),
+  originArea: text('origin_area'), abroadCountry: text('abroad_country'),
+  warDamage: text('war_damage', { enum: ['none', 'minor', 'partial', 'total'] }),
+  priority: integer('priority'), adminNotes: text('admin_notes'),
+  needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
+  updatedBy: text('updated_by'), updatedAt: text('updated_at').notNull().default(now),
+}, (t) => [index('hp_priority').on(t.priority)]);
+
+/** D34: aid requests a head sends; the branch rep answers. */
+export const aidRequests = sqliteTable('aid_requests', {
+  id: id(), householdId: text('household_id').notNull().references(() => households.id, { onDelete: 'cascade' }), requestedBy: text('requested_by').notNull(),
+  type: text('type', { enum: ['financial', 'medical', 'damage'] }).notNull(), description: text('description').notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'rejected', 'done'] }).notNull().default('pending'),
+  response: text('response'), decidedBy: text('decided_by'), decidedAt: text('decided_at'), createdAt: createdAt(),
+}, (t) => [index('ar_household').on(t.householdId), index('ar_status').on(t.status)]);
+
+/** D32: an aid distribution and who it was for. */
+export const aidCampaigns = sqliteTable('aid_campaigns', {
+  id: id(), title: text('title').notNull(), kind: text('kind').notNull(), date: text('date').notNull(), place: text('place'),
+  branchId: text('branch_id').references(() => branches.id), notes: text('notes'),
+  status: text('status', { enum: ['open', 'closed'] }).notNull().default('open'), createdBy: text('created_by'), createdAt: createdAt(),
+}, (t) => [index('ac_date').on(t.date)]);
+export const aidRecipients = sqliteTable('aid_recipients', {
+  campaignId: text('campaign_id').notNull().references(() => aidCampaigns.id, { onDelete: 'cascade' }),
+  householdId: text('household_id').notNull().references(() => households.id, { onDelete: 'cascade' }),
+  status: text('status', { enum: ['pending', 'received', 'absent'] }).notNull().default('pending'),
+  note: text('note'), notifiedAt: text('notified_at'), markedBy: text('marked_by'), markedAt: text('marked_at'),
+}, (t) => [primaryKey({ columns: [t.campaignId, t.householdId] }), index('arc_household').on(t.householdId)]);
+
+/** D35: in-app notifications. The push on the lock screen is generic; the text lives here. */
+export const notifications = sqliteTable('notifications', {
+  id: id(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(), body: text('body').notNull().default(''), kind: text('kind').notNull(), refId: text('ref_id'),
+  createdAt: createdAt(), readAt: text('read_at'),
+}, (t) => [index('notif_user').on(t.userId, t.createdAt)]);

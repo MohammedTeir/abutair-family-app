@@ -57,3 +57,27 @@ describe('roles', () => {
   it('rep posts to own branch, not to all', () => { expect(canPostAnnouncement(rep, 'b1')).toBe(true); expect(canPostAnnouncement(rep, null)).toBe(false); });
   it('census scope', () => { expect(censusScope(member)).toBeNull(); expect(censusScope(rep)).toBe('branch'); });
 });
+
+import { ageBand, suggestPriority } from './rules';
+describe('ageBand', () => {
+  it('bands children for aid planning', () => {
+    expect(ageBand('2025-12-06', T)).toBe('0-1');
+    expect(ageBand('2024-12-05', T)).toBe('2-5');
+    expect(ageBand('2020-12-06', T)).toBe('2-5');
+    expect(ageBand('2020-12-05', T)).toBe('6-10');
+    expect(ageBand('2011-01-01', T)).toBe('11-15');
+    expect(ageBand('2010-12-05', T)).toBeNull();
+    expect(ageBand(null, T)).toBeNull();
+  });
+});
+describe('suggestPriority', () => {
+  const none = { orphans: 0, widows: 0, living: null, healthCases: 0, pregnant: 0, under5: 0, members: 3, warDamage: null };
+  it('ordinary household → 5 with no reasons', () => expect(suggestPriority(none)).toMatchObject({ priority: 5, score: 0, reasons: [] }));
+  it('orphans, widow and tent → 1', () => {
+    const r = suggestPriority({ ...none, orphans: 2, widows: 1, living: 'tent' });
+    expect(r.priority).toBe(1); expect(r.score).toBe(7); expect(r.reasons).toContain('2 أيتام في الأسرة');
+  });
+  it('caps health points at 2', () => expect(suggestPriority({ ...none, healthCases: 5 }).score).toBe(2));
+  it('partial damage and displaced → 4', () => expect(suggestPriority({ ...none, warDamage: 'partial', living: 'displaced' }).priority).toBe(4));
+  it('large family with small children and pregnancy → 3', () => expect(suggestPriority({ ...none, members: 9, under5: 3, pregnant: 1 }).priority).toBe(3));
+});

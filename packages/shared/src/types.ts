@@ -35,7 +35,31 @@ export type HouseholdStatus = { householdId: string; governorate: string; area: 
 export type NeedsSummary = {
   reported: number; totalHouseholds: number;
   byGovernorate: Record<string, number>; byStatus: Record<string, number>; byNeed: Record<string, number>;
+  /** D33: children of the households in view (after filters), by age band; and pregnancies recorded. */
+  childrenByAge: Record<string, number>; pregnant: number;
   rows: (HouseholdStatus & { headName: string | null; branchName: string })[];
 };
 export type AppText = { key: string; body: string; updatedAt: string | null; updatedByName: string | null };
 export type Achievements = { educationLevel: 'diploma' | 'bachelor' | 'master' | 'phd' | null; major: string | null; quranHafiz: boolean; tawjihiYear: number | null; tawjihiAvg: number | null };
+
+export type PersonHealth = { chronicIllness: string | null; disability: string | null; warInjury: string | null; pregnant: boolean; needsReview: boolean; updatedAt: string | null };
+export type PrioritySuggestion = { priority: 1 | 2 | 3 | 4 | 5; score: number; reasons: string[] };
+export type HouseholdProfile = {
+  householdId: string;
+  phonePrimary: string | null; phoneSecondary: string | null; originArea: string | null; abroadCountry: string | null;
+  warDamage: 'none' | 'minor' | 'partial' | 'total' | null; needsReview: boolean; updatedAt: string | null;
+  /** Admin-only fields; absent for the household itself. */
+  admin?: { priority: number | null; adminNotes: string | null; suggested: PrioritySuggestion };
+};
+export type AidRequest = { id: string; householdId: string; type: 'financial' | 'medical' | 'damage'; description: string; status: 'pending' | 'approved' | 'rejected' | 'done'; response: string | null; createdAt: string; decidedAt: string | null; headName?: string | null; branchName?: string };
+export type Campaign = { id: string; title: string; kind: string; date: string; place: string | null; branchId: string | null; branchName: string | null; notes: string | null; status: 'open' | 'closed'; createdAt: string; counts: { total: number; received: number; absent: number; pending: number } };
+export type CampaignRecipient = { householdId: string; headName: string | null; branchName: string; status: 'pending' | 'received' | 'absent'; note: string | null; notifiedAt: string | null; markedAt: string | null; markedByName: string | null; priority: number | null };
+export type CampaignDetail = Campaign & { recipients: CampaignRecipient[] };
+export type MyAid = { campaigns: { id: string; title: string; kind: string; date: string; place: string | null; status: 'pending' | 'received' | 'absent'; campaignStatus: 'open' | 'closed' }[]; requests: AidRequest[] };
+export type AppNotification = { id: string; title: string; body: string; kind: string; refId: string | null; createdAt: string; readAt: string | null };
+export type CompletenessRow = { householdId: string; headName: string | null; branchName: string; members: number; missing: ('phone' | 'status' | 'birth' | 'review')[] };
+export type Completeness = { total: number; complete: number; missingPhone: number; missingStatus: number; missingBirth: number; needsReview: number; rows: CompletenessRow[] };
+export type FamilyFile = {
+  generatedAt: string; household: HouseholdDetail; profile: HouseholdProfile | null; status: HouseholdStatus | null;
+  health: Record<string, PersonHealth>; occupations: Record<string, string>;
+};

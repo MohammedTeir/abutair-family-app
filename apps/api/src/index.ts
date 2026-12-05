@@ -9,6 +9,7 @@ import { registry } from './routes/registry';
 import { social } from './routes/social';
 import { admin } from './routes/admin';
 import { family } from './routes/family';
+import { aid, aidAdmin } from './routes/aid';
 export { ChatRoom } from './routes/social';
 
 const app = new Hono<AppEnv>();
@@ -23,8 +24,10 @@ app.use('*', async (c, next) => {
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/v1', auth);
 app.route('/v1/admin', admin);
+app.route('/v1/admin', aidAdmin);
 app.route('/v1', social);
 app.route('/v1', family);
+app.route('/v1', aid);
 app.route('/v1', registry);
 app.notFound((c) => c.json({ error: 'not_found', message: 'غير موجود' }, 404));
 app.onError((err, c) => {

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import {
-  canReadNeeds, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
+  canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
   marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema,
@@ -230,6 +230,7 @@ export const admin = new Hono<AppEnv>()
       stmt(c.env, 'INSERT INTO persons (id, full_name, gender, birth_date, father_id, mother_id, is_family_member, vital_status, death_date, national_id_enc, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         id, input.fullName, input.gender, input.birthDate, input.fatherId, input.motherId, input.isFamilyMember ? 1 : 0, input.vitalStatus, input.deathDate, enc, input.notes),
       stmt(c.env, 'INSERT INTO household_members (person_id, household_id, house_id, relation) VALUES (?,?,?,?)', id, input.householdId, input.houseId ?? null, input.relation ?? 'child'),
+      ...(input.occupation ? [stmt(c.env, 'UPDATE persons SET occupation = ? WHERE id = ?', input.occupation, id)] : []),
       ...(() => { const ach = achievementSets(input as Record<string, unknown>); return ach.cols.length ? [stmt(c.env, `UPDATE persons SET ${ach.cols.join(', ')} WHERE id = ?`, ...ach.vals, id)] : []; })(),
       auditStmt(c.env, a.userId, 'person.create', 'person', id),
     ]);
@@ -241,7 +242,7 @@ export const admin = new Hono<AppEnv>()
     const branchId = await branchOfPerson(c.env, id);
     if (!branchId || !canEditRegistry(a, branchId)) throw forbidden();
     const input = parse(personUpdateSchema, await body(c.req.raw));
-    const map: Record<string, string> = { fullName: 'full_name', gender: 'gender', birthDate: 'birth_date', fatherId: 'father_id', motherId: 'mother_id', vitalStatus: 'vital_status', deathDate: 'death_date', notes: 'notes', isFamilyMember: 'is_family_member' };
+    const map: Record<string, string> = { fullName: 'full_name', gender: 'gender', birthDate: 'birth_date', fatherId: 'father_id', motherId: 'mother_id', vitalStatus: 'vital_status', deathDate: 'death_date', notes: 'notes', isFamilyMember: 'is_family_member', occupation: 'occupation' };
     const sets: string[] = []; const vals: unknown[] = [];
     for (const [k, col] of Object.entries(map)) if (k in input && (input as Record<string, unknown>)[k] !== undefined) { sets.push(`${col} = ?`); const v = (input as Record<string, unknown>)[k]; vals.push(typeof v === 'boolean' ? (v ? 1 : 0) : v); }
     const ach = achievementSets(input as Record<string, unknown>); sets.push(...ach.cols); vals.push(...ach.vals);
@@ -420,7 +421,7 @@ export const admin = new Hono<AppEnv>()
        LEFT JOIN users u ON u.id = s.updated_by LEFT JOIN persons up ON up.id = u.person_id
        WHERE (? IS NULL OR h.branch_id = ?) ORDER BY s.updated_at DESC LIMIT 2000`, scoped, scoped);
     const total = await first<{ n: number }>(c.env, 'SELECT COUNT(*) AS n FROM households WHERE (? IS NULL OR branch_id = ?)', scoped, scoped);
-    const out: NeedsSummary = { reported: base.length, totalHouseholds: total?.n ?? 0, byGovernorate: {}, byStatus: {}, byNeed: {}, rows: [] };
+    const out: NeedsSummary = { reported: base.length, totalHouseholds: total?.n ?? 0, byGovernorate: {}, byStatus: {}, byNeed: {}, childrenByAge: Object.fromEntries(AGE_BANDS.map((b) => [b, 0])), pregnant: 0, rows: [] };
     for (const b of base) {
       const needs = JSON.parse(b.needs) as string[];
       out.byGovernorate[b.governorate] = (out.byGovernorate[b.governorate] ?? 0) + 1;
@@ -429,6 +430,15 @@ export const admin = new Hono<AppEnv>()
       if ((gov && b.governorate !== gov) || (status && b.status !== status) || (need && !needs.includes(need))) continue;
       out.rows.push({ householdId: b.household_id, governorate: b.governorate, area: b.area, status: b.status, needs, note: b.note, updatedAt: b.updated_at, updatedByName: b.by_name, headName: b.head_name, branchName: b.branch_name });
     }
+    // D33: children by age band and pregnancies, for the households in view (filtered rows, or every household in scope when unfiltered).
+    const filtered = gov || need || status ? new Set(out.rows.map((r) => r.householdId)) : null;
+    const t = today();
+    const kids = await all<{ household_id: string; birth_date: string }>(c.env, `SELECT hm.household_id, x.birth_date FROM persons x JOIN household_members hm ON hm.person_id = x.id JOIN households h ON h.id = hm.household_id
+      WHERE (? IS NULL OR h.branch_id = ?) AND x.vital_status = 'alive' AND x.birth_date IS NOT NULL AND x.birth_date > date(?, '-16 years')`, scoped, scoped, t);
+    for (const k of kids) { if (filtered && !filtered.has(k.household_id)) continue; const b = ageBand(k.birth_date, t); if (b) out.childrenByAge[b]++; }
+    const preg = await all<{ household_id: string }>(c.env, `SELECT hm.household_id FROM person_health ph JOIN household_members hm ON hm.person_id = ph.person_id JOIN households h ON h.id = hm.household_id
+      WHERE ph.pregnant = 1 AND (? IS NULL OR h.branch_id = ?)`, scoped, scoped);
+    out.pregnant = preg.filter((p) => !filtered || filtered.has(p.household_id)).length;
     await audit(c.env, a.userId, 'needs.view', 'household_status', null, { rows: out.rows.length });
     return c.json(out);
   })
@@ -441,8 +451,34 @@ export const admin = new Hono<AppEnv>()
       const KIND = { father: 'فاقد الأب', mother: 'فاقد الأم', both: 'فاقد الأبوين' };
       lines = [['الاسم', 'العمر', 'الفرع', 'الحالة', 'مكفول', 'المعيل'], ...rows.map((r) => [r.fullName, r.age, r.branchName, KIND[r.kind], r.sponsored ? 'نعم' : 'لا', r.providerName ?? ''])];
     } else if (kind === 'households') {
-      const rows = await all<Record<string, unknown>>(c.env, `SELECT b.name AS branch, p.full_name AS head, (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members FROM households h JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id ORDER BY b.name, p.full_name`);
-      lines = [['الفرع', 'رب الأسرة', 'عدد الأفراد'], ...rows.map((r) => [r.branch, r.head, r.members])];
+      // D37: the committee picks the columns. Defaults to the old three.
+      const asked = (c.req.query('cols') ?? 'branch,head,members').split(',').filter((x): x is ExportColumn => (EXPORT_COLUMNS as readonly string[]).includes(x));
+      const cols: ExportColumn[] = asked.length ? [...new Set(asked)] : ['branch', 'head', 'members'];
+      const rows = await all<Record<string, string | number | null>>(c.env, `SELECT b.name AS branch, p.full_name AS head,
+          (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members,
+          (SELECT COUNT(*) FROM household_members hm JOIN persons x ON x.id = hm.person_id WHERE hm.household_id = h.id AND x.vital_status = 'alive' AND x.birth_date > date('now', '-16 years')) AS children,
+          s.governorate, s.area, s.status AS living, s.needs, pr.phone_primary AS phone, pr.phone_secondary AS phone2, pr.priority, pr.war_damage AS warDamage, pr.origin_area AS origin, pr.abroad_country AS abroad,
+          (SELECT COUNT(*) FROM person_health ph JOIN household_members hm ON hm.person_id = ph.person_id WHERE hm.household_id = h.id AND (ph.chronic_illness IS NOT NULL OR ph.disability IS NOT NULL OR ph.war_injury IS NOT NULL)) AS healthCases,
+          pr.admin_notes AS notes
+        FROM households h JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id
+        LEFT JOIN household_status s ON s.household_id = h.id LEFT JOIN household_profile pr ON pr.household_id = h.id ORDER BY b.name, p.full_name`);
+      const fmt = (col: ExportColumn, v: string | number | null) => {
+        if (v === null || v === undefined) return '';
+        if (col === 'governorate') return GOVERNORATE_LABELS[v as keyof typeof GOVERNORATE_LABELS] ?? v;
+        if (col === 'living') return LIVING_STATUS_LABELS[v as keyof typeof LIVING_STATUS_LABELS] ?? v;
+        if (col === 'warDamage') return WAR_DAMAGE_LABELS[v as keyof typeof WAR_DAMAGE_LABELS] ?? v;
+        if (col === 'needs') return (JSON.parse(String(v)) as (keyof typeof NEED_LABELS)[]).map((n) => NEED_LABELS[n]).join('، ');
+        return v;
+      };
+      lines = [cols.map((k) => EXPORT_COLUMN_LABELS[k]), ...rows.map((r) => cols.map((k) => fmt(k, r[k])))];
+    } else if (kind === 'campaign') {
+      const id = c.req.query('id') ?? '';
+      const camp = await first<{ title: string }>(c.env, 'SELECT title FROM aid_campaigns WHERE id = ?', id);
+      if (!camp) throw notFound('الحملة غير موجودة');
+      const rows = await all<{ branch: string; head: string | null; status: keyof typeof RECIPIENT_STATUS_LABELS; note: string | null; marked_at: string | null }>(c.env,
+        `SELECT b.name AS branch, p.full_name AS head, r.status, r.note, r.marked_at FROM aid_recipients r JOIN households h ON h.id = r.household_id JOIN branches b ON b.id = h.branch_id
+         LEFT JOIN persons p ON p.id = h.head_person_id WHERE r.campaign_id = ? ORDER BY b.name, p.full_name`, id);
+      lines = [['الحملة', 'الفرع', 'رب الأسرة', 'الحالة', 'ملاحظة', 'وقت التسجيل'], ...rows.map((r) => [camp.title, r.branch, r.head ?? '', RECIPIENT_STATUS_LABELS[r.status], r.note ?? '', r.marked_at?.slice(0, 16).replace('T', ' ') ?? ''])];
     } else if (kind === 'needs') {
       const rows = await all<{ branch: string; head: string | null; governorate: keyof typeof GOVERNORATE_LABELS; area: string | null; status: keyof typeof LIVING_STATUS_LABELS; needs: string; updated_at: string }>(c.env,
         `SELECT b.name AS branch, p.full_name AS head, s.governorate, s.area, s.status, s.needs, s.updated_at FROM household_status s JOIN households h ON h.id = s.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id ORDER BY b.name, p.full_name`);

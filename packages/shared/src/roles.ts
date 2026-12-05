@@ -54,3 +54,16 @@ export function censusScope(a: Actor): 'all' | 'branch' | null {
   if (a.role === 'branch_rep') return 'branch';
   return null;
 }
+/** D30: health and vulnerability. Read by committees and the branch rep (every read audited); written by the rep or high committee. */
+export const canReadHealth = (a: Actor, branchId?: string | null) => canReadNeeds(a, branchId);
+export const canEditHealth = (a: Actor, branchId: string) => canEditRegistry(a, branchId);
+/** D32: aid campaigns. A family-wide campaign (no branch) is the high committee's; a branch campaign is also its rep's. */
+export function canManageAid(a: Actor, branchId: string | null): boolean {
+  if (a.role === 'high_committee') return true;
+  return a.role === 'branch_rep' && branchId !== null && a.branchId === branchId;
+}
+export const canReadAid = (a: Actor, branchId?: string | null) => canReadNeeds(a, branchId);
+/** D35: targeted notifications follow the same scope as campaigns. */
+export const canNotify = (a: Actor, branchId: string | null) => canManageAid(a, branchId);
+/** D36: the printable family file holds everything, health included; high committee only. */
+export const canPrintFamilyFile = (a: Actor) => a.role === 'high_committee';
