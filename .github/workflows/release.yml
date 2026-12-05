@@ -189,5 +189,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${VERSION#v}"
+          # A manual run must create the tag itself, and on 2026-12-05 GitHub refused that to this token (403) although
+          # it had contents: write. A tag pushed by the owner (git push origin vX.Y.Z) starts this workflow with the tag
+          # already there, so nothing new is created here.
           gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "عائلة أبو طير $TAG" \
-            --notes "نسخة أندرويد ${TAG}. ملف APK للتثبيت المباشر، والتطبيق المثبّت يكتشف هذا الإصدار ويعرض التحديث. تحقق من البصمة في SHA256SUMS.txt."
+            --notes "نسخة أندرويد ${TAG}. ملف APK للتثبيت المباشر، والتطبيق المثبّت يكتشف هذا الإصدار ويعرض التحديث. تحقق من البصمة في SHA256SUMS.txt." \
+            || { echo "::error::GitHub refused to publish. If the tag $TAG does not exist yet, push it from your computer: git pull && git tag $TAG && git push origin $TAG (this starts a new release run)"; exit 1; }
