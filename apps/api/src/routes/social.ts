@@ -118,7 +118,7 @@ export const social = new Hono<AppEnv>()
     const rows = await all<Record<string, unknown>>(c.env, `SELECT cv.id, cv.kind,
         CASE WHEN cv.kind = 'direct' THEN (SELECT COALESCE(p.full_name, 'عضو') FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) ELSE cv.title END AS title,
         CASE WHEN cv.kind = 'direct' THEN (SELECT p.photo_id FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) END AS photoId,
-        (SELECT CASE WHEN m.body = '' AND m.media_id IS NOT NULL THEN 'صورة' ELSE m.body END FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS lastMessage,
+        (SELECT CASE WHEN m.media_id IS NOT NULL THEN CASE WHEN m.body = '' THEN 'صورة' ELSE 'صورة: ' || m.body END ELSE m.body END FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS lastMessage,
         (SELECT created_at FROM messages m WHERE m.conversation_id = cv.id ORDER BY m.created_at DESC LIMIT 1) AS lastAt,
         (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL AND m.sender_id != ? AND m.created_at > COALESCE(cm.last_read_at, '')) AS unread,
         COALESCE(cm.muted, 0) AS muted
@@ -186,13 +186,16 @@ export const social = new Hono<AppEnv>()
     if (!(await isMember(c.env, id, a.userId))) throw forbidden();
     const clientId = c.req.query('clientId') ?? '';
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(clientId)) throw new ApiError(400, 'validation', 'طلب غير صالح');
+    // Optional caption, sent with the photo in the query (the request body is the JPEG itself).
+    const caption = (c.req.query('caption') ?? '').trim();
+    if (caption.length > 1000) throw new ApiError(400, 'validation', 'التعليق طويل، الحد 1000 حرف');
     const conv = await first<{ kind: string; title: string | null }>(c.env, 'SELECT kind, title FROM conversations WHERE id = ?', id);
     if (!conv) throw notFound();
     const prior = await first<{ id: string }>(c.env, 'SELECT id FROM messages WHERE sender_id = ? AND client_id = ?', a.userId, clientId);
     if (prior) return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, null), 201);
     const msgId = uid();
     const mediaId = await putMedia(c.env, c.req.raw, 'chat', msgId, a.userId);
-    const r = await run(c.env, `INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, body, client_id, media_id) VALUES (?,?,?,'',?,?)`, msgId, id, a.userId, clientId, mediaId);
+    const r = await run(c.env, `INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, body, client_id, media_id) VALUES (?,?,?,?,?,?)`, msgId, id, a.userId, caption, clientId, mediaId);
     if (!r.meta.changes) await removeMedia(c.env, [mediaId]); // a parallel retry won
     return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, msgId), 201);
   })

@@ -169,6 +169,21 @@ describe('reported announcement image', () => {
   });
 });
 
+describe('chat photo caption', () => {
+  it('sends the typed text with the photo and shows it in the conversation list', async () => {
+    const u = await makeUser('member', { branchId: B1 });
+    const conv = (await api('/conversations', { token: u.token })).json[0].id;
+    const cap = encodeURIComponent('صورة من حفل التخرج');
+    const r = await upload(`/conversations/${conv}/images?clientId=caption-test-1&caption=${cap}`, u.token, fixtureJpeg(), 'POST');
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ body: 'صورة من حفل التخرج' });
+    expect(r.json.mediaId).toBeTruthy();
+    const list = (await api('/conversations', { token: u.token })).json.find((x: any) => x.id === conv);
+    expect(list.lastMessage).toBe('صورة: صورة من حفل التخرج');
+    expect((await upload(`/conversations/${conv}/images?clientId=caption-test-2&caption=${'a'.repeat(1001)}`, u.token, fixtureJpeg(), 'POST')).status).toBe(400);
+  });
+});
+
 describe('reporting an account photo (D46)', () => {
   it('a member reports it, the moderator sees it and removes it from the person', async () => {
     const man = await makeUser('member', { branchId: B1, personId: 'p-c3' });

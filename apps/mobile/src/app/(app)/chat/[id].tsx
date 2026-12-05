@@ -94,7 +94,13 @@ export default function ChatScreen() {
     }
     const uri = await pickImage('chat'); if (!uri) return;
     setSendingPhoto(true);
-    try { onMessage(await uploadImage<Message>(`/conversations/${id}/images?clientId=${newClientId()}`, uri, 'POST')); qc.invalidateQueries({ queryKey: ['conversations'] }); }
+    // What is typed in the box goes with the photo as its caption, and the box is cleared only once it is sent.
+    const caption = text.trim().slice(0, 1000);
+    try {
+      onMessage(await uploadImage<Message>(`/conversations/${id}/images?${new URLSearchParams({ clientId: newClientId(), ...(caption ? { caption } : {}) })}`, uri, 'POST'));
+      if (caption) setText('');
+      qc.invalidateQueries({ queryKey: ['conversations'] });
+    }
     catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setSendingPhoto(false); }
   };
   const onLongPress = (m: Row) => {
@@ -132,7 +138,7 @@ export default function ChatScreen() {
               const mine = item.senderId === me?.id;
               return (
                 <Pressable onLongPress={() => onLongPress(item)} accessibilityHint={mine ? undefined : 'اضغط مطولًا للإبلاغ أو الحظر'}
-                  accessibilityLabel={`${mine ? 'أنت' : item.senderName}: ${item.mediaId ? 'صورة' : item.body}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}`}
+                  accessibilityLabel={`${mine ? 'أنت' : item.senderName}: ${item.mediaId ? (item.body ? `صورة: ${item.body}` : 'صورة') : item.body}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}`}
                   style={[styles.bubble, mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer } : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: 1 }]}>
                   {!mine && conv?.kind !== 'direct' ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
                   {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 220, height: 220, borderRadius: 10 }} onPress={() => setViewing(item.mediaId!)} /> : null}
@@ -149,7 +155,7 @@ export default function ChatScreen() {
       ) : null}
       <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: c.hairline }]}>
         {me?.photos ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={online ? undefined : 'يحتاج اتصالًا بالإنترنت'} accessibilityState={{ disabled: !online || sendingPhoto, busy: sendingPhoto }}
+          <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={!online ? 'يحتاج اتصالًا بالإنترنت' : text.trim() ? 'يُرسل النص المكتوب تعليقًا على الصورة' : 'اكتب نصًا أولًا ليُرسل مع الصورة'} accessibilityState={{ disabled: !online || sendingPhoto, busy: sendingPhoto }}
             disabled={!online || sendingPhoto} onPress={sendPhoto} style={[styles.send, { backgroundColor: c.primaryContainer, opacity: !online || sendingPhoto ? 0.5 : 1 }]} testID="chat-photo">
             {sendingPhoto ? <ActivityIndicator color={c.onPrimaryContainer} accessibilityLabel="جارٍ إرسال الصورة" /> : <Icon name="image" color={c.onPrimaryContainer} />}
           </Pressable>
