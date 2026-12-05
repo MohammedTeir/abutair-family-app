@@ -183,7 +183,7 @@ RTL: `I18nManager.forceRTL(true)` at startup. Directional icons (back, chevrons,
 - Apple may treat a single-family app as not for the general public (Guideline 4.2 / 3.2). Plan: request **Unlisted App distribution**. Check the current guidelines before Phase 5.
 - Logo: family logo in use (D19), sharp at every store size. The name «عائلة أبو طير» is small at home-screen size (48 px), which is normal for a detailed emblem. Notification icon: simplified mark from the logo (D20).
 - Backend is Cloudflare (D14). What Cloudflare does not provide, and still comes from outside: **SMS/WhatsApp OTP** (e.g. Twilio Verify), **push delivery** (Expo push service → APNs/FCM), **crash reports** (Sentry), and the stores. D1 has no row-level security, so **every authorization check lives in the Worker** and is covered by tests per role.
-- Existing data is PostgreSQL; D1 is SQLite. The import script transforms types (UUIDs, timestamps, enums) once. Verify on the real schema when the owner shares it.
+- Existing data is PostgreSQL; D1 is SQLite. The legacy web app was analysed page by page in `docs/legacy-system-analysis.md` (fields, branches, roles, gaps). Its `schema.ts` is partial, so the real `pg_dump --schema-only` is still needed. The import script transforms types (UUIDs, timestamps, enums) once. Verify on the real schema when the owner shares it.
 - Death anniversaries use Gregorian dates (D22). If the family wants Hijri anniversaries, the registry needs Hijri death dates or a conversion step. **Ask the owner.**
 - Family history text (D26) is empty until the owner provides it through the high committee.
 - Durable Objects and some limits depend on the Cloudflare plan (Workers Paid is about $5/month). Verify current pricing before Phase 5.
