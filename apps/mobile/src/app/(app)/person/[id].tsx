@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import type { Achievements, PersonCard } from '@abutair/shared';
-import { isOrphan } from '@abutair/shared';
+import type { Achievements, PersonCard, PersonHealth } from '@abutair/shared';
+import { canReadHealth, isOrphan } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Button } from '@/components/button';
@@ -14,11 +14,11 @@ import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { EDUCATION, RELATION } from '@/lib/labels';
-import { useMe } from '@/hooks/use-me';
+import { useMe, toActor } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { space } from '@/theme';
 
-type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
+type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; occupation?: string | null; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
 type Names = { detailLevel: 'names'; id: string; fullName: string; branchName: string | null; householdId: string | null };
 const MSTATUS: Record<string, string> = { active: 'قائم', divorced: 'منفصل', widowed: 'انتهى بالوفاة' };
 
@@ -54,6 +54,7 @@ export default function PersonScreen() {
               <Text>الفرع: {f.branchName ?? '—'}</Text>
               {f.relation ? <Text>الصلة: {RELATION[f.relation]}</Text> : null}
               <Text>تاريخ الميلاد: {f.birthDate ? formatDate(f.birthDate) : 'غير مسجل'}</Text>
+              {f.occupation ? <Text>المهنة: {f.occupation}</Text> : null}
               {f.vitalStatus !== 'alive' ? <Text>تاريخ الوفاة: {f.deathDate ? formatDate(f.deathDate) : 'غير مسجل'}</Text> : null}
             </Card>
             {f.achievements && (f.achievements.quranHafiz || f.achievements.educationLevel || f.achievements.tawjihiYear) ? (
@@ -77,6 +78,7 @@ export default function PersonScreen() {
                   : <Button variant="secondary" icon="lock" label="إظهار رقم الهوية" onPress={revealId} busy={nidBusy} />}
               </Card>
             ) : null}
+            {me && f.vitalStatus === 'alive' && (canReadHealth(toActor(me), f.branchId) || (me.householdId === f.householdId && (me.role === 'head' || me.role === 'member'))) ? <HealthCard id={f.id} gender={f.gender} canEdit={canEdit} /> : null}
             {isOrphan(f.orphanKind) && (me?.role === 'high_committee' || me?.role === 'orphans_committee' || me?.role === 'branch_rep') ? (
               <Button icon="orphan" label="ملف اليتيم والكفالات" onPress={() => router.push(`/admin/orphan/${f.id}`)} />
             ) : null}
@@ -85,5 +87,29 @@ export default function PersonScreen() {
         );
       })()}
     </Screen>
+  );
+}
+
+/** D30: health is fetched only on tap, because every admin read is audited. */
+function HealthCard({ id, gender, canEdit }: { id: string; gender: 'm' | 'f'; canEdit: boolean }) {
+  const { c } = useTheme(); const [h, setH] = useState<PersonHealth>(); const [busy, setBusy] = useState(false);
+  const load = async () => { setBusy(true); try { setH(await api<PersonHealth>(`/persons/${id}/health`)); } catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(false); } };
+  const items = h ? [h.chronicIllness && `مرض مزمن: ${h.chronicIllness}`, h.disability && `إعاقة: ${h.disability}`, h.warInjury && `إصابة حرب: ${h.warInjury}`, h.pregnant && 'حامل'].filter(Boolean) as string[] : [];
+  return (
+    <Card style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="health" color={c.muted} /><Text variant="heading">الحالة الصحية</Text></View>
+      {!h ? (
+        <>
+          <Notice text="بيانات حساسة. يُسجَّل اطلاع المشرفين عليها في سجل التدقيق." />
+          <Button variant="secondary" icon="lock" label="عرض الحالة الصحية" onPress={load} busy={busy} />
+        </>
+      ) : (
+        <>
+          {h.needsReview ? <Notice icon="alert" text="منقولة من النظام القديم وتحتاج تأكيدًا." /> : null}
+          {items.length ? items.map((t) => <Text key={t}>{t}</Text>) : <Text color="muted">لا حالات مسجلة.</Text>}
+          {canEdit ? <Button variant="secondary" icon="edit" label="تعديل الحالة الصحية" onPress={() => router.push({ pathname: '/admin/health', params: { id, gender } })} /> : null}
+        </>
+      )}
+    </Card>
   );
 }

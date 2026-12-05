@@ -54,7 +54,11 @@ export default function AdminHome() {
       {role !== 'orphans_committee' ? <ListRow icon="approve" title="طلبات الانضمام والتعديل" onPress={() => router.push('/admin/requests')} /> : null}
       {orphansAccess ? <ListRow icon="orphan" title="الأيتام" onPress={() => router.push('/admin/orphans')} /> : null}
       {sponsorsAccess ? <ListRow icon="org" title="الكافلون" onPress={() => router.push('/admin/sponsors')} /> : null}
-      <ListRow icon="aid" title="السكن والاحتياجات" subtitle="أين الأسر الآن وما تحتاجه، حسب المنطقة" onPress={() => router.push('/admin/needs')} />
+      <ListRow icon="aid" title="السكن والاحتياجات" subtitle="أين الأسر الآن وما تحتاجه، وأعمار الأطفال" onPress={() => router.push('/admin/needs')} />
+      <ListRow icon="parcel" title="توزيع المساعدات" subtitle="الحملات، من استلم ومن لم يحضر" onPress={() => router.push('/admin/campaigns')} />
+      <ListRow icon="aid" title="طلبات المساعدة" subtitle="طلبات أرباب الأسر: مالية، طبية، أضرار" onPress={() => router.push('/admin/aid-requests')} />
+      <ListRow icon="checklist" title="اكتمال البيانات" subtitle="الأسر التي ينقصها هاتف أو حالة سكن أو تاريخ ميلاد" onPress={() => router.push('/admin/completeness')} />
+      {role === 'high_committee' || role === 'branch_rep' ? <ListRow icon="bell" title="إشعار موجّه" subtitle="لفرع أو لأسر بالتصفية" onPress={() => router.push('/admin/notify')} /> : null}
       {role === 'high_committee' || role === 'branch_rep' ? <ListRow icon="add" title="رمز دعوة للانضمام" onPress={() => router.push('/admin/invite')} /> : null}
       {role === 'high_committee' ? (
         <>
@@ -62,7 +66,7 @@ export default function AdminHome() {
           <ListRow icon="provider" title="المستخدمون والصلاحيات" onPress={() => router.push('/admin/users')} />
           <ListRow icon="report" title="بلاغات المحادثات" onPress={() => router.push('/admin/reports')} />
           <ListRow icon="audit" title="سجل التدقيق" onPress={() => router.push('/admin/audit')} />
-          <ListRow icon="export" title="تصدير البيانات (CSV)" onPress={() => router.push('/admin/export')} />
+          <ListRow icon="export" title="تصدير البيانات (Excel / CSV)" onPress={() => router.push('/admin/export')} />
         </>
       ) : null}
       <Text variant="caption" color="muted">بيانات الإدارة لا تُحفظ على الجهاز، وتحتاج اتصالًا بالإنترنت.</Text>

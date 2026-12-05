@@ -31,13 +31,21 @@ export default function Home() {
   const anniversaries = useQuery({ queryKey: ['memorial', 'today'], queryFn: () => api<MemorialRow[]>('/memorial/today'), staleTime: 3_600_000 });
   const items = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
   const canPost = !!me && (canPostAnnouncement({ userId: me.id, role: me.role, branchId: me.branchId, personId: me.personId }, me.branchId) || me.role === 'high_committee');
+  const inbox = useQuery({ queryKey: ['notifications'], queryFn: () => api<{ unread: number }>('/notifications'), refetchInterval: 120_000 });
+  const unread = inbox.data?.unread ?? 0;
   useLayoutEffect(() => {
     nav.setOptions({ headerRight: () => (
-      <Pressable accessibilityRole="button" accessibilityLabel="الحساب والإعدادات" testID="home-avatar" onPress={() => router.push('/account')} hitSlop={8} style={{ marginHorizontal: space.lg, minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-        <Avatar name={me?.fullName ?? 'أ ط'} size={36} />
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: space.sm }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={unread ? `الإشعارات، ${unread} جديد` : 'الإشعارات'} testID="home-inbox" onPress={() => router.push('/notifications')} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="bell" color={c.text} />
+          {unread ? <View style={[styles.dot, { backgroundColor: c.accent, borderColor: c.bg }]}><Text variant="caption" style={{ color: c.bg, fontSize: 10, lineHeight: 14 }}>{unread > 9 ? '9+' : unread}</Text></View> : null}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="الحساب والإعدادات" testID="home-avatar" onPress={() => router.push('/account')} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+          <Avatar name={me?.fullName ?? 'أ ط'} size={36} />
+        </Pressable>
+      </View>
     ) });
-  }, [nav, me?.fullName]);
+  }, [nav, me?.fullName, unread, c]);
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.md }}>
@@ -104,6 +112,7 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
   );
 }
 const styles = StyleSheet.create({
+  dot: { position: 'absolute', top: 4, end: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   fab: { position: 'absolute', left: space.lg, bottom: space.lg, minHeight: 56, borderRadius: 16, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   kind: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, alignSelf: 'flex-start' },
 });

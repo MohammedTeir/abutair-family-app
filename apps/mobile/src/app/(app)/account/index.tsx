@@ -31,6 +31,7 @@ export default function Account() {
       </Card>
       <SectionTitle>الإعدادات</SectionTitle>
       <ListRow icon="bell" title="الإشعارات" subtitle="إعلانات العائلة والرسائل" onPress={async () => { const ok = await registerPush(true); toast(ok ? 'الإشعارات مفعّلة' : 'الإشعارات غير مفعّلة. يمكنك تفعيلها من إعدادات الجهاز.'); if (!ok) Linking.openSettings(); }} />
+      <ListRow icon="inbox" title="صندوق الإشعارات" subtitle="مواعيد التوزيع وردود الطلبات" onPress={() => router.push('/notifications')} />
       <ListRow icon="audit" title="طلباتي" subtitle="طلبات التعديل وحالتها" onPress={() => router.push('/account/requests')} />
       <SectionTitle>الخصوصية والدعم</SectionTitle>
       <ListRow icon="lock" title="سياسة الخصوصية" subtitle={PRIVACY_URL ? undefined : 'سيُضاف الرابط قبل النشر'} onPress={PRIVACY_URL ? () => Linking.openURL(PRIVACY_URL) : undefined} />

@@ -16,3 +16,5 @@ android/
 *.p12
 *.key
 *.mobileprovision
+design/tools/ann_id.txt
+design/tools/report.json

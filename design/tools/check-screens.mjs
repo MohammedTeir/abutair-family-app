@@ -64,11 +64,15 @@ const routes = [
   ['admin-export', '/admin/export'], ['admin-reports', '/admin/reports'],
   ['tree', '/tree/demo-c1'], ['tree-father', '/tree/demo-f1'], ['memorial', '/memorial'], ['pride', '/pride'], ['history', '/history'],
   ['household-status', '/household/status?id=demo-h1'], ['admin-needs', '/admin/needs'],
+  ['notifications', '/notifications'], ['household-profile', '/household/profile?id=demo-h1'], ['household-aid-request', '/household/aid-request'],
+  ['admin-priority', '/admin/priority?id=demo-h1'], ['admin-health', '/admin/health?id=demo-w1&gender=f'], ['admin-aid-requests', '/admin/aid-requests'], ['admin-aid-request', '/admin/aid-request?id=demo-ar1'],
+  ['admin-campaigns', '/admin/campaigns'], ['admin-campaign-new', '/admin/campaign-new'], ['admin-campaign', '/admin/campaign/demo-camp1'], ['admin-campaign-recipients', '/admin/campaign-recipients?id=demo-camp1'],
+  ['admin-notify', '/admin/notify'], ['admin-completeness', '/admin/completeness'],
 ];
 for (const [label, viewport, scheme, only] of [
   ['phone', { width: 360, height: 740 }, 'light', null],
-  ['dark', { width: 360, height: 740 }, 'dark', ['tab-home', 'household', 'tab-admin', 'admin-orphan', 'chat-family', 'announcement-new', 'tree', 'memorial', 'admin-needs']],
-  ['tablet', { width: 820, height: 1180 }, 'light', ['tab-home', 'tab-admin', 'household', 'tree', 'pride']],
+  ['dark', { width: 360, height: 740 }, 'dark', ['tab-home', 'household', 'tab-admin', 'admin-orphan', 'chat-family', 'announcement-new', 'tree', 'memorial', 'admin-needs', 'admin-campaign', 'notifications', 'admin-priority']],
+  ['tablet', { width: 820, height: 1180 }, 'light', ['tab-home', 'tab-admin', 'household', 'tree', 'pride', 'admin-campaign', 'admin-completeness']],
 ]) {
   const { ctx, page, errors } = await session(viewport, scheme); await login(page, '0590000000');
   for (const [name, path] of routes) { if (only && !only.includes(name)) continue; await go(page, path); await settle(page, 1200); await shot(page, errors, `${label}-${name}`); }

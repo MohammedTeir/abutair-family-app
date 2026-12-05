@@ -12,7 +12,7 @@ import { toast } from '@/components/toast';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 import { EDUCATION } from '@/lib/labels';
 
-type Loaded = PersonCard & { detailLevel: string; achievements?: Achievements };
+type Loaded = PersonCard & { detailLevel: string; achievements?: Achievements; occupation?: string | null };
 type Level = 'diploma' | 'bachelor' | 'master' | 'phd' | 'none';
 export default function EditPerson() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,13 +24,13 @@ export default function EditPerson() {
 /** Form state starts from the loaded record (no effect-driven copying). */
 function EditForm({ id, p }: { id: string; p: Loaded }) {
   const qc = useQueryClient();
-  const [fullName, setFullName] = useState(p.fullName); const [birthDate, setBirthDate] = useState(p.birthDate ?? ''); const [vital, setVital] = useState<'alive' | 'deceased' | 'martyr'>(p.vitalStatus); const [deathDate, setDeathDate] = useState(p.deathDate ?? ''); const [nationalId, setNationalId] = useState('');
+  const [fullName, setFullName] = useState(p.fullName); const [birthDate, setBirthDate] = useState(p.birthDate ?? ''); const [vital, setVital] = useState<'alive' | 'deceased' | 'martyr'>(p.vitalStatus); const [deathDate, setDeathDate] = useState(p.deathDate ?? ''); const [nationalId, setNationalId] = useState(''); const [occupation, setOccupation] = useState(p.occupation ?? '');
   const a0 = p.achievements;
   const [level, setLevel] = useState<Level>(a0?.educationLevel ?? 'none'); const [major, setMajor] = useState(a0?.major ?? ''); const [hafiz, setHafiz] = useState<'yes' | 'no'>(a0?.quranHafiz ? 'yes' : 'no');
   const [tYear, setTYear] = useState(a0?.tawjihiYear ? String(a0.tawjihiYear) : ''); const [tAvg, setTAvg] = useState(a0?.tawjihiAvg != null ? String(a0.tawjihiAvg) : '');
   const [errors, setErrors] = useState<Record<string, string>>({}); const [formError, setFormError] = useState<string>(); const [busy, setBusy] = useState(false);
   const submit = async () => {
-    const input: Record<string, unknown> = { fullName, birthDate: birthDate || null, vitalStatus: vital, deathDate: vital !== 'alive' ? deathDate || null : null };
+    const input: Record<string, unknown> = { fullName, birthDate: birthDate || null, vitalStatus: vital, deathDate: vital !== 'alive' ? deathDate || null : null, occupation: occupation.trim() || null };
     if (nationalId.trim()) input.nationalId = nationalId.trim();
     Object.assign(input, { educationLevel: level === 'none' ? null : level, major: level === 'none' ? null : major.trim() || null, quranHafiz: hafiz === 'yes',
       tawjihiYear: tYear ? Number(tYear) : null, tawjihiAvg: tYear && tAvg ? Number(tAvg.replace(',', '.')) : null });
@@ -52,6 +52,7 @@ function EditForm({ id, p }: { id: string; p: Loaded }) {
       <Choice label="حافظ للقرآن الكريم" value={hafiz} options={[{ value: 'no', label: 'لا' }, { value: 'yes', label: 'نعم' }]} onChange={setHafiz} />
       <Choice label="الشهادة الجامعية" value={level} options={[{ value: 'none', label: 'لا يوجد' }, ...(Object.keys(EDUCATION) as Level[]).map((l) => ({ value: l, label: EDUCATION[l] }))]} onChange={setLevel} error={errors.educationLevel} />
       {level !== 'none' ? <Field label="التخصص" value={major} onChangeText={setMajor} error={errors.major} maxLength={80} /> : null}
+      <Field label="المهنة (اختياري)" value={occupation} onChangeText={setOccupation} error={errors.occupation} maxLength={60} placeholder="مثل: معلم، عامل، طالب" />
       <Field label="سنة التوجيهي" value={tYear} onChangeText={setTYear} error={errors.tawjihiYear} keyboardType="number-pad" maxLength={4} style={{ writingDirection: 'ltr' }} />
       {tYear ? <Field label="معدل التوجيهي" value={tAvg} onChangeText={setTAvg} error={errors.tawjihiAvg} keyboardType="decimal-pad" maxLength={5} style={{ writingDirection: 'ltr' }} /> : null}
       <Field label="رقم الهوية (اتركه فارغًا لعدم التغيير)" value={nationalId} onChangeText={setNationalId} error={errors.nationalId} keyboardType="number-pad" maxLength={9} style={{ writingDirection: 'ltr' }} />

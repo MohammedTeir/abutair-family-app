@@ -14,3 +14,9 @@ INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('demo-
 UPDATE persons SET quran_hafiz = 1, tawjihi_year = 2033, tawjihi_avg_x10 = 951 WHERE id = 'demo-c1';
 INSERT OR IGNORE INTO persons (id, full_name, gender, vital_status, death_date, father_id) VALUES ('demo-d1', 'اسم تجريبي (متوفى)', 'm', 'deceased', date('now', '-3 years'), NULL);
 INSERT OR IGNORE INTO household_status (household_id, governorate, area, status, needs, note) VALUES ('demo-h1', 'middle', 'منطقة تجريبية', 'tent', '["water","food"]', NULL);
+-- Aid, profile and health (local demo only). Phone numbers are fake.
+INSERT OR IGNORE INTO household_profile (household_id, phone_primary, origin_area, war_damage, priority, admin_notes) VALUES ('demo-h1', '0590000001', 'منطقة تجريبية أصلية', 'total', 2, 'ملاحظة تجريبية');
+INSERT OR IGNORE INTO person_health (person_id, chronic_illness, needs_review) VALUES ('demo-c1', 'وصف تجريبي', 1);
+INSERT OR IGNORE INTO aid_campaigns (id, title, kind, date, place, branch_id, notes) VALUES ('demo-camp1', 'حملة تجريبية', 'food', date('now', '+7 days'), 'مكان تجريبي', NULL, 'ملاحظة تجريبية للأسر');
+INSERT OR IGNORE INTO aid_recipients (campaign_id, household_id) VALUES ('demo-camp1', 'demo-h1');
+INSERT OR IGNORE INTO aid_requests (id, household_id, requested_by, type, description) VALUES ('demo-ar1', 'demo-h1', 'demo', 'medical', 'نص طلب تجريبي محلي للاختبار فقط');

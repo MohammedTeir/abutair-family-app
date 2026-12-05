@@ -21,5 +21,15 @@ export default function AdminLayout() {
     <Stack.Screen name="audit" options={{ title: 'سجل التدقيق' }} />
     <Stack.Screen name="export" options={{ title: 'تصدير البيانات' }} />
     <Stack.Screen name="needs" options={{ title: 'السكن والاحتياجات' }} />
+    <Stack.Screen name="priority" options={{ title: 'الأولوية', presentation: 'modal' }} />
+    <Stack.Screen name="health" options={{ title: 'الحالة الصحية', presentation: 'modal' }} />
+    <Stack.Screen name="aid-requests" options={{ title: 'طلبات المساعدة' }} />
+    <Stack.Screen name="aid-request" options={{ title: 'طلب مساعدة' }} />
+    <Stack.Screen name="campaigns" options={{ title: 'توزيع المساعدات' }} />
+    <Stack.Screen name="campaign-new" options={{ title: 'حملة جديدة', presentation: 'modal' }} />
+    <Stack.Screen name="campaign/[id]" options={{ title: 'الحملة' }} />
+    <Stack.Screen name="campaign-recipients" options={{ title: 'إضافة أسر', presentation: 'modal' }} />
+    <Stack.Screen name="notify" options={{ title: 'إشعار موجّه', presentation: 'modal' }} />
+    <Stack.Screen name="completeness" options={{ title: 'اكتمال البيانات' }} />
   </Stack>;
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { GOVERNORATES, GOVERNORATE_LABELS, NEEDS, NEED_LABELS, type NeedsSummary } from '@abutair/shared';
+import { AGE_BANDS, AGE_BAND_LABELS, GOVERNORATES, GOVERNORATE_LABELS, NEEDS, NEED_LABELS, type NeedsSummary } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Chip, ChipRow, EmptyState, ErrorState, ListRow, Notice, SectionTitle, SkeletonList, StatTile } from '@/components/ui';
@@ -25,6 +25,12 @@ export default function Needs() {
             <StatTile value={d.totalHouseholds - d.reported} label="لم تسجّل بعد" tone={d.totalHouseholds - d.reported ? 'warning' : undefined} />
             <StatTile value={(d.byStatus.tent ?? 0) + (d.byStatus.shelter ?? 0)} label="في خيمة أو مركز إيواء" tone="accent" />
           </View>
+          <SectionTitle>{gov || need ? 'الأطفال في الأسر المعروضة' : 'الأطفال حسب العمر'}</SectionTitle>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {AGE_BANDS.map((b) => <StatTile key={b} value={d.childrenByAge[b] ?? 0} label={AGE_BAND_LABELS[b]} />)}
+            <StatTile value={d.pregnant} label="حوامل مسجلات" />
+          </View>
+          <Text variant="caption" color="muted">من تواريخ الميلاد المسجلة. يفيد في الحليب والحفاضات والقرطاسية.</Text>
           <SectionTitle>حسب الحاجة</SectionTitle>
           <View style={{ marginHorizontal: -space.lg }}><ChipRow>
             <Chip label="الكل" selected={!need} onPress={() => setNeed(null)} />

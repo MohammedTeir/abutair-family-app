@@ -6,6 +6,8 @@ import { Button } from '@/components/button';
 import { EmptyState, ErrorState, SkeletonList, ListRow } from '@/components/ui';
 import { HouseholdView } from '@/screens/household-view';
 import { StatusCard } from '@/screens/status-card';
+import { ProfileCard } from '@/screens/profile-card';
+import { MyAidCard } from '@/screens/my-aid-card';
 import { api, errorMessage } from '@/lib/api';
 import { useMe } from '@/hooks/use-me';
 import { useOutbox } from '@/lib/outbox';
@@ -23,6 +25,8 @@ export default function MyHousehold() {
           <>
             <HouseholdView h={q.data} />
             <StatusCard householdId={q.data.id} canEdit={isHead || me?.role === 'high_committee' || (me?.role === 'branch_rep' && me.branchId === q.data.branchId)} />
+            <ProfileCard householdId={q.data.id} canEdit={isHead || me?.role === 'high_committee' || (me?.role === 'branch_rep' && me.branchId === q.data.branchId)} canSetPriority={me?.role === 'high_committee' || (me?.role === 'branch_rep' && me.branchId === q.data.branchId)} />
+            <MyAidCard isHead={isHead} />
             {isHead ? <Button icon="edit" label="طلب تعديل (مولود، وفاة، زواج…)" onPress={() => router.push('/household/request')} /> : null}
             <ListRow icon="audit" title="طلباتي" subtitle={queued ? `${queued} بانتظار الإرسال` : 'متابعة حالة طلبات التعديل'} onPress={() => router.push('/account/requests')} />
           </>

@@ -54,6 +54,12 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `change_requests` | id, household_id, requested_by, kind, payload (JSON), status, decided_by, reason | Sensitive edits by heads of household |
 | `household_status` | household_id (PK), governorate, area (≤40 chars), status, needs (JSON array), note, updated_by, updated_at | Coarse area only (DESIGN D7, D23) |
 | `app_texts` | key (PK, `history`), body, updated_by, updated_at | Family history, written by the high committee (D26) |
+| `household_profile` | household_id (PK), phone_primary, phone_secondary, origin_area, abroad_country, war_damage, priority (1–5), admin_notes, needs_review | Priority and notes are admin-only (D31, D38) |
+| `person_health` | person_id (PK), chronic_illness, disability, war_injury, pregnant, needs_review | Sensitive; admin reads audited (D30) |
+| `aid_requests` | id, household_id, requested_by, type (financial/medical/damage), description, status (pending/approved/rejected/done), response | D34 |
+| `aid_campaigns`, `aid_recipients` | campaign: title, kind, date, place, branch_id (null = family-wide), status · recipient: campaign_id + household_id, status (pending/received/absent), note, notified_at, marked_by | D32 |
+| `notifications` | id, user_id, title, body, kind, ref_id, read_at | In-app inbox; push is generic (D35) |
+| `persons.occupation` | | Job, optional |
 | `announcements` | id, kind (death/wedding/meeting/alert/general/birth/engagement/graduation), title, body, branch_id (null = everyone), image_key, author_id | |
 | `announcement_reactions` | announcement_id, user_id, kind | Condolence or congratulation, one per user |
 | `conversations` | id, kind (channel/group/direct), title, branch_id | The family channel is created by the seed |
@@ -92,6 +98,16 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /stats`, `GET /pride` | active (aggregates; tawjihi listed from 90 up) |
 | `GET /texts/history`, `PUT /texts/history` | read: active · write: high_committee, logged |
 | `GET /households/:id/status`, `PUT /households/:id/status` | read: that household, committees, branch_rep (own branch) · write: head of that household, branch_rep (own branch), high_committee, logged |
+| `GET /households/:id/profile`, `PUT /households/:id/profile` | read: that household, branch_rep (own branch), committees (admin fields only for admins) · write: head of that household, branch_rep (own branch), high_committee, logged |
+| `PUT /admin/households/:id/priority` `{priority, adminNotes}` | branch_rep (own branch), high_committee, logged |
+| `GET /persons/:id/health`, `PUT /admin/persons/:id/health` | read: head of that household, committees and branch_rep (own branch, logged) · write: branch_rep (own branch), high_committee |
+| `POST /aid-requests`, `GET /my-aid` | head (own household; at most 3 pending) · `my-aid` lists the household's campaigns, and requests for the head only |
+| `GET /admin/aid-requests?status=open\|pending\|done\|all`, `POST /admin/aid-requests/:id/decide` | read: committees, branch_rep (own branch) · decide: branch_rep (own branch), high_committee |
+| `GET/POST /admin/aid/campaigns`, `GET/PATCH /admin/aid/campaigns/:id`, `POST /admin/aid/campaigns/:id/recipients` (list or filter), `PATCH/DELETE /admin/aid/campaigns/:id/recipients/:householdId`, `POST /admin/aid/campaigns/:id/notify` | branch campaign: its rep and high_committee · family-wide: high_committee; reps see and mark their branch's households · logged |
+| `POST /admin/notify` `{title, body, audience}` (all, branch, households, campaign, filter) | high_committee (any) · branch_rep (own branch only), logged |
+| `GET /notifications`, `POST /notifications/read` | active (own) |
+| `GET /admin/completeness?missing=phone\|status\|birth\|review` | committees, branch_rep (own branch) |
+| `GET /admin/households/:id/file` | high_committee, logged (printable family file) |
 | `GET /announcements?kind&cursor`, `POST /announcements`, `DELETE /announcements/:id`, `POST /announcements/:id/react` | read: active · post: branch_rep (own branch) or high_committee |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id/messages?before`, `POST /conversations/:id/messages`, `GET /conversations/:id/live` (WebSocket) | members of that conversation |
 | `POST /blocks`, `POST /reports` | active |
@@ -107,7 +123,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /admin/reports?status=open\|closed`, `POST /admin/reports/:id/decide` (dismiss, remove_message, block_user) | high_committee, logged |
 | `GET /admin/audit` | high_committee |
 | `GET /admin/needs?governorate&need&status&branchId` | committees, branch_rep (own branch only), logged |
-| `GET /admin/export?kind=households\|orphans\|needs` (CSV) | high_committee, logged |
+| `GET /admin/export?kind=households&cols=…\|orphans\|needs\|campaign&id=` (CSV) | high_committee, logged |
 | `GET /persons/:id/national-id` | orphans_committee, high_committee, logged |
 
 ## 5. Environment
@@ -189,7 +205,7 @@ eas build --profile preview --platform android
 
 ## 9. Importing the existing PostgreSQL database (after the app is built)
 1. Owner shares the **schema only** plus a few fake rows.
-2. We write `apps/api/scripts/import-postgres.ts`: it reads Postgres, maps it to the tables above, and prints a dry-run report (duplicates, orphans without a provider, households without a branch).
+2. We write `apps/api/scripts/import-postgres.ts`: it reads Postgres, maps it to the tables above, and prints a dry-run report (duplicates, orphans without a provider, households without a branch). The mapping is in `docs/legacy-system-analysis.md` §11. Legacy health and housing booleans are imported with `needs_review = 1` (DESIGN D38). Legacy vouchers map to `aid_campaigns` and `aid_recipients`; legacy requests to `aid_requests`.
 3. The owner runs it against production. Real data never passes through chat.
 
 ## 10. Operations

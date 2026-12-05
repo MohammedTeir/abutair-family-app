@@ -10,3 +10,6 @@ export function useMe() {
   const me = q.data ?? null;
   return { me, query: q, isAdmin: !!me && isAdminRole(me.role) };
 }
+
+/** The signed-in user as a role-check actor (the server re-checks everything). */
+export const toActor = (me: Me) => ({ userId: me.id, role: me.role, branchId: me.branchId, personId: me.personId, householdId: me.householdId });
