@@ -55,7 +55,7 @@ export type HouseholdProfile = {
   /** Admin-only fields; absent for the household itself. */
   admin?: { priority: number | null; adminNotes: string | null; suggested: PrioritySuggestion };
 };
-export type AidRequest = { id: string; householdId: string; type: 'financial' | 'medical' | 'damage'; description: string; status: 'pending' | 'approved' | 'rejected' | 'done'; response: string | null; createdAt: string; decidedAt: string | null; headName?: string | null; branchName?: string };
+export type AidRequest = { id: string; householdId: string; type: 'financial' | 'medical' | 'damage'; description: string; status: 'pending' | 'approved' | 'rejected' | 'done'; response: string | null; createdAt: string; decidedAt: string | null; headName?: string | null; branchName?: string; documents?: string[] };
 export type Campaign = { id: string; title: string; kind: string; date: string; place: string | null; branchId: string | null; branchName: string | null; notes: string | null; status: 'open' | 'closed'; createdAt: string; counts: { total: number; received: number; absent: number; pending: number } };
 export type CampaignRecipient = { householdId: string; headName: string | null; branchName: string; status: 'pending' | 'received' | 'absent'; note: string | null; notifiedAt: string | null; markedAt: string | null; markedByName: string | null; priority: number | null };
 export type CampaignDetail = Campaign & { recipients: CampaignRecipient[] };

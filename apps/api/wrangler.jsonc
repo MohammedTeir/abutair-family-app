@@ -12,6 +12,7 @@
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "abutair-media" }],
   "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatRoom"] }],
+  "triggers": { "crons": ["23 1 * * *"] },
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "IP_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }],
   "env": {
     "production": {
@@ -20,6 +21,7 @@
       "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "abutair-media" }],
       "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
+      "triggers": { "crons": ["23 1 * * *"] },
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "IP_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }]
     }
   }

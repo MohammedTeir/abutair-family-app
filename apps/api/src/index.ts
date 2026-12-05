@@ -9,7 +9,7 @@ import { registry } from './routes/registry';
 import { social } from './routes/social';
 import { admin } from './routes/admin';
 import { family } from './routes/family';
-import { aid, aidAdmin } from './routes/aid';
+import { aid, aidAdmin, purgeOldAidDocs } from './routes/aid';
 import { media } from './routes/media';
 export { ChatRoom } from './routes/social';
 
@@ -37,4 +37,10 @@ app.onError((err, c) => {
   console.error('unhandled', err instanceof Error ? err.message : 'unknown'); // no request bodies or personal data in logs
   return c.json({ error: 'internal', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' }, 500);
 });
-export default app;
+// Daily job (wrangler triggers.crons): D46 retention of aid documents.
+export default {
+  fetch: app.fetch,
+  async scheduled(_e: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
+    ctx.waitUntil(purgeOldAidDocs(env).then(() => undefined, () => undefined));
+  },
+} satisfies ExportedHandler<AppEnv['Bindings']>;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AID_REQUEST_STATUS_LABELS, AID_REQUEST_TYPE_LABELS, type AidRequest } from '@abutair/shared';
@@ -11,6 +12,7 @@ import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { useMe } from '@/hooks/use-me';
+import { RemoteImage } from '@/components/remote-image';
 import { space } from '@/theme';
 
 export default function AidRequestDecide() {
@@ -36,6 +38,15 @@ export default function AidRequestDecide() {
         <Text variant="caption" color="muted">الحالة: {AID_REQUEST_STATUS_LABELS[r.status]}</Text>
         {r.response ? <Text variant="caption">الرد السابق: {r.response}</Text> : null}
       </Card>
+      {r.documents?.length ? (
+        <Card style={{ gap: space.sm }}>
+          <Text variant="label">الوثائق المرفقة ({r.documents.length})</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {r.documents.map((d, i) => <RemoteImage key={d} id={d} noCache contentFit="contain" label={`الوثيقة ${i + 1}`} style={{ width: 150, height: 200, borderRadius: 8 }} />)}
+          </View>
+          <Text variant="caption" color="muted">يُسجَّل اطلاعك على الوثائق. لا تُحفظ على الجهاز ولا تُشارَك خارج التطبيق.</Text>
+        </Card>
+      ) : null}
       <Button variant="secondary" icon="household" label="عرض الأسرة" onPress={() => router.push(`/household/${r.householdId}`)} />
       {closed || !canDecide ? <Text color="muted">{closed ? 'هذا الطلب مغلق.' : 'لجنة الأيتام تطّلع على الطلبات ولا تبتّ فيها.'}</Text> : (
         <>

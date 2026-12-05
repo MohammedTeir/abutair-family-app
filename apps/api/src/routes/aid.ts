@@ -12,6 +12,7 @@ import { all, audit, auditStmt, first, run, stmt } from '../lib/db';
 import { authed, active } from '../lib/auth';
 import { householdFilterSql, notifyUsers, usersOfHouseholds, type Selector } from '../lib/notify';
 import { householdDetail } from './registry';
+import { AID_DOCS_MAX, putMedia, removeMedia } from '../lib/media';
 import { isHeadOf, readStatus } from './family';
 
 async function branchOfHousehold(env: Env, id: string) {
@@ -24,6 +25,15 @@ async function personScope(env: Env, personId: string) {
     'SELECT p.gender, p.vital_status, hm.household_id, h.branch_id FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id WHERE p.id = ?', personId);
   if (!r) throw notFound('الشخص غير موجود');
   return r;
+}
+const DOCS_SQL = (ref: string) => `(SELECT group_concat(id) FROM (SELECT id FROM media WHERE kind = 'aid_doc' AND ref_id = ${ref} AND deleted_at IS NULL ORDER BY created_at))`;
+const withDocs = <T extends { docs: string | null }>(rows: T[]) => rows.map(({ docs, ...r }) => ({ ...r, documents: docs ? docs.split(',') : [] }));
+/** D46 retention: documents of requests closed (rejected or done) more than 90 days ago. Run daily by the scheduled job. */
+export async function purgeOldAidDocs(env: Env) {
+  const ids = await all<{ id: string }>(env, `SELECT m.id FROM media m JOIN aid_requests r ON r.id = m.ref_id
+    WHERE m.kind = 'aid_doc' AND m.deleted_at IS NULL AND r.status IN ('rejected','done') AND r.decided_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days')`);
+  await removeMedia(env, ids.map((x) => x.id));
+  return ids.length;
 }
 const allCards = (h: Awaited<ReturnType<typeof householdDetail>>) => [h.head, ...h.houses.flatMap((x) => x.members), ...h.others].filter(Boolean) as PersonCard[];
 
@@ -136,6 +146,30 @@ export const aid = new Hono<AppEnv>()
       { title: 'طلب مساعدة جديد', body: 'وصل طلب مساعدة من أسرة في فرعك.', kind: 'aid_request', refId: id });
     return c.json({ id, status: 'pending' }, 201);
   })
+  // D46: up to three photos of documents (medical reports, damage) on a pending request, by the head who sent it.
+  // Encrypted at rest, every view by someone else is audited, deleted 90 days after the request closes (scheduled job).
+  .post('/aid-requests/:id/documents', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const r = await first<{ requested_by: string; status: string }>(c.env, 'SELECT requested_by, status FROM aid_requests WHERE id = ?', id);
+    if (!r || r.requested_by !== a.userId) throw notFound('الطلب غير موجود');
+    if (r.status !== 'pending') throw new ApiError(409, 'already_decided', 'لا تُضاف وثائق بعد الرد على الطلب');
+    const n = await first<{ n: number }>(c.env, `SELECT COUNT(*) AS n FROM media WHERE kind = 'aid_doc' AND ref_id = ? AND deleted_at IS NULL`, id);
+    if ((n?.n ?? 0) >= AID_DOCS_MAX) throw new ApiError(409, 'too_many', `الحد ${AID_DOCS_MAX} وثائق لكل طلب`);
+    const mediaId = await putMedia(c.env, c.req.raw, 'aid_doc', id, a.userId);
+    await audit(c.env, a.userId, 'aid_doc.add', 'aid_request', id);
+    return c.json({ mediaId }, 201);
+  })
+  .delete('/aid-requests/:id/documents/:mediaId', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const r = await first<{ requested_by: string; status: string }>(c.env, 'SELECT requested_by, status FROM aid_requests WHERE id = ?', id);
+    if (!r || r.requested_by !== a.userId) throw notFound('الطلب غير موجود');
+    if (r.status !== 'pending') throw new ApiError(409, 'already_decided', 'لا تُحذف الوثائق بعد الرد على الطلب');
+    const m = await first(c.env, `SELECT 1 FROM media WHERE id = ? AND kind = 'aid_doc' AND ref_id = ? AND deleted_at IS NULL`, c.req.param('mediaId'), id);
+    if (!m) throw notFound('الوثيقة غير موجودة');
+    await removeMedia(c.env, [c.req.param('mediaId')]);
+    await audit(c.env, a.userId, 'aid_doc.remove', 'aid_request', id);
+    return c.json({ ok: true });
+  })
   .get('/my-aid', async (c) => {
     const a = c.get('actor');
     const out: MyAid = { campaigns: [], requests: [] };
@@ -144,8 +178,8 @@ export const aid = new Hono<AppEnv>()
       WHERE r.household_id = ? ORDER BY c.date DESC LIMIT 50`, a.householdId);
     // Request texts can be personal: only the head who sends them sees them.
     if (await isHeadOf(c.env, a, a.householdId)) {
-      out.requests = await all<AidRequest>(c.env, `SELECT id, household_id AS householdId, type, description, status, response, created_at AS createdAt, decided_at AS decidedAt
-        FROM aid_requests WHERE household_id = ? ORDER BY created_at DESC LIMIT 50`, a.householdId);
+      out.requests = withDocs(await all<AidRequest & { docs: string | null }>(c.env, `SELECT id, household_id AS householdId, type, description, status, response, created_at AS createdAt, decided_at AS decidedAt, ${DOCS_SQL('aid_requests.id')} AS docs
+        FROM aid_requests WHERE household_id = ? ORDER BY created_at DESC LIMIT 50`, a.householdId));
     }
     return c.json(out);
   })
@@ -200,11 +234,11 @@ export const aidAdmin = new Hono<AppEnv>()
     if (!canReadAid(a, a.branchId)) throw forbidden();
     const scope = recipientScope(a); const status = c.req.query('status') ?? 'open';
     const st = status === 'all' ? null : status === 'open' ? ['pending', 'approved'] : [status];
-    const rows = await all<AidRequest>(c.env, `SELECT r.id, r.household_id AS householdId, r.type, r.description, r.status, r.response, r.created_at AS createdAt, r.decided_at AS decidedAt,
-        p.full_name AS headName, b.name AS branchName
+    const rows = await all<AidRequest & { docs: string | null }>(c.env, `SELECT r.id, r.household_id AS householdId, r.type, r.description, r.status, r.response, r.created_at AS createdAt, r.decided_at AS decidedAt,
+        p.full_name AS headName, b.name AS branchName, ${DOCS_SQL('r.id')} AS docs
       FROM aid_requests r JOIN households h ON h.id = r.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id
       WHERE (? IS NULL OR h.branch_id = ?) ${st ? `AND r.status IN (${st.map(() => '?').join(',')})` : ''} ORDER BY r.created_at DESC LIMIT 200`, scope, scope, ...(st ?? []));
-    return c.json(rows);
+    return c.json(withDocs(rows));
   })
   .post('/aid-requests/:id/decide', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');

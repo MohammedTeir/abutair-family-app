@@ -168,3 +168,48 @@ describe('reported announcement image', () => {
     expect(list.find((x: any) => x.id === an.id).imageId).toBeNull();
   });
 });
+
+describe('aid request documents', () => {
+  it('encrypted at rest, max three, only the requester adds, views by the rep are audited and never cached', async () => {
+    const head = await makeUser('head', { personId: 'p-f2' });
+    const r = await api('/aid-requests', { token: head.token, body: { type: 'medical', description: 'تقرير طبي مرفق للعلاج' } });
+    const id = r.json.id as string;
+    const other = await makeUser('member', { branchId: B2 });
+    expect((await upload(`/aid-requests/${id}/documents`, other.token, fixtureJpeg(), 'POST')).status).toBe(404);
+    const d = await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST');
+    expect(d.status).toBe(201);
+    const raw = new Uint8Array(await (await env.MEDIA.get(d.json.mediaId))!.arrayBuffer());
+    expect(text(raw)).not.toContain('JFIF');
+    const enc = await env.DB.prepare('SELECT encrypted FROM media WHERE id = ?').bind(d.json.mediaId).first<{ encrypted: number }>();
+    expect(enc?.encrypted).toBe(1);
+    await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST');
+    await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST');
+    expect((await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST')).status).toBe(409);
+    expect((await api('/my-aid', { token: head.token })).json.requests[0].documents).toHaveLength(3);
+
+    const rep2 = await makeUser('branch_rep', { branchId: B2 });
+    const rep1 = await makeUser('branch_rep', { branchId: B1 });
+    const row = (await api('/admin/aid-requests', { token: rep2.token })).json.find((x: any) => x.id === id);
+    expect(row.documents[0]).toBe(d.json.mediaId);
+    const seen = await fetchMedia(d.json.mediaId, rep2.token);
+    expect(seen.status).toBe(200); expect(text(seen.bytes)).toContain('JFIF'); expect(seen.cache).toBe('no-store');
+    expect((await fetchMedia(d.json.mediaId, rep1.token)).status).toBe(404);
+    expect((await fetchMedia(d.json.mediaId, other.token)).status).toBe(404);
+    const audited = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'aid_doc.view' AND actor_id = ?`).bind(rep2.userId).first<{ n: number }>();
+    expect(audited?.n).toBe(1);
+
+    expect((await api(`/aid-requests/${id}/documents/${d.json.mediaId}`, { token: head.token, method: 'DELETE' })).status).toBe(200);
+    expect((await fetchMedia(d.json.mediaId, rep2.token)).status).toBe(404);
+    await api(`/admin/aid-requests/${id}/decide`, { token: rep2.token, body: { status: 'rejected', response: 'لا يوجد دعم حاليًا' } });
+    expect((await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST')).status).toBe(409);
+  });
+  it('the daily job deletes documents 90 days after the request closed', async () => {
+    const { purgeOldAidDocs } = await import('../src/routes/aid');
+    const head = await makeUser('head', { personId: 'p-f2' });
+    const id = (await api('/aid-requests', { token: head.token, body: { type: 'damage', description: 'صورة الضرر في البيت' } })).json.id;
+    const d = await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST');
+    await env.DB.prepare(`UPDATE aid_requests SET status = 'done', decided_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`).bind(id).run();
+    expect(await purgeOldAidDocs(env as any)).toBeGreaterThanOrEqual(1);
+    expect((await fetchMedia(d.json.mediaId, head.token)).status).toBe(404);
+  });
+});
