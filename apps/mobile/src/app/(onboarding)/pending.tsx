@@ -6,6 +6,7 @@ import { Icon } from '@/components/icon';
 import { useMe } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { signOutEverywhere } from '@/lib/signout';
+import { ltr } from '@/lib/format';
 import { space } from '@/theme';
 
 /** Honest waiting state. Polls /me every 15 s (see useMe) and opens the app as soon as the rep approves. */
@@ -16,9 +17,10 @@ export default function Pending() {
       <View style={{ alignItems: 'center', gap: space.lg, paddingVertical: space.xxl }}>
         <Icon name="approve" size={64} color={c.primary} />
         <Text variant="title" align="center" accessibilityRole="header">وصل طلبك</Text>
-        <Text color="muted" align="center">طلب انضمام «{me?.fullName}» عند مندوب الفرع. سيفتح التطبيق تلقائيًا عند الموافقة، أو اسحب الشاشة للتحديث.</Text>
+        <Text color="muted" align="center">طلب انضمام «{me?.fullName}» عند مندوب الفرع. سيتصل بك على الرقم {ltr(me?.phone)} ليتأكد منك. سيفتح التطبيق تلقائيًا عند الموافقة، أو اسحب الشاشة للتحديث.</Text>
       </View>
       <Button variant="secondary" label="تحديث الآن" icon="retry" onPress={() => query.refetch()} busy={query.isRefetching} />
+      <Text variant="caption" color="muted" align="center">إن سجّلت الخروج قبل الموافقة فستحتاج إلى إرسال طلب جديد.</Text>
       <Button variant="text" label="تسجيل الخروج" icon="logout" onPress={() => signOutEverywhere()} />
     </Screen>
   );

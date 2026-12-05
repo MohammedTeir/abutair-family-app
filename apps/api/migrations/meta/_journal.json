@@ -36,6 +36,13 @@
       "when": 1796475883947,
       "tag": "0005_text_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796476367330,
+      "tag": "0006_no_sms_login",
+      "breakpoints": true
     }
   ]
 }

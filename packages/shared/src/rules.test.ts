@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone } from './rules';
+import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone, normalizeFirstName, kbaMatch } from './rules';
 import { canSeeHouseholdDetails, canReadOrphans, canPostAnnouncement, censusScope, type Actor } from './roles';
 
 const T = '2026-12-05';
@@ -80,4 +80,22 @@ describe('suggestPriority', () => {
   it('caps health points at 2', () => expect(suggestPriority({ ...none, healthCases: 5 }).score).toBe(2));
   it('partial damage and displaced → 4', () => expect(suggestPriority({ ...none, warDamage: 'partial', living: 'displaced' }).priority).toBe(4));
   it('large family with small children and pregnancy → 3', () => expect(suggestPriority({ ...none, members: 9, under5: 3, pregnant: 1 }).priority).toBe(3));
+});
+
+describe('registry questions', () => {
+  it('normalizes Arabic first names', () => {
+    expect(normalizeFirstName('فاطِمَة محمد')).toBe(normalizeFirstName('فاطمه'));
+    expect(normalizeFirstName('أمل')).toBe(normalizeFirstName('امل'));
+    expect(normalizeFirstName('عبد الله أحمد')).toBe(normalizeFirstName('عبدالله'));
+    expect(normalizeFirstName('ليلى')).toBe(normalizeFirstName('ليلي'));
+    expect(normalizeFirstName('')).toBe('');
+  });
+  it('matches numbers in Arabic or Latin digits, names against any expected value', () => {
+    expect(kbaMatch('birthYear', ['1985'], '١٩٨٥')).toBe(true);
+    expect(kbaMatch('birthYear', ['1985'], '1986')).toBe(false);
+    expect(kbaMatch('childrenCount', ['3'], ' 3 ')).toBe(true);
+    expect(kbaMatch('spouseName', ['زوجة أولى', 'سارة علي'], 'ساره')).toBe(true);
+    expect(kbaMatch('motherName', ['مريم'], '')).toBe(false);
+    expect(kbaMatch('motherName', [], 'مريم')).toBe(false);
+  });
 });

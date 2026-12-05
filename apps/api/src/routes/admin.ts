@@ -3,7 +3,7 @@ import {
   canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema,
+  marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canIssueLoginCode, canOpenLoginCodes, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -13,6 +13,9 @@ import { computeCensus, listOrphans, invalidateCensus } from '../lib/registry';
 import { encryptField, randomToken, sha256 } from '../lib/crypto';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
+import { issueLoginCode, formatLoginCode } from '../lib/login-code';
+
+const REP_CODE_MINUTES = 60;
 
 const maxAge = (env: Env) => Number(env.ORPHAN_MAX_AGE || 18);
 
@@ -286,13 +289,19 @@ export const admin = new Hono<AppEnv>()
     const a = c.get('actor');
     if (a.role === 'orphans_committee') return c.json([]);
     const scoped = a.role === 'branch_rep';
-    const joins = await all<Record<string, string | null>>(c.env, `SELECT j.id, j.full_name, j.person_id, j.created_at, b.name AS branch_name, u.phone, p.full_name AS person_name FROM join_requests j JOIN branches b ON b.id = j.branch_id JOIN users u ON u.id = j.user_id LEFT JOIN persons p ON p.id = j.person_id
+    const joins = await all<Record<string, string | number | null>>(c.env, `SELECT j.id, j.full_name, j.person_id, j.created_at, j.kba_score, j.kba_total, b.name AS branch_name, u.phone, p.full_name AS person_name FROM join_requests j JOIN branches b ON b.id = j.branch_id JOIN users u ON u.id = j.user_id LEFT JOIN persons p ON p.id = j.person_id
       WHERE j.status = 'pending' ${scoped ? 'AND j.branch_id = ?' : ''} ORDER BY j.created_at`, ...(scoped ? [a.branchId] : []));
     const changes = await all<Record<string, string | null>>(c.env, `SELECT cr.id, cr.kind, cr.payload, cr.created_at, b.name AS branch_name, hp.full_name AS head_name FROM change_requests cr JOIN households h ON h.id = cr.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons hp ON hp.id = h.head_person_id
       WHERE cr.status = 'pending' ${scoped ? 'AND h.branch_id = ?' : ''} ORDER BY cr.created_at`, ...(scoped ? [a.branchId] : []));
     const KIND: Record<string, string> = { add_newborn: 'تسجيل مولود', record_death: 'تسجيل وفاة', marriage: 'تسجيل زواج', divorce: 'تسجيل طلاق', edit_person: 'تعديل بيانات', achievement: 'إضافة إنجاز' };
     return c.json([
-      ...joins.map((j) => ({ id: j.id, type: 'join', kind: 'join', title: `طلب انضمام: ${j.full_name}`, subtitle: j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', branchName: j.branch_name, createdAt: j.created_at })),
+      ...joins.map((j) => ({
+        id: j.id, type: 'join', kind: 'join', title: `طلب انضمام: ${j.full_name}`,
+        // The phone is not verified by SMS (DESIGN D41): the rep calls it before approving. The score is a hint, not proof.
+        subtitle: [j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', `الجوال: \u2066${j.phone}\u2069`,
+          j.kba_total ? `أجاب صحيحًا ${j.kba_score} من ${j.kba_total} من أسئلة السجل` : j.person_name ? 'لم يُجب عن أسئلة السجل' : null].filter(Boolean).join(' · '),
+        phone: j.phone, kbaScore: j.kba_score, kbaTotal: j.kba_total, branchName: j.branch_name, createdAt: j.created_at,
+      })),
       ...changes.map((r) => ({ id: r.id, type: 'change', kind: r.kind, title: KIND[r.kind!] ?? r.kind, subtitle: `أسرة ${r.head_name ?? '—'}`, branchName: r.branch_name, createdAt: r.created_at, payload: JSON.parse(r.payload!) })),
     ]);
   })
@@ -306,6 +315,12 @@ export const admin = new Hono<AppEnv>()
       if (decision === 'reject') {
         await c.env.DB.batch([stmt(c.env, `UPDATE join_requests SET status = 'rejected', decided_by = ?, decided_at = ? WHERE id = ?`, a.userId, nowIso(), id), auditStmt(c.env, a.userId, 'join.reject', 'join_request', id, { reason })]);
         return c.json({ ok: true });
+      }
+      if (await first(c.env, `SELECT 1 FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'active' AND deleted_at IS NULL`, j.user_id, j.user_id)) {
+        throw new ApiError(409, 'phone_registered', 'هذا الرقم مرتبط بحساب فعّال آخر. إن كان الحساب القديم لصاحب الرقم فأصدر له رمز دخول بدل الموافقة');
+      }
+      if (j.person_id && (await first(c.env, 'SELECT 1 FROM users WHERE person_id = ? AND id <> ? AND deleted_at IS NULL', j.person_id, j.user_id))) {
+        throw new ApiError(409, 'person_taken', 'هذا الاسم مرتبط بحساب آخر');
       }
       const isHead = j.person_id ? !!(await first(c.env, 'SELECT 1 FROM households WHERE head_person_id = ?', j.person_id)) : false;
       const newRole = role && a.role === 'high_committee' ? role : isHead ? 'head' : 'member';
@@ -364,11 +379,33 @@ export const admin = new Hono<AppEnv>()
     if (input.branchId !== undefined) batch.push(stmt(c.env, 'UPDATE users SET branch_id = ? WHERE id = ?', input.branchId, id));
     if (input.status) {
       batch.push(stmt(c.env, 'UPDATE users SET status = ? WHERE id = ?', input.status, id));
-      if (input.status === 'blocked') batch.push(stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), id));
+      if (input.status === 'blocked') {
+        batch.push(stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), id));
+        batch.push(stmt(c.env, 'DELETE FROM login_codes WHERE user_id = ?', id));
+      }
     }
     batch.push(auditStmt(c.env, a.userId, 'user.update', 'user', id, input));
     await c.env.DB.batch(batch);
     return c.json({ ok: true });
+  })
+  // ---------- one-time login codes for a new device (DESIGN D41) ----------
+  .get('/login-codes/users', async (c) => {
+    const a = c.get('actor'); if (!canOpenLoginCodes(a)) throw forbidden();
+    const q = (c.req.query('q') ?? '').trim();
+    const scoped = a.role !== 'high_committee';
+    return c.json(await all(c.env, `SELECT u.id, u.role, u.phone, b.name AS branchName, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
+      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id
+      WHERE u.status = 'active' AND u.deleted_at IS NULL ${scoped ? `AND u.branch_id = ? AND u.role IN ('member','head')` : ''} AND (? = '' OR fullName LIKE ? OR u.phone LIKE ?)
+      ORDER BY fullName LIMIT 50`, ...(scoped ? [a.branchId] : []), q, `%${q}%`, `%${q}%`));
+  })
+  .post('/users/:id/login-code', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const t = await first<{ role: Role; branch_id: string | null }>(c.env, `SELECT role, branch_id FROM users WHERE id = ? AND status = 'active' AND deleted_at IS NULL`, id);
+    if (!t) throw notFound('الحساب غير موجود أو غير فعّال');
+    if (!canIssueLoginCode(a, { role: t.role, branchId: t.branch_id })) throw forbidden();
+    const r = await issueLoginCode(c.env, id, a.userId, REP_CODE_MINUTES);
+    await audit(c.env, a.userId, 'login_code.issue', 'user', id);
+    return c.json({ code: formatLoginCode(r.code), expiresAt: r.expiresAt }, 201); // shown once; only the hash is stored
   })
   // ---------- chat reports (App Store 1.2: act on objectionable content) ----------
   .get('/reports', async (c) => {

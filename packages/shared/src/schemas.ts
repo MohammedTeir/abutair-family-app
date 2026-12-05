@@ -1,13 +1,22 @@
 import { z } from 'zod';
 import { ROLES } from './roles';
+import { KBA_KEYS } from './rules';
 
 const id = z.string().min(1).max(64);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ غير صالح');
 const name = z.string().trim().min(2, 'الاسم قصير جدًا').max(120, 'الاسم طويل جدًا');
 
 export const phoneSchema = z.string().trim().min(8, 'رقم الجوال غير صالح').max(20, 'رقم الجوال غير صالح');
-export const otpStartSchema = z.object({ phone: phoneSchema });
-export const otpVerifySchema = z.object({ phone: phoneSchema, code: z.string().regex(/^\d{4,8}$/, 'الرمز أرقام فقط') });
+/** Sign-up needs no SMS (DESIGN D41): the account stays pending until the branch rep approves it after calling the number. */
+export const registerSchema = z.object({ phone: phoneSchema });
+/** One-time login code: 8 characters from an alphabet without look-alikes (no 0, 1, O, I, L). Dashes and spaces are ignored. */
+export const LOGIN_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+export const LOGIN_CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/;
+export const normalizeLoginCode = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
+export const codeLoginSchema = z.object({
+  phone: phoneSchema,
+  code: z.string().max(20).transform(normalizeLoginCode).pipe(z.string().regex(LOGIN_CODE_RE, 'الرمز ٨ أحرف وأرقام كما وصلك')),
+});
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 
 export const joinSchema = z.object({
@@ -15,6 +24,8 @@ export const joinSchema = z.object({
   inviteCode: z.string().trim().min(4).max(32).optional(),
   branchId: id.optional(),
   personId: id.optional(),
+  /** Optional answers to registry questions (DESIGN D41). Only a score is stored, and only the rep sees it. */
+  answers: z.partialRecord(z.enum(KBA_KEYS), z.string().trim().max(40)).optional(),
 }).refine((v) => v.inviteCode || v.branchId, { message: 'أدخل رمز الدعوة أو اختر الفرع', path: ['branchId'] });
 
 export const ANNOUNCEMENT_KINDS = ['death', 'wedding', 'meeting', 'alert', 'general', 'birth', 'engagement', 'graduation'] as const;

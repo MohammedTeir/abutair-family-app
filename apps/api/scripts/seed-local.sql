@@ -8,7 +8,7 @@ INSERT OR IGNORE INTO households (id, branch_id, head_person_id) VALUES ('demo-h
 INSERT OR IGNORE INTO houses (id, household_id, mother_person_id) VALUES ('demo-ho1', 'demo-h1', 'demo-w1'), ('demo-ho2', 'demo-h1', 'demo-w2');
 INSERT OR IGNORE INTO household_members (person_id, household_id, house_id, relation) VALUES ('demo-f1','demo-h1',NULL,'head'), ('demo-w1','demo-h1','demo-ho1','wife'), ('demo-w2','demo-h1','demo-ho2','wife'), ('demo-c1','demo-h1','demo-ho1','child'), ('demo-c2','demo-h1','demo-ho2','child');
 INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('demo-m1','demo-f1','demo-w1','widowed'), ('demo-m2','demo-f1','demo-w2','widowed');
--- Make the first developer phone an admin after signing in once with OTP_DEV_CODE:
+-- Make the first developer phone an admin after registering it once in the app (no SMS), then log in again with DEV_LOGIN_CODE:
 -- npx wrangler d1 execute abutair --local --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970590000000'"
 -- Family features (local demo only): an achievement, a living status, and an anniversary that falls today.
 UPDATE persons SET quran_hafiz = 1, tawjihi_year = 2033, tawjihi_avg_x10 = 951 WHERE id = 'demo-c1';

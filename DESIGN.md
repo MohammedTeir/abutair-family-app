@@ -16,7 +16,7 @@
 | # | Decision | Why |
 |---|---|---|
 | D1 | Arabic only, RTL, at launch | Audience is Arabic speaking |
-| D2 | Join with phone number + approval by a committee member or branch rep (or an invite code) | Private family data; no open sign-up |
+| D2 | Join with phone number + approval by a committee member or branch rep (or an invite code). *No SMS since D41: the rep calls the number before approving* | Private family data; no open sign-up |
 | D3 | Account wall before content | Required: all content is private to the family. Onboarding explains why |
 | D4 | Polygamy: one household per husband, one "بيت" per wife with her children inside it. If the husband dies, each widow's بيت becomes its own household headed by her | Matches how families count households and aid |
 | D5 | Orphan = father deceased and age < 18. "Lost mother only" and "lost both parents" are flagged separately | Common local definition. The rule is configurable |
@@ -55,6 +55,7 @@
 | D38 | **Legacy import flags**: `needs_review` on `household_profile` and `person_health`. The import sets it on every boolean that came from the legacy Excel import, because that import read the text «لا» as true (`docs/legacy-system-analysis.md` §10.5). The app shows «تحتاج تأكيدًا» until a rep saves the record | Bad legacy data must not silently drive priorities |
 | D39 | New icons: parcel (aid distribution, with a tatreez diamond), health (heart with a care cross), flag (priority), print, checklist (completeness), inbox. 59 icons in total | Same hand-drawn set |
 | D40 | **«أقرب معلم» added (owner decision 2026-12-05, reverses part of D7):** `household_profile.landmark`, optional, max 60 characters, a nearby public landmark only (mosque, school, roundabout). The form says no house number and no phone location; GPS is still never collected. Same visibility as the phones: the household, the branch rep (own branch), committees. Never shown to other members. In the family file and as an optional export column. The legacy `landmarkNear` is imported into it | The owner needs it to reach families on the ground; the risk is limited by the role scope and the length cap |
+| D41 | **Login without SMS (owner decision 2026-12-05: SMS costs money). Changes D2.** (1) **Sign-up:** phone number only, no code. It creates a *pending* account that can read nothing. The branch rep sees the number on the join request and **calls it** before approving. Phone numbers are unique among active accounts only (partial unique index), so someone who types another person's number cannot block the real owner; approving a request whose number already has an active account is refused. (2) **New device or after logout:** a **one-time login code**: 8 characters with no look-alike letters (`ABCD-2345`), single use, only its hash stored, 5 failures lock the number for 15 minutes, the same error for unknown numbers and wrong codes. It comes from the user's own signed-in phone (Account → «الدخول من جهاز جديد», valid 15 minutes) or from the branch rep (valid 60 minutes, read out in a call to the registered number). A rep issues codes only for members and heads of their own branch; the high committee for anyone. Every issue and use is audited. Blocking a user deletes their codes. (3) **Sessions last 180 days** and slide (rotation and reuse detection unchanged), because logging in again now needs a person. (4) **Registry questions at join**, chosen from data that exists (birth year, mother's first name, spouse's first name, number of living children; at most 3). Optional. Names are compared after normalization (hamza, ة/ه, ى/ي, diacritics, «ال»). The requester is **never told** whether an answer was right; only the score is stored, and only the rep sees it («أجاب صحيحًا 2 من 3»). After 3 scored requests a day for the same person, more requests are accepted without a score, so the real person is never locked out. (5) Twilio is removed; nothing paid is left in login | Free. The rep's call replaces the SMS as the proof of the phone. The questions are a hint, not a login: answers are known within the family, and a login built on them would repeat the legacy passwordless flaw. **Remaining risk:** the phone is proven only by the rep's call, and a stolen unlocked phone with the app open is a signed-in account (as before) |
 | D29 | New icons (same 24 px grid and 1.75 stroke): tree, memorial (crescent and star, no candle), tent, aid box, engagement ring, graduation cap, pride medal with a tatreez diamond, Quran on a stand, history scroll, stats. Birth reuses «newborn». Preview: `design/icons-new.png` | One consistent hand-drawn set |
 
 ## 2. Roles and what each one sees
@@ -81,8 +82,8 @@ The account and settings screen opens from the avatar in the Home header (a stac
 ### First run (auth stack)
 1. **مرحبًا**: what the app is, one screen.
 2. **خصوصيتك**: what we store, who sees it, what we never collect (no location). Skippable.
-3. **رقم الجوال** → **رمز التحقق** (OTP).
-4. **الانضمام**: enter an invite code from the branch rep, or pick branch → search your name in the registry → "this is me".
+3. **رقم الجوال** (no SMS, D41). An existing account on a new device goes to **رمز الدخول** instead (a one-time code from the old phone or the branch rep).
+4. **الانضمام**: enter an invite code from the branch rep, or pick branch → search your name in the registry → "this is me" → up to 3 optional registry questions (D41).
 5. **بانتظار الموافقة**: honest waiting state with the branch rep's name; a push notification arrives when approved.
 Notification permission is asked later, after the first announcement is read (rule 4).
 
@@ -197,10 +198,11 @@ RTL: `I18nManager.forceRTL(true)` at startup. Directional icons (back, chevrons,
 - Use spinners for content loading (use skeletons).
 
 ## 9. Open items and assumptions to verify
-- SMS OTP delivery to Palestinian numbers (Jawwal, Ooredoo) is unverified. Plan B: WhatsApp OTP (Twilio Verify) or invite codes only. **Needs a real test from Gaza.**
+- Login has no SMS (D41). To check with real reps: whether calling every new member is workable for 700+ households (the invite code skips the call for people the rep already knows), and whether 60 minutes is long enough for a rep's code.
+- Pending accounts that never send a join request are kept. A scheduled cleanup (for example after 30 days) can be added if they pile up.
 - Apple may treat a single-family app as not for the general public (Guideline 4.2 / 3.2). Plan: request **Unlisted App distribution**. Check the current guidelines before Phase 5.
 - Logo: family logo in use (D19), sharp at every store size. The name «عائلة أبو طير» is small at home-screen size (48 px), which is normal for a detailed emblem. Notification icon: simplified mark from the logo (D20).
-- Backend is Cloudflare (D14). What Cloudflare does not provide, and still comes from outside: **SMS/WhatsApp OTP** (e.g. Twilio Verify), **push delivery** (Expo push service → APNs/FCM), **crash reports** (Sentry), and the stores. D1 has no row-level security, so **every authorization check lives in the Worker** and is covered by tests per role.
+- Backend is Cloudflare (D14). What Cloudflare does not provide, and still comes from outside: **push delivery** (Expo push service → APNs/FCM), **crash reports** (Sentry), and the stores. D1 has no row-level security, so **every authorization check lives in the Worker** and is covered by tests per role.
 - Existing data is PostgreSQL; D1 is SQLite. The legacy web app was analysed page by page in `docs/legacy-system-analysis.md` (fields, branches, roles, gaps). Its `schema.ts` is partial, so the real `pg_dump --schema-only` is still needed. The import script transforms types (UUIDs, timestamps, enums) once. Verify on the real schema when the owner shares it.
 - Death anniversaries: **Gregorian, confirmed by the owner 2026-12-05** (D22). No Hijri conversion.
 - Family history (D26): written by the admins (owner decision 2026-12-05). Restoring an older version is done from `app_text_revisions` by the developer for now; an in-app history of versions can follow if needed.

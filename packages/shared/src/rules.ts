@@ -103,3 +103,39 @@ export function suggestPriority(f: PriorityFacts): { priority: 1 | 2 | 3 | 4 | 5
   const priority = score >= 7 ? 1 : score >= 5 ? 2 : score >= 3 ? 3 : score >= 1 ? 4 : 5;
   return { priority, score, reasons };
 }
+
+/**
+ * Registry questions at join time (DESIGN D41). A helper for the rep, never a login:
+ * the requester is never told whether an answer was right, and only the score is stored.
+ */
+export const KBA_KEYS = ['birthYear', 'motherName', 'spouseName', 'childrenCount'] as const;
+export type KbaKey = (typeof KBA_KEYS)[number];
+export const KBA_LABELS: Record<KbaKey, string> = {
+  birthYear: 'سنة ميلادك (مثل 1985)',
+  motherName: 'الاسم الأول لوالدتك',
+  spouseName: 'الاسم الأول لزوجك أو زوجتك',
+  childrenCount: 'عدد أبنائك وبناتك الأحياء',
+};
+export const KBA_MAX_QUESTIONS = 3;
+const toAsciiDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+/** First name, normalized: no diacritics or tatweel, one alef, ة→ه, ى→ي, no leading «ال». «عبد الله» and «أبو بكر» stay one name. */
+export function normalizeFirstName(input: string): string {
+  const s = input.replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .trim().replace(/\s+/g, ' ');
+  const words = s.split(' ').filter(Boolean);
+  if (!words.length) return '';
+  let first = words[0]!;
+  if ((first === 'عبد' || first === 'ابو') && words[1]) first += words[1];
+  if (first.startsWith('ال') && first.length > 3) first = first.slice(2);
+  return first.toLowerCase();
+}
+/** True when the answer matches one of the expected values (a man can have more than one wife). */
+export function kbaMatch(key: KbaKey, expected: string[], answer: string | undefined): boolean {
+  if (!answer?.trim() || !expected.length) return false;
+  if (key === 'birthYear' || key === 'childrenCount') {
+    const n = toAsciiDigits(answer).replace(/\D/g, '');
+    return n !== '' && expected.some((e) => Number(e) === Number(n));
+  }
+  const a = normalizeFirstName(answer);
+  return a !== '' && expected.some((e) => normalizeFirstName(e) === a);
+}

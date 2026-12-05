@@ -87,8 +87,16 @@ export const users = sqliteTable('users', {
   status: text('status', { enum: ['pending', 'active', 'blocked'] }).notNull().default('pending'),
   createdAt: createdAt(),
   deletedAt: text('deleted_at'),
-}, (t) => [uniqueIndex('users_phone').on(t.phone)]);
+  // Unique among active accounts only (DESIGN D41): sign-up is not phone-verified, so a pending squatter must not block the real owner.
+}, (t) => [uniqueIndex('users_phone_active').on(t.phone).where(sql`status = 'active' AND deleted_at IS NULL`), index('users_phone').on(t.phone)]);
 
+/** One-time login codes for a new device (DESIGN D41). Only the hash is stored; single use; short expiry. */
+export const loginCodes = sqliteTable('login_codes', {
+  id: id(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), codeHash: text('code_hash').notNull(),
+  createdBy: text('created_by').notNull(), expiresAt: text('expires_at').notNull(), usedAt: text('used_at'), createdAt: createdAt(),
+}, (t) => [index('login_codes_user').on(t.userId)]);
+
+/** Failed login-code attempts per phone (table name kept from the SMS era). */
 export const otpGuard = sqliteTable('otp_guard', {
   phone: text('phone').primaryKey(), failures: integer('failures').notNull().default(0), lockedUntil: text('locked_until'),
 });
@@ -106,6 +114,7 @@ export const inviteCodes = sqliteTable('invite_codes', {
 export const joinRequests = sqliteTable('join_requests', {
   id: id(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), branchId: text('branch_id').notNull().references(() => branches.id),
   personId: text('person_id'), fullName: text('full_name').notNull(),
+  kbaScore: integer('kba_score'), kbaTotal: integer('kba_total'),
   status: text('status', { enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
   decidedBy: text('decided_by'), decidedAt: text('decided_at'), createdAt: createdAt(),
 });

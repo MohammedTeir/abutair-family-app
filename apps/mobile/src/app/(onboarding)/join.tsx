@@ -27,6 +27,9 @@ export default function Join() {
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<InputRef>(null); const codeRef = useRef<InputRef>(null);
   const branches = useQuery({ queryKey: ['join-branches'], queryFn: () => api<{ id: string; name: string }[]>('/join/branches') });
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  // Registry questions for the chosen person (DESIGN D41): optional, and the app never says whether an answer was right.
+  const questions = useQuery({ queryKey: ['join-questions', personId], queryFn: () => api<{ questions: { key: string; label: string }[] }>(`/join/questions?personId=${encodeURIComponent(personId!)}`), enabled: mode === 'branch' && !!personId });
   const candidates = useQuery({ queryKey: ['join-candidates', branchId, search], queryFn: () => api<{ id: string; fullName: string }[]>(`/join/candidates?branchId=${branchId}&q=${encodeURIComponent(search)}`), enabled: mode === 'branch' && !!branchId && search.trim().length >= 2 });
 
   const submit = async () => {
@@ -40,7 +43,7 @@ export default function Join() {
     if (e.branchId) return;
     setBusy(true);
     try {
-      await api('/join', { body: mode === 'code' ? { fullName, inviteCode: inviteCode.trim().toUpperCase() } : { fullName, branchId, personId } });
+      await api('/join', { body: mode === 'code' ? { fullName, inviteCode: inviteCode.trim().toUpperCase() } : { fullName, branchId, personId, ...(personId && Object.values(answers).some((v) => v.trim()) ? { answers } : {}) } });
       await queryClient.invalidateQueries({ queryKey: ['me'] });
     } catch (err) { const f = fieldErrors(err); if (Object.keys(f).length) setErrors(f); else setFormError(errorMessage(err)); }
     finally { setBusy(false); }
@@ -63,14 +66,14 @@ export default function Join() {
           {branches.isLoading ? <SkeletonList count={1} /> : branches.isError ? <ErrorState message={errorMessage(branches.error)} onRetry={() => branches.refetch()} /> : branches.data!.length === 0 ? (
             <Notice icon="alert" text="لم تُضف أي فروع بعد. تواصل مع اللجنة أو استخدم رمز دعوة." />
           ) : (
-            <View style={{ marginHorizontal: -space.lg }}><ChipRow>{branches.data!.map((b) => <Chip key={b.id} label={b.name} selected={branchId === b.id} onPress={() => { setBranchId(b.id); setPersonId(undefined); }} />)}</ChipRow></View>
+            <View style={{ marginHorizontal: -space.lg }}><ChipRow>{branches.data!.map((b) => <Chip key={b.id} label={b.name} selected={branchId === b.id} onPress={() => { setBranchId(b.id); setPersonId(undefined); setAnswers({}); }} />)}</ChipRow></View>
           )}
           {errors.branchId ? <Text variant="caption" color="danger" accessibilityRole="alert">⚠ {errors.branchId}</Text> : null}
           {branchId ? (
             <>
               <Field label="ابحث عن اسمك في سجل الفرع (اختياري)" value={search} onChangeText={setSearch} hint="يساعد المندوب على ربط حسابك بأسرتك" />
               {candidates.data?.map((p) => (
-                <Pressable key={p.id} accessibilityRole="radio" accessibilityState={{ checked: personId === p.id }} onPress={() => setPersonId(personId === p.id ? undefined : p.id)}>
+                <Pressable key={p.id} accessibilityRole="radio" accessibilityState={{ checked: personId === p.id }} onPress={() => { setPersonId(personId === p.id ? undefined : p.id); setAnswers({}); }}>
                   <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: MIN_TOUCH, borderColor: personId === p.id ? c.primary : c.hairline, borderWidth: personId === p.id ? 2 : 1 }}>
                     <Icon name={personId === p.id ? 'approve' : 'household'} color={personId === p.id ? c.primary : c.muted} />
                     <Text style={{ flex: 1 }}>{p.fullName}</Text>
@@ -78,6 +81,16 @@ export default function Join() {
                   </Card>
                 </Pressable>
               ))}
+              {personId && questions.data?.questions.length ? (
+                <View style={{ gap: space.sm }}>
+                  <Text variant="label">أسئلة للتأكد منك (اختيارية)</Text>
+                  <Text variant="caption" color="muted">تساعد المندوب على التأكد أنك صاحب الاسم. لن يظهر لك هل إجابتك صحيحة، والقرار للمندوب بعد أن يتصل بك.</Text>
+                  {questions.data.questions.map((q) => (
+                    <Field key={q.key} label={q.label} value={answers[q.key] ?? ''} onChangeText={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))}
+                      keyboardType={q.key === 'birthYear' || q.key === 'childrenCount' ? 'number-pad' : 'default'} maxLength={40} autoCorrect={false} testID={`kba-${q.key}`} />
+                  ))}
+                </View>
+              ) : null}
               {candidates.data && candidates.data.length === 0 ? <Text variant="caption" color="muted">لا توجد نتائج. لا بأس، سيربطك المندوب بأسرتك.</Text> : null}
             </>
           ) : null}

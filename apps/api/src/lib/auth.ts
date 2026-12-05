@@ -7,7 +7,8 @@ import { first, run } from './db';
 import { randomToken, sha256 } from './crypto';
 
 export const ACCESS_TTL = 15 * 60;
-export const REFRESH_TTL_DAYS = 30;
+/** Long, sliding sessions: re-login needs a code from the rep or another device (DESIGN D41), so it should be rare. Rotation + reuse detection stay. */
+export const REFRESH_TTL_DAYS = 180;
 
 export async function issueTokens(env: Env, userId: string) {
   const nowS = Math.floor(Date.now() / 1000);

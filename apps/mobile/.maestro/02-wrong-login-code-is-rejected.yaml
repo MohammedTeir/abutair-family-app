@@ -1,0 +1,11 @@
+appId: ps.abutair.family
+name: A wrong login code shows an error under the field (uses a fake local number, never a real account)
+---
+- launchApp: { clearState: true }
+- tapOn: { id: "welcome-code" }
+- tapOn: { id: "code-phone" }
+- inputText: "0592222222"
+- tapOn: { id: "code-input" }
+- inputText: "ZZZZ-ZZZZ"
+- tapOn: { id: "code-submit" }
+- assertVisible: ".*الرمز غير صحيح.*"

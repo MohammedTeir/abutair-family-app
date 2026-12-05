@@ -2,6 +2,8 @@ const dateFmt = new Intl.DateTimeFormat('ar-u-nu-latn', { day: 'numeric', month:
 const timeFmt = new Intl.DateTimeFormat('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
 export const formatTime = (iso: string) => timeFmt.format(new Date(iso));
+/** Date and time, for short expiries (login codes). */
+export const formatWhen = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 export function relativeTime(iso: string, now = Date.now()): string {
   const s = Math.max(0, (now - Date.parse(iso)) / 1000);
   if (s < 60) return 'الآن';
@@ -13,3 +15,5 @@ export function relativeTime(iso: string, now = Date.now()): string {
 export const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza' }).format(new Date());
 export const formatMoney = (minor: number, currency: string) => `${(minor / 100).toLocaleString('ar-u-nu-latn')} ${({ ILS: '₪', USD: '$', JOD: 'د.أ', EUR: '€' } as Record<string, string>)[currency] ?? currency}`;
 export const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+/** Keeps a phone number or code left-to-right inside Arabic text (Unicode isolate), so "+970…" does not become "…970+". */
+export const ltr = (s: string | null | undefined) => (s ? `⁦${s}⁩` : '');

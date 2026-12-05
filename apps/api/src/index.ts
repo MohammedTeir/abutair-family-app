@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv } from './env';
 import { ApiError } from './lib/http';
-import { assertSafeConfig } from './lib/otp';
+import { assertSafeConfig } from './lib/config';
 import { auth } from './routes/auth';
 import { registry } from './routes/registry';
 import { social } from './routes/social';

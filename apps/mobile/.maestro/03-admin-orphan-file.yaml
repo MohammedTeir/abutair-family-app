@@ -3,12 +3,12 @@ name: Committee member opens the census, the unsponsored list and an orphan file
 # Precondition (local seed only): ADMIN_PHONE was promoted with the command in apps/api/scripts/seed-local.sql
 ---
 - launchApp: { clearState: true }
-- tapOn: { id: "welcome-skip" }
-- tapOn: { id: "phone-input" }
+- tapOn: { id: "welcome-code" }
+- tapOn: { id: "code-phone" }
 - inputText: ${ADMIN_PHONE}
-- tapOn: { id: "phone-submit" }
-- tapOn: { id: "otp-input" }
-- inputText: ${OTP_CODE}
+- tapOn: { id: "code-input" }
+- inputText: ${LOGIN_CODE}
+- tapOn: { id: "code-submit" }
 - tapOn: "الإدارة"
 - assertVisible: "لوحة الحصر"
 - tapOn: ".*أيتام غير مكفولين.*"

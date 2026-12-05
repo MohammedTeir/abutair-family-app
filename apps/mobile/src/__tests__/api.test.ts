@@ -49,6 +49,6 @@ test('network failure becomes an offline ApiError in Arabic', async () => {
 
 test('server field errors are passed through for inline display', async () => {
   fetchMock.mockResolvedValueOnce(json(400, { error: 'validation', message: 'تحقق من الحقول', fields: { phone: 'رقم الجوال غير صالح' } }));
-  const e = await api('/auth/otp/start', { body: { phone: 'x' } }).catch((x: ApiError) => x) as ApiError;
+  const e = await api('/auth/register', { body: { phone: 'x' } }).catch((x: ApiError) => x) as ApiError;
   expect(e.status).toBe(400); expect(fieldErrors(e)).toEqual({ phone: 'رقم الجوال غير صالح' });
 });

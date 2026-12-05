@@ -16,10 +16,11 @@ export async function api(path: string, opts: { method?: string; token?: string;
   let json: any = null; try { json = JSON.parse(text); } catch { json = text; }
   return { status: res.status, json };
 }
+/** Registers a new pending account (no SMS, DESIGN D41). */
 export async function signIn(phone = nextPhone()) {
-  await api('/auth/otp/start', { body: { phone } });
-  const r = await api('/auth/otp/verify', { body: { phone, code: '123456' } });
-  return { phone, token: r.json.tokens.accessToken as string, refresh: r.json.tokens.refreshToken as string, userId: (await env.DB.prepare('SELECT id FROM users WHERE phone = ?').bind(normalizePhone(phone)).first<{ id: string }>())!.id };
+  const r = await api('/auth/register', { body: { phone } });
+  if (r.status !== 200) throw new Error(`register failed: ${r.status} ${JSON.stringify(r.json)}`);
+  return { phone, token: r.json.tokens.accessToken as string, refresh: r.json.tokens.refreshToken as string, userId: (await env.DB.prepare(`SELECT id FROM users WHERE phone = ? ORDER BY created_at DESC LIMIT 1`).bind(normalizePhone(phone)).first<{ id: string }>())!.id };
 }
 /** Test fixture: two branches, households with polygamy, a martyr father, orphans. All fake, test DB only. */
 export async function seedRegistry() {

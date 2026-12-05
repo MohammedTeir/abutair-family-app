@@ -4,7 +4,7 @@
 import { createRequire } from 'module'; import fs from 'fs'; const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const OUT = '/home/user/abutair/design/screens'; const BASE = 'http://127.0.0.1:8081';
-const CODE = fs.readFileSync('/home/user/abutair/apps/api/.dev.vars', 'utf8').match(/^OTP_DEV_CODE=(.*)$/m)[1].trim();
+const CODE = fs.readFileSync('/home/user/abutair/apps/api/.dev.vars', 'utf8').match(/^DEV_LOGIN_CODE=(.*)$/m)[1].trim(); // local only
 const ANN = fs.readFileSync('ann_id.txt', 'utf8').trim();
 const report = []; const b = await chromium.launch();
 const settle = (p, ms = 1300) => p.waitForTimeout(ms);
@@ -29,10 +29,10 @@ async function session(viewport, scheme) {
   return { ctx, page, errors };
 }
 async function shot(page, errors, name) { await settle(page); await page.screenshot({ path: `${OUT}/${name}.png` }); await check(page, name, errors); }
+// Active local admin account: logs in with the local dev login code (DESIGN D41). Never a real account.
 async function login(page, phone) {
-  await page.goto(BASE + '/phone'); await settle(page);
-  await page.getByLabel('رقم الجوال', { exact: true }).fill(phone); await page.getByTestId('phone-submit').click(); await settle(page);
-  await page.getByTestId('otp-input').fill(CODE); await settle(page, 2500);
+  await page.goto(BASE + '/code?phone=' + encodeURIComponent(phone)); await settle(page);
+  await page.getByTestId('code-input').fill(CODE); await page.getByTestId('code-submit').click(); await settle(page, 2500);
 }
 const go = (page, path) => page.evaluate((p) => { history.pushState({}, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
 
@@ -42,9 +42,10 @@ const go = (page, path) => page.evaluate((p) => { history.pushState({}, '', p); 
   await page.goto(BASE + '/'); await settle(page, 1800); await shot(page, errors, 'auth-1-welcome');
   await page.getByTestId('welcome-start').click(); await shot(page, errors, 'auth-2-privacy');
   await page.goto(BASE + '/phone'); await settle(page); await page.getByTestId('phone-submit').click(); await shot(page, errors, 'auth-3-phone-error');
+  await page.goto(BASE + '/code'); await settle(page); await page.getByTestId('code-submit').click(); await shot(page, errors, 'auth-4-code-error');
+  await page.goto(BASE + '/phone'); await settle(page);
   const phone = '0593' + String(Date.now()).slice(-6);
-  await page.getByLabel('رقم الجوال', { exact: true }).fill(phone); await page.getByTestId('phone-submit').click(); await shot(page, errors, 'auth-4-verify');
-  await page.getByTestId('otp-input').fill(CODE); await settle(page, 2500); await shot(page, errors, 'onboard-1-join');
+  await page.getByLabel('رقم الجوال', { exact: true }).fill(phone); await page.getByTestId('phone-submit').click(); await settle(page, 2500); await shot(page, errors, 'onboard-1-join');
   try {
     await page.getByLabel('الاسم الرباعي').fill('اسم تجريبي محلي للاختبار'); await page.getByLabel('اختيار الفرع').click(); await settle(page);
     await page.getByRole('button', { name: 'فرع تجريبي ١' }).click(); await page.getByRole('button', { name: 'أرسل طلب الانضمام' }).click(); await settle(page, 2500);
@@ -68,6 +69,7 @@ const routes = [
   ['admin-priority', '/admin/priority?id=demo-h1'], ['admin-health', '/admin/health?id=demo-w1&gender=f'], ['admin-aid-requests', '/admin/aid-requests'], ['admin-aid-request', '/admin/aid-request?id=demo-ar1'],
   ['admin-campaigns', '/admin/campaigns'], ['admin-campaign-new', '/admin/campaign-new'], ['admin-campaign', '/admin/campaign/demo-camp1'], ['admin-campaign-recipients', '/admin/campaign-recipients?id=demo-camp1'],
   ['admin-notify', '/admin/notify'], ['admin-completeness', '/admin/completeness'],
+  ['admin-login-code', '/admin/login-code'], ['account-device-code', '/account/device-code'],
 ];
 for (const [label, viewport, scheme, only] of [
   ['phone', { width: 360, height: 740 }, 'light', null],

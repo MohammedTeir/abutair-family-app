@@ -1,5 +1,5 @@
 appId: ps.abutair.family
-name: New member signs in and reaches the join screen
+name: New member registers without SMS and reaches the join screen (fake local number)
 ---
 - launchApp: { clearState: true }
 - assertVisible: "عائلة أبو طير"
@@ -12,7 +12,4 @@ name: New member signs in and reaches the join screen
 - tapOn: { id: "phone-input" }
 - inputText: ${PHONE}
 - tapOn: { id: "phone-submit" }
-- assertVisible: "أدخل الرمز"
-- tapOn: { id: "otp-input" }
-- inputText: ${OTP_CODE}
 - assertVisible: "أرسل طلب الانضمام"

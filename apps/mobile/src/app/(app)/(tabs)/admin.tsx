@@ -60,6 +60,7 @@ export default function AdminHome() {
       <ListRow icon="checklist" title="اكتمال البيانات" subtitle="الأسر التي ينقصها هاتف أو حالة سكن أو تاريخ ميلاد" onPress={() => router.push('/admin/completeness')} />
       {role === 'high_committee' || role === 'branch_rep' ? <ListRow icon="bell" title="إشعار موجّه" subtitle="لفرع أو لأسر بالتصفية" onPress={() => router.push('/admin/notify')} /> : null}
       {role === 'high_committee' || role === 'branch_rep' ? <ListRow icon="add" title="رمز دعوة للانضمام" onPress={() => router.push('/admin/invite')} /> : null}
+      {role === 'high_committee' || role === 'branch_rep' ? <ListRow icon="lock" title="رمز دخول لجهاز جديد" subtitle="لمن غيّر هاتفه أو سجّل الخروج" onPress={() => router.push('/admin/login-code')} /> : null}
       {role === 'high_committee' ? (
         <>
           <ListRow icon="branch" title="إضافة فرع" onPress={() => router.push('/admin/branch-new')} />
