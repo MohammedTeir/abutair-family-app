@@ -101,6 +101,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /directory?q=` | active (names and branch only for members) |
 | `GET /my-household` | active with a linked person |
 | `POST /change-requests` (kinds: add_newborn, record_death, marriage, divorce, edit_person, achievement, link_parent) | head (own household) |
+| `GET/POST /admin/persons/:id/own-household` | branch_rep (own branch), high_committee: who leaves with him, then a household of his own (D52) |
 | `PATCH /admin/households/:id/branch` `{branchId}` | high_committee; audited, members' accounts and household-less relatives follow (D49) |
 | `GET/POST /admin/persons/:id/late-husband` | branch_rep (own branch), high_committee: a widow's late husband who is not registered, and the fatherless children to link (D49) |
 | `GET/PUT /admin/orphans/:id/file` · `GET /admin/orphans/:id/file/reveal` · `PUT/DELETE /admin/orphans/:id/photo` | orphans_committee, high_committee; reveal and photo views audited, `no-store` (D49) |
@@ -247,7 +248,7 @@ A one-time GitHub Actions job, **Legacy import** (`.github/workflows/legacy-impo
 5. If it passes: run again with `apply` and type `IMPORT` in confirm. The job prints a Time Travel bookmark first (the undo command is in the log), writes all or nothing, checks the counts, clears the census cache.
 6. Delete the secret: `gh secret delete LEGACY_DATABASE_URL`.
 
-The job refuses to run if production already has families registered through the app: merging them is the owner's decision. Running `apply` twice adds nothing (row IDs come from the old row IDs). Not imported: aid requests (start from zero), priority, the manual member counts, accounts and passwords (people join from the app: branch → name → this is me), orphan photos (the committee re-uploads them), displacement and housing text (the rep sets the current status).
+The job refuses to run if production already has families registered through the app: merging them is the owner's decision. Running `apply` twice adds nothing (row IDs come from the old row IDs). Not imported: aid requests (start from zero), priority, the manual member counts, accounts and passwords (people join from the app: branch → name → this is me), orphan photos (the committee re-uploads them). Displacement and housing text is imported into the family status (DESIGN D51).
 
 ## 10. Operations
 - **Audit:** Admin → سجل التدقيق, or `SELECT * FROM audit_log ORDER BY created_at DESC`.

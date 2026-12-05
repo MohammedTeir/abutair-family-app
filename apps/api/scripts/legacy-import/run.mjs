@@ -17,7 +17,7 @@ const QUERIES = {
   users: 'SELECT id, gender FROM users',
   families: `SELECT id, user_id, husband_name, husband_id, husband_birth_date, husband_job, has_disability, disability_type, ${HEALTH},
     wife_name, wife_id, wife_birth_date, wife_job, wife_pregnant, wife_has_disability, wife_disability_type, wife_has_chronic_illness, wife_chronic_illness_type,
-    wife_has_war_injury, wife_war_injury_type, primary_phone, secondary_phone, original_residence, landmark_near, is_abroad, war_damage_2023, war_damage_description,
+    wife_has_war_injury, wife_war_injury_type, primary_phone, secondary_phone, original_residence, current_housing, is_displaced, displaced_location, landmark_near, is_abroad, war_damage_2023, war_damage_description,
     branch, social_status, admin_notes FROM families`,
   members: `SELECT id, family_id, full_name, member_id, birth_date, gender, relationship, is_disabled, disability_type, ${HEALTH} FROM members`,
   orphans: `SELECT id, family_id, orphan_name, orphan_id, orphan_birth_date, gender, guardian_name, guardian_id, father_name, father_id, martyrdom_date, martyrdom_type,

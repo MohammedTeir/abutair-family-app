@@ -23,6 +23,17 @@ const maxAge = (env: Env) => Number(env.ORPHAN_MAX_AGE || 18);
 /** The high committee edits anyone; a rep edits people of his branch, including household-less ancestors his branch added (D48). */
 const canEditPerson = (a: Actor, branchId: string | null) => a.role === 'high_committee' || (!!branchId && canEditRegistry(a, branchId));
 
+/** D52: who leaves with a person who forms a household of their own: living wives in an active marriage and their own children, from the same household only.
+ * A mother's children with the head of the household she leaves stay with him. */
+async function ownHouseholdMovers(env: Env, id: string) {
+  const wives = await all<{ id: string; fullName: string }>(env, `SELECT p.id, p.full_name AS fullName FROM marriages mr JOIN persons p ON p.id = mr.wife_id JOIN household_members hm ON hm.person_id = p.id
+    WHERE mr.husband_id = ? AND mr.status = 'active' AND p.vital_status = 'alive' AND hm.household_id = (SELECT household_id FROM household_members WHERE person_id = ?) AND hm.relation <> 'head'`, id, id);
+  const children = await all<{ id: string; fullName: string; motherId: string | null }>(env, `SELECT p.id, p.full_name AS fullName, p.mother_id AS motherId FROM persons p JOIN household_members hm ON hm.person_id = p.id
+    WHERE (p.father_id = ? OR (p.mother_id = ? AND p.father_id IS NOT (SELECT h.head_person_id FROM households h JOIN household_members x ON x.household_id = h.id WHERE x.person_id = ?)))
+      AND hm.household_id = (SELECT household_id FROM household_members WHERE person_id = ?) AND hm.relation <> 'head' ORDER BY p.birth_date`, id, id, id, id);
+  return { wives, children };
+}
+
 /** D48: what a head's link request means, in names, so the rep can check it before approving. */
 async function linkParentDetail(env: Env, p: { personId: string; role: ParentRole; parentId: string | null; parentName: string | null; vitalStatus: string | null }) {
   const child = await first<{ full_name: string }>(env, 'SELECT full_name FROM persons WHERE id = ?', p.personId);
@@ -438,6 +449,43 @@ export const admin = new Hono<AppEnv>()
     ]);
     if (branchId) await invalidateCensus(c.env, branchId);
     return c.json({ id: husbandId }, 201);
+  })
+
+  // ---------- a member who marries or separates becomes a household of their own (D52) ----------
+  .get('/persons/:id/own-household', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditPerson(a, await branchOfPerson(c.env, id))) throw forbidden();
+    return c.json(await ownHouseholdMovers(c.env, id));
+  })
+  .post('/persons/:id/own-household', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const p = await first<{ vital_status: string; birth_date: string | null; household_id: string | null; relation: string | null }>(c.env,
+      'SELECT p.vital_status, p.birth_date, hm.household_id, hm.relation FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id WHERE p.id = ?', id);
+    if (!p) throw notFound('الشخص غير موجود');
+    const branchId = await branchOfPerson(c.env, id);
+    if (!canEditPerson(a, branchId)) throw forbidden();
+    if (!p.household_id || !branchId) throw new ApiError(400, 'validation', 'ليس ضمن أسرة');
+    if (p.relation === 'head') throw new ApiError(409, 'already_head', 'هو رب هذه الأسرة');
+    if (p.vital_status !== 'alive') throw new ApiError(400, 'validation', 'للأحياء فقط');
+    if (p.birth_date && p.birth_date > `${new Date().getUTCFullYear() - 16}${new Date().toISOString().slice(4, 10)}`) throw new ApiError(400, 'validation', 'عمره أقل من 16 سنة');
+    const movers = await ownHouseholdMovers(c.env, id);
+    const hh = uid();
+    const batch: D1PreparedStatement[] = [
+      stmt(c.env, 'INSERT INTO households (id, branch_id, head_person_id) VALUES (?,?,?)', hh, branchId, id),
+      stmt(c.env, `UPDATE household_members SET household_id = ?, house_id = NULL, relation = 'head' WHERE person_id = ?`, hh, id),
+      stmt(c.env, `UPDATE users SET role = 'head' WHERE person_id = ? AND role = 'member'`, id),
+    ];
+    const houseOf = new Map<string, string>();
+    for (const w of movers.wives) {
+      const house = uid(); houseOf.set(w.id, house);
+      batch.push(stmt(c.env, 'INSERT INTO houses (id, household_id, mother_person_id) VALUES (?,?,?)', house, hh, w.id),
+        stmt(c.env, `UPDATE household_members SET household_id = ?, house_id = ?, relation = 'wife' WHERE person_id = ?`, hh, house, w.id));
+    }
+    for (const k of movers.children) batch.push(stmt(c.env, `UPDATE household_members SET household_id = ?, house_id = ?, relation = 'child' WHERE person_id = ?`, hh, (k.motherId && houseOf.get(k.motherId)) ?? null, k.id));
+    batch.push(auditStmt(c.env, a.userId, 'household.split', 'household', hh, { from: p.household_id, head: id, wives: movers.wives.length, children: movers.children.length }));
+    await c.env.DB.batch(batch);
+    await invalidateCensus(c.env, branchId);
+    return c.json({ id: hh }, 201);
   })
 
   // ---------- parent links (D48) ----------

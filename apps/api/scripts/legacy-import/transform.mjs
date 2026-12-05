@@ -54,6 +54,31 @@ function health(flags) {
   return h.chronic_illness || h.disability || h.war_injury || h.pregnant ? { ...h, needs_review: 1 } : null;
 }
 
+// Displacement (owner decision 2026-12-05: housing and displacement text is imported). Rafah and the middle area are
+// tested before Khan Younis because "مواصي" alone is read as Khan Younis.
+const GOVERNORATES = [
+  ['rafah', /رفح/],
+  ['middle', /دير\s*البلح|النصيرات|البريج|المغازي|الزوايد|الوسطى|المصدر|وادي\s*السلقا/],
+  ['khanyounis', /خان\s*يونس|خانيونس|مواص|القرار|قرارة|بني\s*سهيلا|عبسان|خزاعة|موقع\s*التل|شارع\s*الحي|(مستشفى|مجمع)\s*ناصر|النمساوي|حي\s*ال[اأ]مل|العطار|المجايدة|[اأ]صداء|القادسية|ابراج\s*حمد|مدينة\s*حمد|التطبيقية|الحسيني|ال[اأ]قليمي/],
+  ['north', /جباليا|بيت\s*لاهيا|بيت\s*حانون|الشمال|النزلة|الصفطاوي|التوام/],
+  ['gaza', /غزة|غزه|الرمال|الشجاعي|الزيتون|تل\s*الهوى|الشيخ\s*رضوان|الصبرة|الدرج|التفاح|الشاطئ/],
+];
+export const governorateOf = (text) => GOVERNORATES.find(([, re]) => re.test(text))?.[0] ?? null;
+
+/** household_status from the old flags and free text; null when no governorate can be read (the text then goes to the admin notes). */
+export function livingStatus(f) {
+  const loc = t(f.displaced_location); const housing = t(f.current_housing);
+  const where = `${loc} ${housing}`;
+  let governorate; let status;
+  if (f.is_abroad) { governorate = 'abroad'; status = 'abroad'; }
+  else if (f.is_displaced || loc) { governorate = governorateOf(where); status = /خيم/.test(where) ? 'tent' : /مدرس|ايواء|إيواء|مركز/.test(where) ? 'shelter' : 'displaced'; }
+  else { governorate = governorateOf(housing) ?? governorateOf(t(f.original_residence)); status = 'home'; }
+  const parts = [loc && `مكان النزوح: ${loc}`, housing && housing !== loc && `السكن الحالي: ${housing}`].filter(Boolean);
+  const text = parts.length ? `من النظام القديم: ${parts.join(' · ')}`.slice(0, 300) : null;
+  const short = loc || housing;
+  return { governorate, status, area: short && short.length <= 40 ? short : null, text };
+}
+
 const SOCIAL = {
   married: 'active', 'متزوج/ة': 'active', polygamous: 'active', vulnerable_family: 'active', '': 'active',
   widowed: 'widowed', 'ارمل/ة': 'widowed', divorced: 'divorced', 'مطلقه': 'divorced', 'مطلق': 'divorced',
@@ -66,7 +91,7 @@ const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', p
  */
 export async function transform(src, enc) {
   const encOrNull = async (v) => (t(v) ? enc(t(v)) : null);
-  const out = { branches: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [] };
+  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [] };
   const stats = { skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, droppedDates: 0, orphanImagesNotImported: 0 };
 
   const female = new Set(src.users.filter((u) => t(u.gender) === 'female').map((u) => u.id));
@@ -124,6 +149,9 @@ export async function transform(src, enc) {
       if (digits(f.wife_id) !== digits(f.husband_id)) { stats.femaleHeadSecondRecord++; notes.push(`سجل ثانٍ في النظام القديم باسم: ${t(f.wife_name)}. إن كان زوجها المتوفى فأضفه من صفحتها`); }
     }
 
+    const living = livingStatus(f);
+    if (living.governorate) out.household_status.push({ household_id: hh, governorate: living.governorate, area: living.area, status: living.status, needs: '[]', note: living.text });
+    else if (living.text) notes.push(living.text);
     out.household_profile.push({ household_id: hh, phone_primary: cleanPhone(f.primary_phone), phone_secondary: cleanPhone(f.secondary_phone), origin_area: orNull(f.original_residence), landmark: orNull(f.landmark_near), admin_notes: notes.length ? notes.join('\n') : null, needs_review: 1 });
     famInfo.set(f.id, { hh, headId, headGender, wifeId, wifePerson, houseId, branch, headNid: digits(f.husband_id), wifeNid: digits(f.wife_id) });
   }

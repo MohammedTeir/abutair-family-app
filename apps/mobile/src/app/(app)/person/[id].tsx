@@ -79,6 +79,10 @@ export default function PersonScreen() {
               <Button variant="text" compact icon="widow" label="زوجها المتوفى غير مسجل؟ أضفه" testID="late-husband"
                 onPress={() => router.push({ pathname: '/admin/late-husband', params: { id: f.id, name: f.fullName, fam: f.isFamilyMember ? '1' : '0' } })} />
             ) : null}
+            {canEdit && f.vitalStatus === 'alive' && f.householdId && f.relation && f.relation !== 'head' ? (
+              <Button variant="text" compact icon="household" label="تزوج أو انفصل؟ اجعله أسرة مستقلة" testID="own-household"
+                onPress={() => router.push({ pathname: '/admin/own-household', params: { id: f.id, name: f.fullName } })} />
+            ) : null}
             {f.marriages.length ? <><SectionTitle>الزواج</SectionTitle>{f.marriages.map((m) => <MarriageRow key={m.id} m={m} canEdit={canEdit} />)}</> : null}
             {f.hasNationalId ? (
               <Card style={{ gap: space.sm }}>

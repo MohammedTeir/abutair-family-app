@@ -17,9 +17,9 @@ const fam = (id: number, o: Record<string, unknown> = {}) => ({
 const SRC = {
   users: [{ id: 1, gender: 'male' }, { id: 2, gender: 'male' }, { id: 3, gender: 'female' }, { id: 4, gender: 'male' }],
   families: [
-    fam(1, { has_chronic_illness: true, chronic_illness_type: 'سكري', admin_notes: 'سطر أول\nسطر ثانٍ' }),
+    fam(1, { has_chronic_illness: true, chronic_illness_type: 'سكري', admin_notes: 'سطر أول\nسطر ثانٍ', is_displaced: true, displaced_location: 'مواصي خانيونس', current_housing: 'خيمة' }),
     fam(2, { branch: null }),                                   // holding branch; its head is a son in family 1
-    fam(3, { wife_id: '900000030', social_status: 'widowed' }), // a woman head, second record is herself
+    fam(3, { wife_id: '900000030', social_status: 'widowed', is_displaced: true, displaced_location: 'مكان لا يُعرف' }), // a woman head, second record is herself
     fam(4, { social_status: 'polygamous' }),                    // its wife is a daughter of family 1
   ],
   members: [
@@ -110,6 +110,12 @@ describe('legacy import (D51)', () => {
     expect(await decryptField((await one<any>(`SELECT national_id_enc FROM persons WHERE id = 'lg-h-1'`)).national_id_enc, env.ID_ENC_KEY)).toBe('900000010');
     expect(await one(`SELECT chronic_illness, needs_review FROM person_health WHERE person_id = 'lg-h-1'`)).toEqual({ chronic_illness: 'سكري', needs_review: 1 });
     expect(await one(`SELECT chronic_illness FROM person_health WHERE person_id = 'lg-m-16'`)).toEqual({ chronic_illness: 'نعم' });
+    // Displacement (owner decision): governorate and area from the text, full text kept in the note; unknown place goes to the admin notes.
+    expect(await one(`SELECT governorate, area, status, note FROM household_status WHERE household_id = 'lg-hh-1'`))
+      .toEqual({ governorate: 'khanyounis', area: 'مواصي خانيونس', status: 'tent', note: 'من النظام القديم: مكان النزوح: مواصي خانيونس · السكن الحالي: خيمة' });
+    expect(await one(`SELECT governorate, status FROM household_status WHERE household_id = 'lg-hh-2'`)).toEqual({ governorate: 'north', status: 'home' });
+    expect(await one(`SELECT COUNT(*) AS n FROM household_status WHERE household_id = 'lg-hh-3'`)).toEqual({ n: 0 });
+    expect((await one<{ admin_notes: string }>(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-3'`))!.admin_notes).toContain('مكان النزوح: مكان لا يُعرف');
     expect(await one(`SELECT action FROM audit_log WHERE id = 'lg-import-test1'`)).toEqual({ action: 'legacy.import' });
   });
 });

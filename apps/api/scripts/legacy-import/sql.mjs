@@ -14,7 +14,7 @@ function insert(table, cols, rows, map = (r, c) => lit(r[c])) {
 /** Tables whose imported rows carry an `lg-` id (or an `lg-` person/household key), with the column that holds it: used to verify counts. */
 export const COUNTED = {
   persons: 'id', households: 'id', houses: 'id', household_members: 'person_id', marriages: 'id',
-  person_health: 'person_id', household_profile: 'household_id', orphan_care: 'person_id', orphan_file: 'person_id',
+  person_health: 'person_id', household_profile: 'household_id', household_status: 'household_id', orphan_care: 'person_id', orphan_file: 'person_id',
 };
 
 export function toSql({ rows }, { auditMeta }) {
@@ -31,6 +31,7 @@ export function toSql({ rows }, { auditMeta }) {
   out.push(...insert('marriages', ['id', 'husband_id', 'wife_id', 'status'], rows.marriages));
   out.push(...insert('person_health', ['person_id', 'chronic_illness', 'disability', 'war_injury', 'pregnant', 'needs_review'], rows.person_health));
   out.push(...insert('household_profile', ['household_id', 'phone_primary', 'phone_secondary', 'origin_area', 'landmark', 'admin_notes', 'needs_review'], rows.household_profile));
+  out.push(...insert('household_status', ['household_id', 'governorate', 'area', 'status', 'needs', 'note'], rows.household_status));
   out.push(...insert('orphan_care', ['person_id', 'provider_person_id', 'provider_name', 'provider_relation', 'notes'], rows.orphan_care));
   out.push(...insert('orphan_file', ['person_id', 'pay_method', 'pay_institution', 'account_enc', 'account_holder', 'guardian_phone', 'guardian_phone2', 'guardian_national_id_enc', 'address_current_enc', 'address_origin_enc', 'needs_review'], rows.orphan_file));
   out.push(`INSERT OR IGNORE INTO audit_log (id, actor_id, action, entity, entity_id, meta) VALUES (${lit(`lg-import-${auditMeta.runId}`)}, NULL, 'legacy.import', 'system', NULL, ${lit(JSON.stringify(auditMeta))});`);
