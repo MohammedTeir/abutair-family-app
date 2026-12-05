@@ -85,8 +85,8 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | Method and path | Who |
 |---|---|
 | `POST /auth/register` `{phone}` → tokens (pending account, no SMS) | public, rate limited per phone and IP; 409 if the number has an active account (the app then shows the questions), or tokens if a device grant is waiting |
-| `POST /auth/questions/login` `{phone, answers}` → tokens (DESIGN D42) | public; all facts on record right, at least 3; members and heads only; 3 failures lock 24 h; one generic error |
-| `GET /admin/device-grants/users?q=`, `POST /admin/users/:id/device-grant` → next sign-in with the number gets in once (30 min) | rep (members and heads of own branch), high committee (anyone) |
+| `POST /auth/questions/login` `{phone, answers}` → tokens (DESIGN D42) | public; all facts on record right, at least 3, ID digits required; members and heads only; 3 failures lock 24 h; one generic error |
+| `GET /admin/device-grants/users?q=`, `POST /admin/users/:id/device-grant` → next sign-in with the number gets in once (30 min); `POST /admin/users/:id/stop-access` → sign out everywhere, stop question login until a new grant | rep (members and heads of own branch), high committee (anyone) |
 | `GET /join/questions?personId=` → question keys and labels, never answers | pending user |
 | `POST /auth/refresh`, `POST /auth/logout` | token holder |
 | `GET /me`, `DELETE /me` (account deletion) | any signed-in user |

@@ -21,6 +21,8 @@ export default function DeviceGrant() {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<U>();
   const [done, setDone] = useState<string>();
+  const [stopped, setStopped] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string>();
   const users = useQuery({ queryKey: ['device-grant-users', q], queryFn: () => api<U[]>(`/admin/device-grants/users?q=${encodeURIComponent(q.trim())}`) });
@@ -30,17 +32,28 @@ export default function DeviceGrant() {
     try { setDone((await api<{ expiresAt: string }>(`/admin/users/${picked.id}/device-grant`, { body: {} })).expiresAt); }
     catch (e) { setFormError(errorMessage(e)); } finally { setBusy(false); }
   };
+  const stop = async () => {
+    if (!picked) return;
+    if (!confirmStop) { setConfirmStop(true); return; } // second tap confirms
+    setBusy(true); setFormError(undefined);
+    try { await api(`/admin/users/${picked.id}/stop-access`, { body: {} }); setStopped(true); setConfirmStop(false); }
+    catch (e) { setFormError(errorMessage(e)); } finally { setBusy(false); }
+  };
+  const reset = () => { setPicked(undefined); setDone(undefined); setStopped(false); setConfirmStop(false); };
   if (picked) {
     return (
       <Screen footer={<>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}
         {!done ? <Button label="اسمح بجهاز جديد" icon="approve" onPress={grant} busy={busy} testID="device-grant-issue" /> : null}
-        <Button variant="text" label={done ? 'تم' : 'رجوع'} onPress={() => { setPicked(undefined); setDone(undefined); }} /></>}>
+        {!done && !stopped ? <Button variant="secondary" icon="block" label={confirmStop ? 'اضغط مرة أخرى للتأكيد' : 'إيقاف الدخول على كل الأجهزة'} onPress={stop} busy={busy} testID="device-grant-stop" /> : null}
+        <Button variant="text" label={done || stopped ? 'تم' : 'رجوع'} onPress={reset} /></>}>
         <Card style={{ gap: space.xs }}>
           <Text variant="label">{picked.fullName ?? 'بدون اسم'}</Text>
           <Text color="muted">{ltr(picked.phone)}</Text>
         </Card>
-        {!done ? (
-          <Notice icon="phone" text="اتصل بصاحب الحساب على هذا الرقم وتأكد أنه هو، ثم اسمح. سيدخل مرة واحدة بكتابة رقمه فقط، خلال ٣٠ دقيقة." />
+        {stopped ? (
+          <Notice icon="lock" text="أُوقف الدخول: خرج الحساب من كل الأجهزة خلال دقائق، وتوقف الدخول بالأسئلة لهذا الرقم. حين تتأكد من صاحب الحساب بمكالمة، اسمح له بجهاز جديد." />
+        ) : !done ? (
+          <Notice icon="phone" text="اتصل بصاحب الحساب على هذا الرقم وتأكد أنه هو، ثم اسمح. سيدخل مرة واحدة بكتابة رقمه فقط، خلال ٣٠ دقيقة. وإن دخل غيره إلى حسابه فأوقف الدخول أولًا." />
         ) : (
           <Notice icon="approve" text={`تم. اطلب منه الآن أن يفتح التطبيق ويكتب رقمه. صالح لمرة واحدة حتى ${formatWhen(done)}.`} />
         )}

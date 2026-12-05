@@ -102,6 +102,25 @@ describe('login by registry questions (DESIGN D42)', () => {
     expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(409); // single use
     expect((await qlogin(m.phone, right)).status).toBe(200); // lock lifted
   });
+  it('without a national ID on record, birth date + mother + spouse are not enough (all visible to relatives)', async () => {
+    // p-c1: born 2015, mother «زوجة أولى»; give him a spouse so three facts exist, none of them the ID.
+    await env.DB.prepare(`INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('m-test-c1', 'p-c1', 'p-c2', 'active')`).run();
+    const m = await makeUser('member', { branchId: B1, personId: 'p-c1' });
+    expect((await qlogin(m.phone, { birthDate: '1/1/2015', motherName: 'زوجة', spouseName: 'طفلة' })).status).toBe(400);
+    await env.DB.prepare(`DELETE FROM marriages WHERE id = 'm-test-c1'`).run();
+  });
+  it('the rep can stop access: every session ends and question login stops until a new grant', async () => {
+    const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    const intruder = await qlogin(m.phone, right);
+    const rep = await makeUser('branch_rep', { branchId: B1 });
+    expect((await api(`/admin/users/${m.userId}/stop-access`, { token: rep.token, body: {} })).status).toBe(200);
+    expect((await api('/auth/refresh', { body: { refreshToken: intruder.json.tokens.refreshToken } })).status).toBe(401);
+    expect((await qlogin(m.phone, right)).status).toBe(429);
+    await api(`/admin/users/${m.userId}/device-grant`, { token: rep.token, body: {} });
+    expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(200);
+    const other = await makeUser('member', { branchId: B2 });
+    expect((await api(`/admin/users/${other.userId}/stop-access`, { token: rep.token, body: {} })).status).toBe(403);
+  });
   it('fewer than 3 facts on record is not enough, even with right answers', async () => {
     const m = await makeUser('member', { branchId: B1, personId: 'p-w2' }); // birth date + spouse only
     expect((await qlogin(m.phone, { birthDate: '1/1/1990', spouseName: 'أب' })).status).toBe(400);

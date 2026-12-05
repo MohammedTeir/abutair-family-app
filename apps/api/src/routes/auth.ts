@@ -80,7 +80,7 @@ function loginAnswerOk(key: LoginQuestionKey, expected: string[], answer: string
 async function signInNotice(c: { env: AppEnv["Bindings"]; executionCtx: { waitUntil(p: Promise<unknown>): void } }, userId: string, action: string) {
   await audit(c.env, userId, action, 'user', userId);
   await notifyUsers(c.env, (p) => c.executionCtx.waitUntil(p), { sql: 'SELECT ? AS id', params: [userId] },
-    { title: 'دخول من جهاز جديد', body: 'دخل أحدهم إلى حسابك من جهاز جديد. إن لم تكن أنت فتواصل مع مندوب فرعك فورًا ليوقف الدخول.', kind: 'security', refId: null });
+    { title: 'دخول من جهاز جديد', body: 'دخل أحدهم إلى حسابك من جهاز جديد. إن لم تكن أنت فاتصل بمندوب فرعك فورًا ليوقف الدخول على كل الأجهزة.', kind: 'security', refId: null });
 }
 
 export const auth = new Hono<AppEnv>()
@@ -116,13 +116,14 @@ export const auth = new Hono<AppEnv>()
     await rateLimit(c, `q-login:${phone}`);
     await ipLimit(c, 'q-login');
     const g = await first<{ failures: number; locked_until: string | null }>(c.env, 'SELECT failures, locked_until FROM otp_guard WHERE phone = ?', phone);
-    if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'أُوقفت المحاولات لهذا الرقم ٢٤ ساعة. اطلب من مندوب فرعك «السماح بجهاز جديد»');
+    if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'أُوقف الدخول بالأسئلة لهذا الرقم مؤقتًا. اطلب من مندوب فرعك «السماح بجهاز جديد»');
     const user = await first<{ id: string; role: Role; person_id: string | null }>(c.env, `SELECT id, role, person_id FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL`, phone);
     let ok = false;
     if (user?.person_id && (user.role === 'member' || user.role === 'head')) {
       const facts = await loginFacts(c.env, user.person_id);
       const keys = Object.keys(facts) as LoginQuestionKey[];
-      ok = keys.length >= LOGIN_MIN_FACTS && keys.every((k) => loginAnswerOk(k, facts[k]!, answers[k]));
+      // The ID digits are required: mother and spouse names show in the family tree to every member, and relatives know birth dates.
+      ok = !!facts.nationalIdLast4 && keys.length >= LOGIN_MIN_FACTS && keys.every((k) => loginAnswerOk(k, facts[k]!, answers[k]));
     }
     if (!ok) {
       const failures = (g?.failures ?? 0) + 1;

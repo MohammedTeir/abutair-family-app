@@ -415,6 +415,21 @@ export const admin = new Hono<AppEnv>()
     ]);
     return c.json({ expiresAt }, 201);
   })
+  .post('/users/:id/stop-access', async (c) => {
+    // "Someone else got into my account" (D42): signs the account out everywhere and stops question login for its number
+    // until the rep calls the real owner and allows a new device. Same permission as the grant.
+    const a = c.get('actor'); const id = c.req.param('id');
+    const t = await first<{ role: Role; branch_id: string | null; phone: string }>(c.env, `SELECT role, branch_id, phone FROM users WHERE id = ? AND status = 'active' AND deleted_at IS NULL`, id);
+    if (!t) throw notFound('الحساب غير موجود أو غير فعّال');
+    if (!canGrantDevice(a, { role: t.role, branchId: t.branch_id })) throw forbidden();
+    await c.env.DB.batch([
+      stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), id),
+      stmt(c.env, 'DELETE FROM device_grants WHERE user_id = ?', id),
+      stmt(c.env, `INSERT INTO otp_guard (phone, failures, locked_until) VALUES (?, 0, '9999-12-31T00:00:00Z') ON CONFLICT(phone) DO UPDATE SET failures = 0, locked_until = excluded.locked_until`, t.phone),
+      auditStmt(c.env, a.userId, 'user.stop_access', 'user', id),
+    ]);
+    return c.json({ ok: true });
+  })
   // ---------- chat reports (App Store 1.2: act on objectionable content) ----------
   .get('/reports', async (c) => {
     if (!canModerate(c.get('actor'))) throw forbidden();
