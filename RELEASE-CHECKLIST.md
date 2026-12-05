@@ -1,0 +1,42 @@
+# Store readiness checklist
+
+Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in code, needs a device or account to confirm · ⬜ not done (needs the owner).
+
+**Before Phase 5:** re-read the current App Store Review Guidelines and Google Play policies (rule 3). Nothing below has been checked against this month's versions yet.
+
+## Accounts and identity
+- ⬜ Apple Developer account (organization or individual) and Google Play Console account: owner
+- ⬜ Confirm bundle ID `ps.abutair.family` (app.json)
+- ✅ Family logo applied at all sizes from a 1254 px source (D19)
+- ⬜ Apple: request **Unlisted App distribution** (a private family app may be rejected as "not for the general public" otherwise)
+
+## Policy items in the app
+- ✅ In-app account deletion: Account → حذف الحساب, explains what is deleted and what the family registry keeps (API test covers it)
+- ✅ No third-party social login, so Sign in with Apple is not required (phone OTP only)
+- ✅ No digital goods sold, so no IAP. Sponsorship amounts are records only; no money moves through the app
+- ✅ Permissions asked only when needed: notifications after the first announcement is opened; no location, contacts, camera, microphone or photos (blocked in app.json on Android)
+- ✅ Chat safety (Guideline 1.2): users report and block from a message; the high committee gets a push, reviews reports in Admin → بلاغات المحادثات, and can remove the message or block the sender (4 API tests)
+- 🟡 Privacy labels: data collected = phone number, name, family relations, messages; no tracking, no ads, no analytics SDK. Fill in App Store Privacy and Play Data Safety from this list
+- ⬜ **Privacy policy URL** (required by both stores; placeholder shown in the app today)
+- ⬜ **Support URL / contact**
+
+## Backend (Cloudflare)
+- ⬜ Cloudflare account, Workers Paid plan (Durable Objects), D1 database, KV namespace: owner
+- ⬜ Secrets set with `wrangler secret put` (`JWT_SECRET`, `ID_ENC_KEY`, Twilio). Never through chat
+- ⬜ Twilio Verify account; **test SMS delivery to Jawwal and Ooredoo numbers from Gaza**; WhatsApp channel as plan B
+- ✅ `OTP_DEV_CODE` is refused when `APP_ENV=production` (API test)
+- ✅ HTTPS only in production; secure headers; rate limits on OTP and join
+- ⬜ Back up the encryption key `ID_ENC_KEY` somewhere safe offline: losing it makes stored ID numbers unreadable
+
+## Quality
+- ✅ API: 29 tests (auth, every role, census rules, encryption, chat, moderation, deletion, CSV injection); shared rules: 24 tests
+- ✅ App: typecheck, lint, 11 unit tests (token storage, refresh, offline queue, inline errors, badges)
+- ✅ Screens rendered in a browser at 3 sizes, light and dark, 0 console errors (`design/screens/`)
+- ✅ No secret values in the built JavaScript; `.dev.vars` git-ignored
+- 🟡 Maestro flows written and syntax-checked (`apps/mobile/.maestro`); **not run**: needs an emulator or phone
+- ⬜ Run on a real Android phone (preview APK) and an iPhone (TestFlight): RTL headers, push, Keychain, share sheet, TalkBack/VoiceOver
+- ⬜ Sentry DSN (optional) for crash reports
+
+## Data
+- ⬜ PostgreSQL import script: owner shares the **schema only** plus a few fake rows; the real import is run by the owner
+- ⬜ Remove nothing from production by hand; the seed file is local only

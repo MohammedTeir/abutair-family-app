@@ -1,0 +1,11 @@
+appId: ps.abutair.family
+name: Account deletion is reachable in-app and guarded by typing the confirmation word
+# Does NOT complete the deletion. Run with a throwaway local account only.
+---
+- launchApp
+- tapOn: { id: "home-avatar" }
+- assertVisible: "الحساب"
+- tapOn: "حذف الحساب"
+- assertVisible: "ما يُحذف فورًا"
+- tapOn: "حذف حسابي نهائيًا"
+- assertVisible: ".*اكتب «احذف».*"

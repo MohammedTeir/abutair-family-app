@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { RequestRow } from '@abutair/shared';
+import { Screen } from '@/components/screen';
+import { Text } from '@/components/text';
+import { Button } from '@/components/button';
+import { Card, EmptyState, ErrorState, SkeletonList } from '@/components/ui';
+import { toast } from '@/components/toast';
+import { api, errorMessage } from '@/lib/api';
+import { relativeTime } from '@/lib/format';
+import { space } from '@/theme';
+
+function describe(r: RequestRow): string | null {
+  const p = r.payload as Record<string, string | null> | undefined;
+  if (!p) return null;
+  if (r.kind === 'add_newborn') return `${p.fullName} · ${p.gender === 'f' ? 'أنثى' : 'ذكر'} · ${p.birthDate}`;
+  if (r.kind === 'record_death') return `${p.vitalStatus === 'martyr' ? 'شهيد' : 'متوفى'} · ${p.deathDate}`;
+  if (r.kind === 'marriage') return `الزوجة: ${p.wifeName}${p.startDate ? ` · ${p.startDate}` : ''}`;
+  return null;
+}
+
+export default function Requests() {
+  const qc = useQueryClient(); const [busy, setBusy] = useState<string>();
+  const q = useQuery({ queryKey: ['admin', 'requests'], queryFn: () => api<RequestRow[]>('/admin/requests') });
+  const decide = async (r: RequestRow, decision: 'approve' | 'reject') => {
+    setBusy(r.id + decision);
+    try {
+      await api(`/admin/requests/${r.type}/${r.id}/decide`, { body: { decision } });
+      qc.setQueryData<RequestRow[]>(['admin', 'requests'], (old) => old?.filter((x) => x.id !== r.id));
+      qc.invalidateQueries({ queryKey: ['admin'] }); qc.invalidateQueries({ queryKey: ['branch-households'] });
+      toast(decision === 'approve' ? 'تمت الموافقة' : 'تم الرفض');
+    } catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(undefined); }
+  };
+  return (
+    <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
+      {q.isLoading ? <SkeletonList /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+        : q.data!.length === 0 ? <EmptyState icon="approve" title="لا طلبات بانتظارك" body="تظهر هنا طلبات الانضمام وطلبات تعديل السجل." />
+        : q.data!.map((r) => (
+          <Card key={r.id} style={{ gap: space.xs }}>
+            <Text variant="heading">{r.title}</Text>
+            <Text color="muted">{r.subtitle}</Text>
+            {describe(r) ? <Text>{describe(r)}</Text> : null}
+            <Text variant="caption" color="muted">{r.branchName} · {relativeTime(r.createdAt)}</Text>
+            <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+              <View style={{ flex: 1 }}><Button label="موافقة" icon="approve" haptic onPress={() => decide(r, 'approve')} busy={busy === r.id + 'approve'} disabled={!!busy} /></View>
+              <View style={{ flex: 1 }}><Button label="رفض" icon="reject" variant="secondary" onPress={() => decide(r, 'reject')} busy={busy === r.id + 'reject'} disabled={!!busy} /></View>
+            </View>
+          </Card>
+        ))}
+    </Screen>
+  );
+}

@@ -1,0 +1,12 @@
+-- LOCAL DEVELOPMENT ONLY. Fake demo data so the app has something to show on a developer machine.
+-- Never run against production (`npm run db:seed:local` targets the local D1 only).
+INSERT OR IGNORE INTO branches (id, name) VALUES ('demo-b1', 'فرع تجريبي ١'), ('demo-b2', 'فرع تجريبي ٢');
+INSERT OR IGNORE INTO persons (id, full_name, gender, birth_date, vital_status, death_date) VALUES ('demo-f1', 'اسم تجريبي (أب)', 'm', '1980-01-01', 'martyr', '2024-05-01');
+INSERT OR IGNORE INTO persons (id, full_name, gender, birth_date, is_family_member) VALUES ('demo-w1', 'اسم تجريبي (زوجة ١)', 'f', '1984-01-01', 0), ('demo-w2', 'اسم تجريبي (زوجة ٢)', 'f', '1990-01-01', 0);
+INSERT OR IGNORE INTO persons (id, full_name, gender, birth_date, father_id, mother_id) VALUES ('demo-c1', 'اسم تجريبي (ابن)', 'm', '2015-01-01', 'demo-f1', 'demo-w1'), ('demo-c2', 'اسم تجريبي (ابنة)', 'f', '2018-06-01', 'demo-f1', 'demo-w2');
+INSERT OR IGNORE INTO households (id, branch_id, head_person_id) VALUES ('demo-h1', 'demo-b1', 'demo-f1');
+INSERT OR IGNORE INTO houses (id, household_id, mother_person_id) VALUES ('demo-ho1', 'demo-h1', 'demo-w1'), ('demo-ho2', 'demo-h1', 'demo-w2');
+INSERT OR IGNORE INTO household_members (person_id, household_id, house_id, relation) VALUES ('demo-f1','demo-h1',NULL,'head'), ('demo-w1','demo-h1','demo-ho1','wife'), ('demo-w2','demo-h1','demo-ho2','wife'), ('demo-c1','demo-h1','demo-ho1','child'), ('demo-c2','demo-h1','demo-ho2','child');
+INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('demo-m1','demo-f1','demo-w1','widowed'), ('demo-m2','demo-f1','demo-w2','widowed');
+-- Make the first developer phone an admin after signing in once with OTP_DEV_CODE:
+-- npx wrangler d1 execute abutair --local --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970590000000'"

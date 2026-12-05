@@ -1,0 +1,30 @@
+{
+  "name": "@abutair/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply abutair --local",
+    "db:migrate:remote": "wrangler d1 migrations apply abutair --remote",
+    "db:seed:local": "wrangler d1 execute abutair --local --file=scripts/seed-local.sql"
+  },
+  "dependencies": {
+    "@abutair/shared": "*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.171.0"
+  }
+}

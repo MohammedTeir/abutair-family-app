@@ -1,0 +1,11 @@
+appId: ps.abutair.family
+name: A wrong code shows an error under the field (uses a fake local number, never a real account)
+---
+- launchApp: { clearState: true }
+- tapOn: { id: "welcome-skip" }
+- tapOn: { id: "phone-input" }
+- inputText: "0592222222"
+- tapOn: { id: "phone-submit" }
+- tapOn: { id: "otp-input" }
+- inputText: "000001"
+- assertVisible: ".*الرمز غير صحيح.*"

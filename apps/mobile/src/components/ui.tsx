@@ -1,0 +1,152 @@
+import { type ReactNode, useEffect } from 'react';
+import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, ScrollView } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { Text } from './text';
+import { Icon, type IconName } from './icon';
+import { Button } from './button';
+import { useTheme } from '@/hooks/use-theme';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
+import { MIN_TOUCH, radius, space } from '@/theme';
+
+export function Card({ children, style, onPress, label, tone = 'surface' }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; label?: string; tone?: 'surface' | 'container' }) {
+  const { c } = useTheme();
+  const s = [styles.card, { backgroundColor: tone === 'container' ? c.primaryContainer : c.surface, borderColor: tone === 'container' ? 'transparent' : c.hairline }, style];
+  if (!onPress) return <View style={s}>{children}</View>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>{children}</Pressable>;
+}
+
+const BADGE: Record<string, { icon: IconName; label: string; color: 'text' | 'warning' | 'accent' | 'primary' | 'muted' }> = {
+  orphan: { icon: 'orphan', label: 'يتيم', color: 'warning' },
+  orphan_both: { icon: 'orphan', label: 'فاقد الأبوين', color: 'warning' },
+  orphan_mother: { icon: 'orphan', label: 'فاقد الأم', color: 'muted' },
+  widow: { icon: 'widow', label: 'أرملة', color: 'text' },
+  martyr: { icon: 'martyr', label: 'شهيد', color: 'text' },
+  deceased: { icon: 'deceased', label: 'متوفى', color: 'text' },
+  sponsored: { icon: 'sponsored', label: 'مكفول', color: 'primary' },
+  unsponsored: { icon: 'unsponsored', label: 'غير مكفول', color: 'accent' },
+  outside: { icon: 'branch', label: 'من خارج العائلة', color: 'muted' },
+  adminOnly: { icon: 'lock', label: 'للمشرفين فقط', color: 'muted' },
+};
+export type BadgeKind = keyof typeof BADGE;
+/** Status badge: always icon + word (never colour alone). */
+export function Badge({ kind, text }: { kind: BadgeKind; text?: string }) {
+  const { c } = useTheme(); const b = BADGE[kind];
+  return (
+    <View style={[styles.badge, { borderColor: c[b.color] }]} accessible accessibilityLabel={text ?? b.label}>
+      <Icon name={b.icon} size={16} color={c[b.color]} />
+      <Text variant="caption" style={{ color: c[b.color], fontFamily: 'IBMPlexSansArabic_500Medium' }}>{text ?? b.label}</Text>
+    </View>
+  );
+}
+
+export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!selected }} accessibilityLabel={label} onPress={onPress} hitSlop={6}
+      style={[styles.chip, { backgroundColor: selected ? c.primary : 'transparent', borderColor: selected ? c.primary : c.border }]}>
+      <Text variant="label" style={{ color: selected ? c.onPrimary : c.text }}>{label}</Text>
+    </Pressable>
+  );
+}
+export function ChipRow({ children }: { children: ReactNode }) {
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chipRow}>{children}</ScrollView>;
+}
+
+export function Skeleton({ width = '100%', height = 14, style }: { width?: number | `${number}%`; height?: number; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme(); const reduce = useReduceMotion();
+  const o = useSharedValue(1);
+  useEffect(() => { if (!reduce) o.value = withRepeat(withTiming(0.5, { duration: 700 }), -1, true); }, [reduce, o]);
+  const a = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.View style={[{ width, height, borderRadius: 6, backgroundColor: c.skeleton }, a, style]} />;
+}
+/** Skeleton shaped like a list of cards (title + meta). */
+export function SkeletonList({ count = 4, label = 'جارٍ التحميل' }: { count?: number; label?: string }) {
+  return (
+    <View accessible accessibilityLabel={label} accessibilityRole="progressbar" style={{ gap: space.md }}>
+      {Array.from({ length: count }).map((_, i) => (
+        <Card key={i}><Skeleton width="30%" height={12} /><Skeleton width="80%" height={16} style={{ marginTop: 10 }} /><Skeleton width="45%" height={12} style={{ marginTop: 10 }} /></Card>
+      ))}
+    </View>
+  );
+}
+
+export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: { label: string; onPress: () => void } }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.state} accessible={!action} accessibilityLabel={`${title}. ${body ?? ''}`}>
+      <Icon name={icon} size={48} color={c.muted} />
+      <Text variant="heading" align="center">{title}</Text>
+      {body ? <Text color="muted" align="center">{body}</Text> : null}
+      {action ? <Button label={action.label} onPress={action.onPress} variant="secondary" /> : null}
+    </View>
+  );
+}
+export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.state}>
+      <Icon name="alert" size={48} color={c.danger} />
+      <Text variant="heading" align="center" accessibilityRole="alert">{message}</Text>
+      <Button label="إعادة المحاولة" icon="retry" onPress={onRetry} variant="secondary" />
+    </View>
+  );
+}
+
+export function ListRow({ title, subtitle, onPress, icon, right, badges, label }: { title: string; subtitle?: string; onPress?: () => void; icon?: IconName; right?: ReactNode; badges?: ReactNode; label?: string }) {
+  const { c } = useTheme();
+  const body = (
+    <View style={styles.row}>
+      {icon ? <View style={[styles.rowIcon, { backgroundColor: c.primaryContainer }]}><Icon name={icon} size={22} color={c.onPrimaryContainer} /></View> : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="heading" numberOfLines={2}>{title}</Text>
+        {subtitle ? <Text variant="caption" color="muted">{subtitle}</Text> : null}
+        {badges ? <View style={styles.badges}>{badges}</View> : null}
+      </View>
+      {right}
+      {onPress ? <Icon name="back" size={18} color={c.muted} /> : null}
+    </View>
+  );
+  if (!onPress) return <View style={[styles.rowWrap, { borderColor: c.hairline }]}>{body}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label ?? [title, subtitle].filter(Boolean).join('، ')} onPress={onPress}
+      style={({ pressed }) => [styles.rowWrap, { borderColor: c.hairline, backgroundColor: pressed ? c.primaryContainer : 'transparent' }]}>
+      {body}
+    </Pressable>
+  );
+}
+export function StatTile({ value, label, tone, onPress }: { value: number | string; label: string; tone?: 'accent' | 'warning'; onPress?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Card onPress={onPress} label={`${label}: ${value}`} style={[styles.stat, tone && { borderColor: c[tone], borderWidth: 1.5 }]}>
+      <Text variant="display" style={tone ? { color: c[tone] } : undefined}>{value}</Text>
+      <Text variant="label" color="muted">{label}</Text>
+    </Card>
+  );
+}
+export function SectionTitle({ children, action }: { children: string; action?: ReactNode }) {
+  return <View style={styles.section}><Text variant="heading" accessibilityRole="header">{children}</Text>{action}</View>;
+}
+export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+  const { c } = useTheme();
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join(' ');
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" style={{ color: c.onPrimaryContainer }}>{initials}</Text></View>;
+}
+export function Notice({ icon = 'lock', text }: { icon?: IconName; text: string }) {
+  const { c } = useTheme();
+  return <View style={[styles.notice, { backgroundColor: c.primaryContainer }]}><Icon name={icon} size={18} color={c.onPrimaryContainer} /><Text variant="caption" style={{ color: c.onPrimaryContainer, flex: 1 }}>{text}</Text></View>;
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: radius.card, borderWidth: 1, padding: space.md },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' },
+  chip: { minHeight: 40, borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: space.md, justifyContent: 'center' },
+  chipRow: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  state: { alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xxl, flexGrow: 1 },
+  rowWrap: { borderBottomWidth: StyleSheet.hairlineWidth, minHeight: MIN_TOUCH + 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs },
+  stat: { flex: 1, minWidth: 140, gap: 2 },
+  section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.lg, marginBottom: space.sm },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.input, padding: space.md },
+});

@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone } from './rules';
+import { canSeeHouseholdDetails, canReadOrphans, canPostAnnouncement, censusScope, type Actor } from './roles';
+
+const T = '2026-12-05';
+describe('ageOn', () => {
+  it('counts birthdays correctly', () => {
+    expect(ageOn('2008-12-05', T)).toBe(18);
+    expect(ageOn('2008-12-06', T)).toBe(17);
+    expect(ageOn('2020-01-01', T)).toBe(6);
+  });
+});
+describe('orphanKind', () => {
+  const base = { birthDate: '2015-03-01', vitalStatus: 'alive' as const, fatherStatus: 'alive' as const, motherStatus: 'alive' as const };
+  it('father lost → father', () => expect(orphanKind({ ...base, fatherStatus: 'martyr' }, T)).toBe('father'));
+  it('both lost → both', () => expect(orphanKind({ ...base, fatherStatus: 'deceased', motherStatus: 'martyr' }, T)).toBe('both'));
+  it('mother only → mother, not counted as orphan', () => {
+    const k = orphanKind({ ...base, motherStatus: 'deceased' }, T);
+    expect(k).toBe('mother'); expect(isOrphan(k)).toBe(false);
+  });
+  it('18 or older → null', () => expect(orphanKind({ ...base, birthDate: '2008-12-05', fatherStatus: 'martyr' }, T)).toBeNull());
+  it('unknown birth date → null', () => expect(orphanKind({ ...base, birthDate: null, fatherStatus: 'martyr' }, T)).toBeNull());
+  it('unknown father → not an orphan', () => expect(orphanKind({ ...base, fatherStatus: null }, T)).toBeNull());
+  it('the child themself deceased → null', () => expect(orphanKind({ ...base, vitalStatus: 'deceased', fatherStatus: 'martyr' }, T)).toBeNull());
+  it('custom max age', () => expect(orphanKind({ ...base, birthDate: '2008-01-01', fatherStatus: 'martyr' }, T, 21)).toBe('father'));
+});
+describe('isWidow', () => {
+  it('husband dead, no new marriage', () => expect(isWidow('f', 'alive', [{ status: 'active', husbandStatus: 'martyr', startDate: null }])).toBe(true));
+  it('remarried', () => expect(isWidow('f', 'alive', [{ status: 'widowed', husbandStatus: 'deceased', startDate: '2010-01-01' }, { status: 'active', husbandStatus: 'alive', startDate: '2020-01-01' }])).toBe(false));
+  it('divorced is not widow', () => expect(isWidow('f', 'alive', [{ status: 'divorced', husbandStatus: 'alive', startDate: null }])).toBe(false));
+  it('men are not widows', () => expect(isWidow('m', 'alive', [{ status: 'widowed', husbandStatus: 'deceased', startDate: null }])).toBe(false));
+});
+describe('sponsorship', () => {
+  it('active window', () => {
+    expect(isSponsoredOn([{ status: 'active', startDate: '2026-01-01', endDate: null }], T)).toBe(true);
+    expect(isSponsoredOn([{ status: 'active', startDate: '2026-01-01', endDate: '2026-11-30' }], T)).toBe(false);
+    expect(isSponsoredOn([{ status: 'ended', startDate: '2026-01-01', endDate: null }], T)).toBe(false);
+    expect(isSponsoredOn([{ status: 'active', startDate: '2027-01-01', endDate: null }], T)).toBe(false);
+  });
+  it('ending soon', () => {
+    expect(endsWithinDays({ status: 'active', startDate: '2026-01-01', endDate: '2026-12-20' }, T, 30)).toBe(true);
+    expect(endsWithinDays({ status: 'active', startDate: '2026-01-01', endDate: '2027-03-01' }, T, 30)).toBe(false);
+  });
+});
+describe('normalizePhone', () => {
+  it('local Jawwal/Ooredoo', () => { expect(normalizePhone('059 123 4567')).toBe('+970591234567'); expect(normalizePhone('0561234567')).toBe('+970561234567'); });
+  it('Arabic-Indic digits', () => expect(normalizePhone('٠٥٩١٢٣٤٥٦٧')).toBe('+970591234567'));
+  it('00 prefix', () => expect(normalizePhone('00972591234567')).toBe('+972591234567'));
+  it('rejects junk', () => { expect(normalizePhone('abc')).toBeNull(); expect(normalizePhone('123')).toBeNull(); });
+});
+describe('roles', () => {
+  const rep: Actor = { userId: 'u', role: 'branch_rep', branchId: 'b1', personId: null };
+  const member: Actor = { userId: 'u', role: 'member', branchId: 'b1', personId: 'p', householdId: 'h1' };
+  it('branch rep sees own branch only', () => { expect(canSeeHouseholdDetails(rep, 'b1')).toBe(true); expect(canSeeHouseholdDetails(rep, 'b2')).toBe(false); });
+  it('member sees own household only', () => { expect(canSeeHouseholdDetails(member, 'b1', 'h1')).toBe(true); expect(canSeeHouseholdDetails(member, 'b1', 'h2')).toBe(false); });
+  it('orphans hidden from members', () => expect(canReadOrphans(member, 'b1')).toBe(false));
+  it('rep posts to own branch, not to all', () => { expect(canPostAnnouncement(rep, 'b1')).toBe(true); expect(canPostAnnouncement(rep, null)).toBe(false); });
+  it('census scope', () => { expect(censusScope(member)).toBeNull(); expect(censusScope(rep)).toBe('branch'); });
+});

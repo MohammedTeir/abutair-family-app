@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FAF7F0;--sf:#FFF;--tx:#1F2119;--mu:#5A5A4E;--pr:#3B5A2B;--op:#FFF;--pc:#E3ECD8;--opc:#1E3313;--ac:#9E4422;--dg:#B3261E;--wn:#7A5200;--bd:#8C8A7C}
+.dark{--bg:#11130E;--sf:#1B1E17;--tx:#ECEBE3;--mu:#A8A699;--pr:#A9C78F;--op:#16260C;--pc:#2C3F20;--opc:#D6E7C6;--ac:#EE9C77;--dg:#F2B8B5;--wn:#E6C068;--bd:#6F6D62}
+*{box-sizing:border-box;margin:0}body{font-family:'IBM Plex Sans Arabic',sans-serif;background:#E9E6DD;color:#1F2119;padding:32px;width:1600px}
+h1{font-size:28px;margin-bottom:4px}h2{font-size:18px;margin:28px 0 12px}.note{color:#5A5A4E;font-size:14px}
+.sw{display:flex;gap:10px;flex-wrap:wrap}.s{width:132px;border-radius:12px;overflow:hidden;border:1px solid #8C8A7C;font-size:12px;background:#fff}.s div:first-child{height:56px}.s div:last-child{padding:6px 8px;line-height:1.5}
+.row{display:flex;gap:28px;align-items:flex-start}
+.ph{width:300px;height:620px;border-radius:36px;border:10px solid #2a2a26;background:var(--bg);color:var(--tx);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.hd{padding:18px 16px 8px;display:flex;justify-content:space-between;align-items:center}.hd b{font-size:22px}.av{width:36px;height:36px;border-radius:50%;background:var(--pc);color:var(--opc);display:grid;place-items:center;font-weight:700;font-size:13px}
+.chips{display:flex;gap:6px;padding:0 16px 10px;overflow:hidden}.chip{border:1px solid var(--bd);border-radius:99px;padding:4px 12px;font-size:13px;white-space:nowrap;color:var(--tx)}.chip.on{background:var(--pr);color:var(--op);border-color:var(--pr)}
+.body{flex:1;padding:0 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.card{background:var(--sf);border:1px solid color-mix(in srgb,var(--bd) 45%,transparent);border-radius:12px;padding:12px}
+.card h4{font-size:16px;font-weight:500;margin:4px 0 2px}.meta{font-size:13px;color:var(--mu)}
+.badge{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:500;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.admin{background:var(--pc);color:var(--opc);border:0}
+.tabs{display:flex;justify-content:space-around;border-top:1px solid color-mix(in srgb,var(--bd) 45%,transparent);background:var(--sf);padding:8px 0 14px;font-size:11px;color:var(--mu)}.tabs span{display:flex;flex-direction:column;align-items:center;gap:2px}.tabs .on{color:var(--pr);font-weight:700}.ic{width:22px;height:22px;border-radius:6px;background:currentColor;opacity:.85}
+.fab{position:absolute;left:16px;bottom:78px;background:var(--pr);color:var(--op);border-radius:16px;padding:12px 16px;font-weight:500;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{background:var(--sf);border-radius:12px;padding:10px;border:1px solid color-mix(in srgb,var(--bd) 45%,transparent)}.stat b{font-size:26px;display:block;color:var(--tx)}
+.skel{height:12px;border-radius:6px;background:color-mix(in srgb,var(--bd) 30%,transparent);margin:6px 0}
+.cap{font-size:13px;color:#5A5A4E;margin-top:8px;text-align:center;width:300px}
+.type div{margin:4px 0}
+</style></head><body>
+<h1>عائلة أبو طير — معاينة الهوية (المرحلة 1)</h1>
+<p class="note">كل النصوص والأرقام في الشاشات أدناه <b>توضيحية للتصميم فقط</b> وليست بيانات حقيقية.</p>
+<h2>الألوان (فاتح / داكن)</h2>
+<div class="sw" id="sw"></div>
+<h2>الخط: IBM Plex Sans Arabic</h2>
+<div class="type">
+<div style="font-size:28px;font-weight:700">عرض ٢٨ — إجمالي الأسر</div>
+<div style="font-size:22px;font-weight:700">عنوان ٢٢ — الإعلانات</div>
+<div style="font-size:18px;font-weight:500">ترويسة ١٨ — فرع توضيحي</div>
+<div style="font-size:16px">نص ١٦ — يرى هذه البيانات المشرفون فقط، ولا نجمع أي موقع.</div>
+<div style="font-size:14px;font-weight:500">تسمية ١٤ — إعادة المحاولة</div>
+<div style="font-size:13px;color:#5A5A4E">توضيح ١٣ — منذ ساعتين</div>
+</div>
+<h2>شاشات أولية</h2>
+<div class="row">
+<div><div class="ph">
+ <div class="hd"><b>الإعلانات</b><div class="av">أ ط</div></div>
+ <div class="chips"><span class="chip on">الكل</span><span class="chip">وفيات</span><span class="chip">أفراح</span><span class="chip">اجتماعات</span></div>
+ <div class="body">
+  <div class="card admin"><h4>لوحة الحصر ←</h4><div class="meta" style="color:inherit">للمشرفين فقط</div></div>
+  <div class="card"><span class="badge" style="color:var(--tx)">▮ وفاة</span><h4>عنوان إعلان توضيحي</h4><div class="meta">فرع توضيحي · منذ ساعة</div></div>
+  <div class="card"><span class="badge" style="color:var(--ac)">✦ فرح</span><h4>عنوان إعلان توضيحي</h4><div class="meta">كل العائلة · أمس</div></div>
+  <div class="card"><div class="skel" style="width:30%"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:50%"></div></div>
+ </div>
+ <div class="fab">+ إعلان جديد</div>
+ <div class="tabs"><span class="on"><i class="ic"></i>الرئيسية</span><span><i class="ic"></i>المحادثات</span><span><i class="ic"></i>العائلة</span><span><i class="ic"></i>أسرتي</span><span><i class="ic"></i>الإدارة</span></div>
+</div><div class="cap">الرئيسية · فاتح (مع هيكل تحميل)</div></div>
+
+<div><div class="ph dark">
+ <div class="hd"><b>أسرتي</b><div class="av">أ ط</div></div>
+ <div class="body">
+  <div class="meta">فرع توضيحي · رب الأسرة: اسم توضيحي</div>
+  <div class="card"><h4>بيت الزوجة الأولى</h4><div class="meta">اسم الأم · ٣ أبناء</div>
+   <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><span class="badge" style="color:var(--pr)">● ابن</span><span class="badge" style="color:var(--wn)">◆ يتيم</span></div></div>
+  <div class="card"><h4>بيت الزوجة الثانية</h4><div class="meta">اسم الأم · ابنان</div>
+   <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><span class="badge" style="color:var(--tx)">▮ أرملة</span><span class="badge" style="color:var(--ac)">○ غير مكفول</span></div></div>
+  <div class="card"><h4>طلب تعديل</h4><div class="meta">تسجيل مولود أو وفاة يُرسل لمندوب الفرع للموافقة</div></div>
+ </div>
+ <div class="tabs"><span><i class="ic"></i>الرئيسية</span><span><i class="ic"></i>المحادثات</span><span><i class="ic"></i>العائلة</span><span class="on"><i class="ic"></i>أسرتي</span><span><i class="ic"></i>الإدارة</span></div>
+</div><div class="cap">أسرتي · داكن (تعدد زوجات + شارات بأيقونة وكلمة)</div></div>
+
+<div><div class="ph">
+ <div class="hd"><b>لوحة الحصر</b><div class="av">أ ط</div></div>
+ <div class="chips"><span class="chip on">كل الفروع</span><span class="chip">فرع ١</span><span class="chip">فرع ٢</span></div>
+ <div class="body">
+  <div class="grid">
+   <div class="stat"><b>—</b><span class="meta">الأسر</span></div><div class="stat"><b>—</b><span class="meta">الأفراد</span></div>
+   <div class="stat"><b>—</b><span class="meta">الأرامل</span></div><div class="stat"><b>—</b><span class="meta">الأيتام</span></div>
+  </div>
+  <div class="card" style="border-color:var(--ac)"><h4 style="color:var(--ac)">○ أيتام غير مكفولين: —</h4><div class="meta">اضغط لعرض القائمة</div></div>
+  <div class="card"><h4>كفالات تنتهي خلال ٣٠ يومًا: —</h4><div class="meta">تظهر الأرقام بعد استيراد قاعدة البيانات</div></div>
+ </div>
+ <div class="tabs"><span><i class="ic"></i>الرئيسية</span><span><i class="ic"></i>المحادثات</span><span><i class="ic"></i>العائلة</span><span><i class="ic"></i>أسرتي</span><span class="on"><i class="ic"></i>الإدارة</span></div>
+</div><div class="cap">لوحة الحصر · فاتح (حالة فارغة صادقة قبل الاستيراد)</div></div>
+</div>
+<script>
+const L={bg:'#FAF7F0',surface:'#FFFFFF',text:'#1F2119',muted:'#5A5A4E',primary:'#3B5A2B',container:'#E3ECD8',accent:'#9E4422',danger:'#B3261E',warning:'#7A5200'};
+const D={bg:'#11130E',surface:'#1B1E17',text:'#ECEBE3',muted:'#A8A699',primary:'#A9C78F',container:'#2C3F20',accent:'#EE9C77',danger:'#F2B8B5',warning:'#E6C068'};
+document.getElementById('sw').innerHTML=Object.keys(L).map(k=>`<div class="s"><div style="background:linear-gradient(90deg,${D[k]} 50%,${L[k]} 50%)"></div><div><b>${k}</b><br>${L[k]} / ${D[k]}</div></div>`).join('');
+</script></body></html>

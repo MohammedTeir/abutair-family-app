@@ -1,0 +1,4 @@
+# Local development only. Copy to .dev.vars (git-ignored). Never use these values in production.
+JWT_SECRET=dev-only-change-me-dev-only-change-me-0000
+ID_ENC_KEY=ZGV2LW9ubHkta2V5LWRldi1vbmx5LWtleS0wMDAwMDA=
+OTP_DEV_CODE=246810

@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "abutair-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "vars": { "APP_ENV": "development", "ORPHAN_MAX_AGE": "18" },
+  // Replace database_id / KV id with the ids printed by `wrangler d1 create` / `wrangler kv namespace create` (README §8).
+  "d1_databases": [{ "binding": "DB", "database_name": "abutair", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+  
+  "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatRoom"] }],
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  "env": {
+    "production": {
+      "vars": { "APP_ENV": "production", "ORPHAN_MAX_AGE": "18" },
+      "d1_databases": [{ "binding": "DB", "database_name": "abutair", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+      
+      "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
+      "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }]
+    }
+  }
+}

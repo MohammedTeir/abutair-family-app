@@ -1,0 +1,4 @@
+# Run against a DEVELOPMENT build pointed at a LOCAL or STAGING API only (rule 5: never production, never real accounts).
+#   maestro test .maestro -e OTP_CODE=<the dev code from apps/api/.dev.vars> -e PHONE=0591111111
+flows:
+  - "*.yaml"

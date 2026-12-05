@@ -1,0 +1,100 @@
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { Pressable, View, StyleSheet } from 'react-native';
+import { router, useNavigation } from 'expo-router';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { FlashList } from '@shopify/flash-list';
+import { canPostAnnouncement, type Announcement, type RequestRow } from '@abutair/shared';
+import { Text } from '@/components/text';
+import { Icon } from '@/components/icon';
+import { Card, Chip, ChipRow, EmptyState, ErrorState, SkeletonList, Avatar } from '@/components/ui';
+import { OfflineBanner, useContentWidth } from '@/components/screen';
+import { api, errorMessage } from '@/lib/api';
+import { ANN } from '@/lib/labels';
+import { relativeTime } from '@/lib/format';
+import { useMe } from '@/hooks/use-me';
+import { useTheme } from '@/hooks/use-theme';
+import { space, MIN_TOUCH } from '@/theme';
+
+const FILTERS: { key: string | null; label: string }[] = [{ key: null, label: 'الكل' }, { key: 'death', label: 'وفيات' }, { key: 'wedding', label: 'أفراح' }, { key: 'meeting', label: 'اجتماعات' }, { key: 'alert', label: 'تنبيهات' }];
+
+export default function Home() {
+  const { c } = useTheme(); const { me, isAdmin } = useMe(); const nav = useNavigation(); const { maxWidth } = useContentWidth();
+  const [kind, setKind] = useState<string | null>(null);
+  const q = useInfiniteQuery({
+    queryKey: ['announcements', kind],
+    queryFn: ({ pageParam }) => api<Announcement[]>(`/announcements?${new URLSearchParams({ ...(kind ? { kind } : {}), ...(pageParam ? { before: pageParam } : {}) })}`),
+    initialPageParam: '' as string,
+    getNextPageParam: (last) => (last.length === 30 ? last[last.length - 1].createdAt : undefined),
+  });
+  const requests = useQuery({ queryKey: ['admin', 'requests'], queryFn: () => api<RequestRow[]>('/admin/requests'), enabled: isAdmin && me?.role !== 'orphans_committee' });
+  const items = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
+  const canPost = !!me && (canPostAnnouncement({ userId: me.id, role: me.role, branchId: me.branchId, personId: me.personId }, me.branchId) || me.role === 'high_committee');
+  useLayoutEffect(() => {
+    nav.setOptions({ headerRight: () => (
+      <Pressable accessibilityRole="button" accessibilityLabel="الحساب والإعدادات" testID="home-avatar" onPress={() => router.push('/account')} hitSlop={8} style={{ marginHorizontal: space.lg, minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+        <Avatar name={me?.fullName ?? 'أ ط'} size={36} />
+      </Pressable>
+    ) });
+  }, [nav, me?.fullName]);
+
+  const header = (
+    <View style={{ gap: space.md, paddingBottom: space.md }}>
+      <View style={{ marginHorizontal: -space.lg }}><ChipRow>{FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={kind === f.key} onPress={() => setKind(f.key)} />)}</ChipRow></View>
+      {isAdmin ? (
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Card tone="container" style={{ flex: 1 }} onPress={() => router.push('/admin')} label="لوحة الحصر">
+            <Icon name="census" color={c.onPrimaryContainer} /><Text variant="heading" style={{ color: c.onPrimaryContainer }}>لوحة الحصر</Text>
+          </Card>
+          {requests.data ? (
+            <Card tone="container" style={{ flex: 1 }} onPress={() => router.push('/admin/requests')} label={`الطلبات: ${requests.data.length}`}>
+              <Icon name="approve" color={c.onPrimaryContainer} /><Text variant="heading" style={{ color: c.onPrimaryContainer }}>الطلبات ({requests.data.length})</Text>
+            </Card>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <OfflineBanner />
+      {q.isLoading ? <View style={{ padding: space.lg }}>{header}<SkeletonList /></View>
+        : q.isError && !items.length ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+        : (
+          <FlashList
+            data={items}
+            keyExtractor={(a) => a.id}
+            ListHeaderComponent={header}
+            contentContainerStyle={{ padding: space.lg, paddingBottom: 120 }}
+            ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
+            onRefresh={() => q.refetch()} refreshing={q.isRefetching && !q.isFetchingNextPage}
+            onEndReached={() => q.hasNextPage && q.fetchNextPage()}
+            ListEmptyComponent={<EmptyState icon="announce" title="لا توجد إعلانات بعد" body={kind ? 'لا إعلانات من هذا النوع.' : 'ستظهر هنا إعلانات العائلة عند نشرها.'} />}
+            renderItem={({ item }) => <AnnouncementCard a={item} />}
+            style={{ width: '100%', maxWidth, alignSelf: 'center' }}
+          />
+        )}
+      {canPost ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="إعلان جديد" onPress={() => router.push('/announcement/new')} style={[styles.fab, { backgroundColor: c.primary }]}>
+          <Icon name="add" color={c.onPrimary} /><Text variant="label" style={{ color: c.onPrimary }}>إعلان جديد</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function AnnouncementCard({ a }: { a: Announcement }) {
+  const { c } = useTheme(); const k = ANN[a.kind];
+  return (
+    <Card onPress={() => router.push(`/announcement/${a.id}`)} label={`${k.label}: ${a.title}. ${a.branchName ?? 'كل العائلة'}، ${relativeTime(a.createdAt)}`}>
+      <View style={[styles.kind, { borderColor: c[k.color] }]}><Icon name={k.icon} size={16} color={c[k.color]} /><Text variant="caption" style={{ color: c[k.color] }}>{k.label}</Text></View>
+      <Text variant="heading" style={{ marginTop: space.sm }} numberOfLines={3}>{a.title}</Text>
+      {a.body ? <Text color="muted" numberOfLines={2}>{a.body}</Text> : null}
+      <Text variant="caption" color="muted" style={{ marginTop: space.xs }}>{a.branchName ?? 'كل العائلة'} · {relativeTime(a.createdAt)}{a.reactions.condolence + a.reactions.congrats ? ` · ${a.kind === 'death' ? `${a.reactions.condolence} تعزية` : `${a.reactions.congrats} تهنئة`}` : ''}</Text>
+    </Card>
+  );
+}
+const styles = StyleSheet.create({
+  fab: { position: 'absolute', left: space.lg, bottom: space.lg, minHeight: 56, borderRadius: 16, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  kind: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, alignSelf: 'flex-start' },
+});

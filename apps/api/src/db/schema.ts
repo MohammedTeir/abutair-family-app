@@ -1,0 +1,157 @@
+import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+
+const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
+const id = () => text('id').primaryKey();
+const createdAt = () => text('created_at').notNull().default(now);
+
+export const branches = sqliteTable('branches', {
+  id: id(), name: text('name').notNull().unique(), createdAt: createdAt(),
+});
+
+export const persons = sqliteTable('persons', {
+  id: id(),
+  fullName: text('full_name').notNull(),
+  gender: text('gender', { enum: ['m', 'f'] }).notNull(),
+  birthDate: text('birth_date'),
+  fatherId: text('father_id'),
+  motherId: text('mother_id'),
+  isFamilyMember: integer('is_family_member', { mode: 'boolean' }).notNull().default(true),
+  vitalStatus: text('vital_status', { enum: ['alive', 'deceased', 'martyr'] }).notNull().default('alive'),
+  deathDate: text('death_date'),
+  nationalIdEnc: text('national_id_enc'),
+  notes: text('notes'),
+  createdAt: createdAt(),
+  updatedAt: text('updated_at').notNull().default(now),
+}, (t) => [index('persons_father').on(t.fatherId), index('persons_mother').on(t.motherId), index('persons_name').on(t.fullName)]);
+
+export const households = sqliteTable('households', {
+  id: id(), branchId: text('branch_id').notNull().references(() => branches.id), headPersonId: text('head_person_id').references(() => persons.id), createdAt: createdAt(),
+}, (t) => [index('households_branch').on(t.branchId)]);
+
+export const houses = sqliteTable('houses', {
+  id: id(), householdId: text('household_id').notNull().references(() => households.id, { onDelete: 'cascade' }), motherPersonId: text('mother_person_id').references(() => persons.id), createdAt: createdAt(),
+}, (t) => [index('houses_household').on(t.householdId)]);
+
+export const householdMembers = sqliteTable('household_members', {
+  personId: text('person_id').primaryKey().references(() => persons.id, { onDelete: 'cascade' }),
+  householdId: text('household_id').notNull().references(() => households.id, { onDelete: 'cascade' }),
+  houseId: text('house_id').references(() => houses.id, { onDelete: 'set null' }),
+  relation: text('relation', { enum: ['head', 'wife', 'child', 'other'] }).notNull(),
+}, (t) => [index('hm_household').on(t.householdId)]);
+
+export const marriages = sqliteTable('marriages', {
+  id: id(),
+  husbandId: text('husband_id').notNull().references(() => persons.id),
+  wifeId: text('wife_id').notNull().references(() => persons.id),
+  status: text('status', { enum: ['active', 'divorced', 'widowed'] }).notNull().default('active'),
+  startDate: text('start_date'), endDate: text('end_date'), createdAt: createdAt(),
+}, (t) => [index('marriages_h').on(t.husbandId), index('marriages_w').on(t.wifeId)]);
+
+export const orphanCare = sqliteTable('orphan_care', {
+  personId: text('person_id').primaryKey().references(() => persons.id, { onDelete: 'cascade' }),
+  providerPersonId: text('provider_person_id').references(() => persons.id),
+  providerName: text('provider_name'), providerRelation: text('provider_relation'), notes: text('notes'),
+  updatedAt: text('updated_at').notNull().default(now),
+});
+
+export const sponsors = sqliteTable('sponsors', {
+  id: id(), kind: text('kind', { enum: ['person', 'org'] }).notNull(), name: text('name').notNull(), contact: text('contact'), notes: text('notes'), createdAt: createdAt(),
+});
+
+export const sponsorships = sqliteTable('sponsorships', {
+  id: id(),
+  orphanId: text('orphan_id').notNull().references(() => persons.id),
+  sponsorId: text('sponsor_id').notNull().references(() => sponsors.id),
+  amountMinor: integer('amount_minor').notNull(),
+  currency: text('currency').notNull(),
+  frequency: text('frequency', { enum: ['monthly', 'quarterly', 'yearly', 'once'] }).notNull(),
+  startDate: text('start_date').notNull(), endDate: text('end_date'),
+  status: text('status', { enum: ['active', 'ended'] }).notNull().default('active'),
+  createdAt: createdAt(),
+}, (t) => [index('sp_orphan').on(t.orphanId), index('sp_sponsor').on(t.sponsorId)]);
+
+export const users = sqliteTable('users', {
+  id: id(),
+  phone: text('phone').notNull(),
+  personId: text('person_id').references(() => persons.id),
+  role: text('role', { enum: ['member', 'head', 'branch_rep', 'orphans_committee', 'high_committee'] }).notNull().default('member'),
+  branchId: text('branch_id').references(() => branches.id),
+  status: text('status', { enum: ['pending', 'active', 'blocked'] }).notNull().default('pending'),
+  createdAt: createdAt(),
+  deletedAt: text('deleted_at'),
+}, (t) => [uniqueIndex('users_phone').on(t.phone)]);
+
+export const otpGuard = sqliteTable('otp_guard', {
+  phone: text('phone').primaryKey(), failures: integer('failures').notNull().default(0), lockedUntil: text('locked_until'),
+});
+
+export const sessions = sqliteTable('sessions', {
+  id: id(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), refreshHash: text('refresh_hash').notNull(),
+  expiresAt: text('expires_at').notNull(), revokedAt: text('revoked_at'), createdAt: createdAt(),
+}, (t) => [uniqueIndex('sessions_hash').on(t.refreshHash), index('sessions_user').on(t.userId)]);
+
+export const inviteCodes = sqliteTable('invite_codes', {
+  id: id(), codeHash: text('code_hash').notNull(), branchId: text('branch_id').notNull().references(() => branches.id),
+  createdBy: text('created_by').notNull(), expiresAt: text('expires_at').notNull(), maxUses: integer('max_uses').notNull(), uses: integer('uses').notNull().default(0), createdAt: createdAt(),
+}, (t) => [uniqueIndex('invite_hash').on(t.codeHash)]);
+
+export const joinRequests = sqliteTable('join_requests', {
+  id: id(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), branchId: text('branch_id').notNull().references(() => branches.id),
+  personId: text('person_id'), fullName: text('full_name').notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
+  decidedBy: text('decided_by'), decidedAt: text('decided_at'), createdAt: createdAt(),
+});
+
+export const changeRequests = sqliteTable('change_requests', {
+  id: id(), householdId: text('household_id').notNull().references(() => households.id, { onDelete: 'cascade' }), requestedBy: text('requested_by').notNull(),
+  kind: text('kind').notNull(), payload: text('payload').notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
+  decidedBy: text('decided_by'), reason: text('reason'), decidedAt: text('decided_at'), createdAt: createdAt(),
+});
+
+export const announcements = sqliteTable('announcements', {
+  id: id(), kind: text('kind', { enum: ['death', 'wedding', 'meeting', 'alert', 'general'] }).notNull(),
+  title: text('title').notNull(), body: text('body').notNull().default(''), branchId: text('branch_id').references(() => branches.id),
+  imageKey: text('image_key'), authorId: text('author_id'), createdAt: createdAt(), deletedAt: text('deleted_at'),
+}, (t) => [index('ann_created').on(t.createdAt)]);
+
+export const announcementReactions = sqliteTable('announcement_reactions', {
+  announcementId: text('announcement_id').notNull().references(() => announcements.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), kind: text('kind').notNull(),
+}, (t) => [primaryKey({ columns: [t.announcementId, t.userId] })]);
+
+export const conversations = sqliteTable('conversations', {
+  id: id(), kind: text('kind', { enum: ['channel', 'group', 'direct'] }).notNull(), title: text('title'), directKey: text('direct_key'),
+  createdBy: text('created_by'), createdAt: createdAt(),
+}, (t) => [uniqueIndex('conv_direct').on(t.directKey)]);
+
+export const conversationMembers = sqliteTable('conversation_members', {
+  conversationId: text('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  muted: integer('muted', { mode: 'boolean' }).notNull().default(false), lastReadAt: text('last_read_at'),
+}, (t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index('cm_user').on(t.userId)]);
+
+export const messages = sqliteTable('messages', {
+  id: id(), conversationId: text('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  senderId: text('sender_id').references(() => users.id, { onDelete: 'set null' }), body: text('body').notNull(), clientId: text('client_id').notNull(),
+  createdAt: createdAt(), deletedAt: text('deleted_at'),
+}, (t) => [index('msg_conv_created').on(t.conversationId, t.createdAt), uniqueIndex('msg_client').on(t.senderId, t.clientId)]);
+
+export const blocks = sqliteTable('blocks', {
+  blockerId: text('blocker_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  blockedId: text('blocked_id').notNull().references(() => users.id, { onDelete: 'cascade' }), createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] })]);
+
+export const reports = sqliteTable('reports', {
+  id: id(), reporterId: text('reporter_id').notNull(), messageId: text('message_id'), userId: text('user_id'), reason: text('reason').notNull(),
+  status: text('status', { enum: ['open', 'closed'] }).notNull().default('open'), createdAt: createdAt(),
+});
+
+export const pushTokens = sqliteTable('push_tokens', {
+  token: text('token').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), platform: text('platform').notNull(), updatedAt: text('updated_at').notNull().default(now),
+}, (t) => [index('push_user').on(t.userId)]);
+
+export const auditLog = sqliteTable('audit_log', {
+  id: id(), actorId: text('actor_id'), action: text('action').notNull(), entity: text('entity').notNull(), entityId: text('entity_id'), meta: text('meta'), createdAt: createdAt(),
+}, (t) => [index('audit_created').on(t.createdAt)]);

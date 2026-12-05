@@ -1,0 +1,24 @@
+import { Stack } from 'expo-router';
+import { useTheme } from '@/hooks/use-theme';
+import { stackOptions } from '@/components/header';
+export default function AdminLayout() {
+  const { c } = useTheme();
+  return <Stack screenOptions={stackOptions(c, true)}>
+    <Stack.Screen name="orphans" options={{ title: 'الأيتام' }} />
+    <Stack.Screen name="orphan/[id]" options={{ title: 'ملف اليتيم' }} />
+    <Stack.Screen name="care" options={{ title: 'المعيل', presentation: 'modal' }} />
+    <Stack.Screen name="sponsorship-new" options={{ title: 'كفالة جديدة', presentation: 'modal' }} />
+    <Stack.Screen name="sponsors" options={{ title: 'الكافلون' }} />
+    <Stack.Screen name="sponsor-new" options={{ title: 'كافل جديد', presentation: 'modal' }} />
+    <Stack.Screen name="requests" options={{ title: 'الطلبات' }} />
+    <Stack.Screen name="users" options={{ title: 'المستخدمون والصلاحيات' }} />
+    <Stack.Screen name="invite" options={{ title: 'رمز دعوة', presentation: 'modal' }} />
+    <Stack.Screen name="branch-new" options={{ title: 'فرع جديد', presentation: 'modal' }} />
+    <Stack.Screen name="household-new" options={{ title: 'أسرة جديدة', presentation: 'modal' }} />
+    <Stack.Screen name="person-new" options={{ title: 'إضافة فرد', presentation: 'modal' }} />
+    <Stack.Screen name="person-edit" options={{ title: 'تعديل البيانات', presentation: 'modal' }} />
+    <Stack.Screen name="reports" options={{ title: 'بلاغات المحادثات' }} />
+    <Stack.Screen name="audit" options={{ title: 'سجل التدقيق' }} />
+    <Stack.Screen name="export" options={{ title: 'تصدير البيانات' }} />
+  </Stack>;
+}

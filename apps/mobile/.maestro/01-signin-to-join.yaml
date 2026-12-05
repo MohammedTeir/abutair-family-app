@@ -1,0 +1,18 @@
+appId: ps.abutair.family
+name: New member signs in and reaches the join screen
+---
+- launchApp: { clearState: true }
+- assertVisible: "عائلة أبو طير"
+- tapOn: { id: "welcome-start" }
+- assertVisible: "خصوصيتك أولًا"
+- tapOn: "متابعة"
+# Empty phone shows the inline error, not a toast
+- tapOn: { id: "phone-submit" }
+- assertVisible: ".*أدخل رقم جوال صحيحًا.*"
+- tapOn: { id: "phone-input" }
+- inputText: ${PHONE}
+- tapOn: { id: "phone-submit" }
+- assertVisible: "أدخل الرمز"
+- tapOn: { id: "otp-input" }
+- inputText: ${OTP_CODE}
+- assertVisible: "أرسل طلب الانضمام"

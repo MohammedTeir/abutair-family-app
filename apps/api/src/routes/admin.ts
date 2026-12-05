@@ -1,0 +1,408 @@
+import { Hono } from 'hono';
+import {
+  censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
+  careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
+  marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema,
+} from '@abutair/shared';
+import type { AppEnv, Env } from '../env';
+import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
+import { all, first, run, audit, stmt, auditStmt } from '../lib/db';
+import { authed, active } from '../lib/auth';
+import { computeCensus, listOrphans, invalidateCensus } from '../lib/registry';
+import { encryptField, randomToken, sha256 } from '../lib/crypto';
+import { pushToUsers } from '../lib/push';
+import { FAMILY_CHANNEL_ID } from './auth';
+
+const maxAge = (env: Env) => Number(env.ORPHAN_MAX_AGE || 18);
+
+async function branchOfPerson(env: Env, personId: string) {
+  const r = await first<{ branch_id: string | null }>(env, 'SELECT h.branch_id FROM household_members hm JOIN households h ON h.id = hm.household_id WHERE hm.person_id = ?', personId);
+  return r?.branch_id ?? null;
+}
+async function branchOfHousehold(env: Env, householdId: string) {
+  const r = await first<{ branch_id: string }>(env, 'SELECT branch_id FROM households WHERE id = ?', householdId);
+  if (!r) throw notFound('الأسرة غير موجودة');
+  return r.branch_id;
+}
+const csvCell = (v: unknown) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  // Neutralise spreadsheet formula injection.
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+/** Applies an approved change request. Returns the statements to run in one batch. */
+async function applyChange(env: Env, req: { household_id: string; kind: string; payload: string }) {
+  const p = JSON.parse(req.payload);
+  const h = await first<{ head_person_id: string | null }>(env, 'SELECT head_person_id FROM households WHERE id = ?', req.household_id);
+  const headId = h?.head_person_id ?? null;
+  const st: D1PreparedStatement[] = [];
+  switch (req.kind) {
+    case 'add_newborn': {
+      const id = uid();
+      const head = headId ? await first<{ gender: string }>(env, 'SELECT gender FROM persons WHERE id = ?', headId) : null;
+      const fatherId = head?.gender === 'm' ? headId : null;
+      const house = p.motherId ? await first<{ id: string }>(env, 'SELECT id FROM houses WHERE household_id = ? AND mother_person_id = ?', req.household_id, p.motherId) : null;
+      st.push(stmt(env, 'INSERT INTO persons (id, full_name, gender, birth_date, father_id, mother_id) VALUES (?,?,?,?,?,?)', id, p.fullName, p.gender, p.birthDate, fatherId, p.motherId));
+      st.push(stmt(env, `INSERT INTO household_members (person_id, household_id, house_id, relation) VALUES (?,?,?,'child')`, id, req.household_id, house?.id ?? null));
+      break;
+    }
+    case 'record_death': {
+      st.push(stmt(env, 'UPDATE persons SET vital_status = ?, death_date = ?, updated_at = ? WHERE id = ?', p.vitalStatus, p.deathDate, nowIso(), p.personId));
+      st.push(stmt(env, `UPDATE marriages SET status = 'widowed', end_date = ? WHERE husband_id = ? AND status = 'active'`, p.deathDate, p.personId));
+      break;
+    }
+    case 'marriage': {
+      if (!headId) throw new ApiError(400, 'no_head', 'لا يوجد رب أسرة');
+      const wifeId = p.wifePersonId ?? uid();
+      if (!p.wifePersonId) st.push(stmt(env, `INSERT INTO persons (id, full_name, gender, is_family_member) VALUES (?, ?, 'f', 0)`, wifeId, p.wifeName));
+      const houseId = uid();
+      st.push(stmt(env, 'INSERT INTO marriages (id, husband_id, wife_id, start_date) VALUES (?,?,?,?)', uid(), headId, wifeId, p.startDate));
+      st.push(stmt(env, 'INSERT INTO houses (id, household_id, mother_person_id) VALUES (?,?,?)', houseId, req.household_id, wifeId));
+      st.push(stmt(env, `INSERT INTO household_members (person_id, household_id, house_id, relation) VALUES (?,?,?,'wife') ON CONFLICT(person_id) DO UPDATE SET household_id = excluded.household_id, house_id = excluded.house_id, relation = 'wife'`, wifeId, req.household_id, houseId));
+      break;
+    }
+    case 'divorce':
+      st.push(stmt(env, `UPDATE marriages SET status = 'divorced', end_date = ? WHERE id = ?`, p.endDate, p.marriageId));
+      break;
+    case 'edit_person': {
+      if (p.fullName) st.push(stmt(env, 'UPDATE persons SET full_name = ?, updated_at = ? WHERE id = ?', p.fullName, nowIso(), p.personId));
+      if (p.birthDate) st.push(stmt(env, 'UPDATE persons SET birth_date = ?, updated_at = ? WHERE id = ?', p.birthDate, nowIso(), p.personId));
+      break;
+    }
+    default: throw new ApiError(400, 'unknown_kind', 'نوع طلب غير معروف');
+  }
+  return st;
+}
+
+export const admin = new Hono<AppEnv>()
+  .use('*', authed, active)
+  .use('*', async (c, next) => { if (!isAdminRole(c.get('actor').role)) throw forbidden(); await next(); })
+
+  // ---------- census ----------
+  .get('/census', async (c) => {
+    const a = c.get('actor'); const scope = censusScope(a);
+    if (!scope) throw forbidden();
+    const branchId = scope === 'branch' ? a.branchId! : c.req.query('branchId') || undefined;
+    const key = branchId ? `census:${branchId}` : 'census:all';
+    const cached = await c.env.CACHE.get(key, 'json');
+    if (cached) return c.json(cached);
+    const data = { scope: branchId ? 'branch' : 'all', ...(await computeCensus(c.env, today(), maxAge(c.env), branchId)) };
+    await c.env.CACHE.put(key, JSON.stringify(data), { expirationTtl: 300 });
+    return c.json(data);
+  })
+
+  // ---------- orphans ----------
+  .get('/orphans', async (c) => {
+    const a = c.get('actor');
+    if (!canReadOrphans(a, a.branchId)) throw forbidden();
+    const branchId = a.role === 'branch_rep' ? a.branchId! : c.req.query('branchId') || undefined;
+    let rows = await listOrphans(c.env, today(), maxAge(c.env), branchId);
+    const s = c.req.query('sponsored');
+    if (s === 'yes') rows = rows.filter((r) => r.sponsored);
+    if (s === 'no') rows = rows.filter((r) => !r.sponsored);
+    const q = (c.req.query('q') ?? '').trim();
+    if (q) rows = rows.filter((r) => r.fullName.includes(q));
+    return c.json(rows.map(({ birthDate: _b, householdId: _h, branchId: _br, ...r }) => r));
+  })
+  .get('/orphans/:id', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const branchId = await branchOfPerson(c.env, id);
+    if (!canReadOrphans(a, branchId)) throw forbidden();
+    const o = (await listOrphans(c.env, today(), maxAge(c.env), branchId ?? undefined)).find((x) => x.id === id);
+    if (!o) throw notFound('ليس يتيمًا حسب السجل');
+    const care = await first<Record<string, string | null>>(c.env, 'SELECT provider_person_id AS providerPersonId, provider_name AS providerName, provider_relation AS providerRelation, notes FROM orphan_care WHERE person_id = ?', id);
+    const sponsorships = await all(c.env, `SELECT s.id, s.sponsor_id AS sponsorId, sp.name AS sponsorName, sp.kind AS sponsorKind, s.amount_minor AS amountMinor, s.currency, s.frequency, s.start_date AS startDate, s.end_date AS endDate, s.status
+      FROM sponsorships s JOIN sponsors sp ON sp.id = s.sponsor_id WHERE s.orphan_id = ? ORDER BY s.start_date DESC`, id);
+    await audit(c.env, a.userId, 'orphan.view', 'person', id);
+    const { branchId: _b, ...rest } = o;
+    return c.json({ ...rest, care, sponsorships });
+  })
+  .put('/orphans/:id/care', async (c) => {
+    const a = c.get('actor'); if (!canEditOrphans(a)) throw forbidden();
+    const input = parse(careSchema, await body(c.req.raw)); const id = c.req.param('id');
+    if (!(await first(c.env, 'SELECT 1 FROM persons WHERE id = ?', id))) throw notFound();
+    await c.env.DB.batch([
+      stmt(c.env, `INSERT INTO orphan_care (person_id, provider_person_id, provider_name, provider_relation, notes, updated_at) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(person_id) DO UPDATE SET provider_person_id = excluded.provider_person_id, provider_name = excluded.provider_name, provider_relation = excluded.provider_relation, notes = excluded.notes, updated_at = excluded.updated_at`,
+        id, input.providerPersonId, input.providerName, input.providerRelation, input.notes, nowIso()),
+      auditStmt(c.env, a.userId, 'orphan.care.update', 'person', id),
+    ]);
+    return c.json({ ok: true });
+  })
+
+  // ---------- sponsors & sponsorships ----------
+  .get('/sponsors', async (c) => {
+    if (!canEditOrphans(c.get('actor'))) throw forbidden();
+    return c.json(await all(c.env, `SELECT s.id, s.kind, s.name, s.contact, (SELECT COUNT(*) FROM sponsorships x WHERE x.sponsor_id = s.id AND x.status = 'active') AS activeCount FROM sponsors s ORDER BY s.name`));
+  })
+  .post('/sponsors', async (c) => {
+    const a = c.get('actor'); if (!canEditOrphans(a)) throw forbidden();
+    const input = parse(sponsorSchema, await body(c.req.raw)); const id = uid();
+    await c.env.DB.batch([
+      stmt(c.env, 'INSERT INTO sponsors (id, kind, name, contact, notes) VALUES (?,?,?,?,?)', id, input.kind, input.name, input.contact, input.notes),
+      auditStmt(c.env, a.userId, 'sponsor.create', 'sponsor', id),
+    ]);
+    return c.json({ id }, 201);
+  })
+  .post('/sponsorships', async (c) => {
+    const a = c.get('actor'); if (!canEditOrphans(a)) throw forbidden();
+    const input = parse(sponsorshipSchema, await body(c.req.raw));
+    if (!(await first(c.env, 'SELECT 1 FROM sponsors WHERE id = ?', input.sponsorId))) throw new ApiError(400, 'validation', 'اختر الكافل', { sponsorId: 'اختر الكافل' });
+    if (!(await first(c.env, 'SELECT 1 FROM persons WHERE id = ?', input.orphanId))) throw notFound();
+    const id = uid();
+    await c.env.DB.batch([
+      stmt(c.env, 'INSERT INTO sponsorships (id, orphan_id, sponsor_id, amount_minor, currency, frequency, start_date, end_date) VALUES (?,?,?,?,?,?,?,?)',
+        id, input.orphanId, input.sponsorId, Math.round(input.amount * 100), input.currency, input.frequency, input.startDate, input.endDate),
+      auditStmt(c.env, a.userId, 'sponsorship.create', 'sponsorship', id, { orphanId: input.orphanId }),
+    ]);
+    await invalidateCensus(c.env, await branchOfPerson(c.env, input.orphanId));
+    return c.json({ id }, 201);
+  })
+  .patch('/sponsorships/:id', async (c) => {
+    const a = c.get('actor'); if (!canEditOrphans(a)) throw forbidden();
+    const input = parse(sponsorshipUpdateSchema, await body(c.req.raw)); const id = c.req.param('id');
+    const s = await first<{ orphan_id: string }>(c.env, 'SELECT orphan_id FROM sponsorships WHERE id = ?', id);
+    if (!s) throw notFound();
+    if (input.status) await run(c.env, 'UPDATE sponsorships SET status = ? WHERE id = ?', input.status, id);
+    if (input.endDate !== undefined) await run(c.env, 'UPDATE sponsorships SET end_date = ? WHERE id = ?', input.endDate, id);
+    await audit(c.env, a.userId, 'sponsorship.update', 'sponsorship', id, input);
+    await invalidateCensus(c.env, await branchOfPerson(c.env, s.orphan_id));
+    return c.json({ ok: true });
+  })
+
+  // ---------- registry edits ----------
+  .post('/branches', async (c) => {
+    const a = c.get('actor'); if (a.role !== 'high_committee') throw forbidden();
+    const { name } = parse(branchSchema, await body(c.req.raw));
+    if (await first(c.env, 'SELECT 1 FROM branches WHERE name = ?', name)) throw new ApiError(409, 'validation', 'يوجد فرع بهذا الاسم', { name: 'يوجد فرع بهذا الاسم' });
+    const id = uid();
+    await c.env.DB.batch([stmt(c.env, 'INSERT INTO branches (id, name) VALUES (?, ?)', id, name), auditStmt(c.env, a.userId, 'branch.create', 'branch', id)]);
+    await invalidateCensus(c.env, null);
+    return c.json({ id }, 201);
+  })
+  .post('/households', async (c) => {
+    const a = c.get('actor'); const input = parse(householdCreateSchema, await body(c.req.raw));
+    if (!canEditRegistry(a, input.branchId)) throw forbidden();
+    if (!(await first(c.env, 'SELECT 1 FROM branches WHERE id = ?', input.branchId))) throw notFound('الفرع غير موجود');
+    const id = uid();
+    const headId = input.headPersonId ?? uid();
+    const batch: D1PreparedStatement[] = [];
+    if (input.headPersonId) {
+      if (!(await first(c.env, 'SELECT 1 FROM persons WHERE id = ?', input.headPersonId))) throw notFound('الشخص غير موجود');
+    } else {
+      batch.push(stmt(c.env, 'INSERT INTO persons (id, full_name, gender, birth_date) VALUES (?,?,?,?)', headId, input.head!.fullName, input.head!.gender, input.head!.birthDate));
+    }
+    batch.push(
+      stmt(c.env, 'INSERT INTO households (id, branch_id, head_person_id) VALUES (?,?,?)', id, input.branchId, headId),
+      stmt(c.env, `INSERT INTO household_members (person_id, household_id, relation) VALUES (?, ?, 'head') ON CONFLICT(person_id) DO UPDATE SET household_id = excluded.household_id, house_id = NULL, relation = 'head'`, headId, id),
+      auditStmt(c.env, a.userId, 'household.create', 'household', id),
+    );
+    await c.env.DB.batch(batch);
+    await invalidateCensus(c.env, input.branchId);
+    return c.json({ id, headPersonId: headId }, 201);
+  })
+  .post('/persons', async (c) => {
+    const a = c.get('actor'); const input = parse(personCreateSchema, await body(c.req.raw));
+    if (!input.householdId) throw new ApiError(400, 'validation', 'اختر الأسرة', { householdId: 'اختر الأسرة' });
+    const branchId = await branchOfHousehold(c.env, input.householdId);
+    if (!canEditRegistry(a, branchId)) throw forbidden();
+    const id = uid();
+    const enc = input.nationalId ? await encryptField(input.nationalId, c.env.ID_ENC_KEY) : null;
+    await c.env.DB.batch([
+      stmt(c.env, 'INSERT INTO persons (id, full_name, gender, birth_date, father_id, mother_id, is_family_member, vital_status, death_date, national_id_enc, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        id, input.fullName, input.gender, input.birthDate, input.fatherId, input.motherId, input.isFamilyMember ? 1 : 0, input.vitalStatus, input.deathDate, enc, input.notes),
+      stmt(c.env, 'INSERT INTO household_members (person_id, household_id, house_id, relation) VALUES (?,?,?,?)', id, input.householdId, input.houseId ?? null, input.relation ?? 'child'),
+      auditStmt(c.env, a.userId, 'person.create', 'person', id),
+    ]);
+    await invalidateCensus(c.env, branchId);
+    return c.json({ id }, 201);
+  })
+  .patch('/persons/:id', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const branchId = await branchOfPerson(c.env, id);
+    if (!branchId || !canEditRegistry(a, branchId)) throw forbidden();
+    const input = parse(personUpdateSchema, await body(c.req.raw));
+    const map: Record<string, string> = { fullName: 'full_name', gender: 'gender', birthDate: 'birth_date', fatherId: 'father_id', motherId: 'mother_id', vitalStatus: 'vital_status', deathDate: 'death_date', notes: 'notes', isFamilyMember: 'is_family_member' };
+    const sets: string[] = []; const vals: unknown[] = [];
+    for (const [k, col] of Object.entries(map)) if (k in input && (input as Record<string, unknown>)[k] !== undefined) { sets.push(`${col} = ?`); const v = (input as Record<string, unknown>)[k]; vals.push(typeof v === 'boolean' ? (v ? 1 : 0) : v); }
+    if (input.nationalId !== undefined) { sets.push('national_id_enc = ?'); vals.push(input.nationalId ? await encryptField(input.nationalId, c.env.ID_ENC_KEY) : null); }
+    if (!sets.length) return c.json({ ok: true });
+    sets.push('updated_at = ?'); vals.push(nowIso());
+    const batch = [stmt(c.env, `UPDATE persons SET ${sets.join(', ')} WHERE id = ?`, ...vals, id), auditStmt(c.env, a.userId, 'person.update', 'person', id, { fields: Object.keys(input).filter((k) => k !== 'nationalId') })];
+    if (input.vitalStatus && input.vitalStatus !== 'alive') batch.push(stmt(c.env, `UPDATE marriages SET status = 'widowed', end_date = COALESCE(?, end_date) WHERE husband_id = ? AND status = 'active'`, input.deathDate ?? null, id));
+    await c.env.DB.batch(batch);
+    await invalidateCensus(c.env, branchId);
+    return c.json({ ok: true });
+  })
+  .post('/marriages', async (c) => {
+    const a = c.get('actor'); const input = parse(marriageCreateSchema, await body(c.req.raw));
+    const hm = await first<{ household_id: string; branch_id: string }>(c.env, 'SELECT hm.household_id, h.branch_id FROM household_members hm JOIN households h ON h.id = hm.household_id WHERE hm.person_id = ?', input.husbandId);
+    if (!hm || !canEditRegistry(a, hm.branch_id)) throw forbidden();
+    const id = uid(); const houseId = uid();
+    const batch = [stmt(c.env, 'INSERT INTO marriages (id, husband_id, wife_id, start_date) VALUES (?,?,?,?)', id, input.husbandId, input.wifeId, input.startDate)];
+    if (input.createHouse) {
+      batch.push(stmt(c.env, 'INSERT INTO houses (id, household_id, mother_person_id) VALUES (?,?,?)', houseId, hm.household_id, input.wifeId));
+      batch.push(stmt(c.env, `INSERT INTO household_members (person_id, household_id, house_id, relation) VALUES (?,?,?,'wife') ON CONFLICT(person_id) DO UPDATE SET household_id = excluded.household_id, house_id = excluded.house_id, relation = 'wife'`, input.wifeId, hm.household_id, houseId));
+    }
+    batch.push(auditStmt(c.env, a.userId, 'marriage.create', 'marriage', id));
+    await c.env.DB.batch(batch);
+    await invalidateCensus(c.env, hm.branch_id);
+    return c.json({ id }, 201);
+  })
+  .patch('/marriages/:id', async (c) => {
+    const a = c.get('actor'); const input = parse(marriageUpdateSchema, await body(c.req.raw));
+    const m = await first<{ husband_id: string }>(c.env, 'SELECT husband_id FROM marriages WHERE id = ?', c.req.param('id'));
+    if (!m) throw notFound();
+    const branchId = await branchOfPerson(c.env, m.husband_id);
+    if (!branchId || !canEditRegistry(a, branchId)) throw forbidden();
+    await c.env.DB.batch([stmt(c.env, 'UPDATE marriages SET status = ?, end_date = ? WHERE id = ?', input.status, input.endDate, c.req.param('id')), auditStmt(c.env, a.userId, 'marriage.update', 'marriage', c.req.param('id'), input)]);
+    await invalidateCensus(c.env, branchId);
+    return c.json({ ok: true });
+  })
+
+  // ---------- requests ----------
+  .get('/requests', async (c) => {
+    const a = c.get('actor');
+    if (a.role === 'orphans_committee') return c.json([]);
+    const scoped = a.role === 'branch_rep';
+    const joins = await all<Record<string, string | null>>(c.env, `SELECT j.id, j.full_name, j.person_id, j.created_at, b.name AS branch_name, u.phone, p.full_name AS person_name FROM join_requests j JOIN branches b ON b.id = j.branch_id JOIN users u ON u.id = j.user_id LEFT JOIN persons p ON p.id = j.person_id
+      WHERE j.status = 'pending' ${scoped ? 'AND j.branch_id = ?' : ''} ORDER BY j.created_at`, ...(scoped ? [a.branchId] : []));
+    const changes = await all<Record<string, string | null>>(c.env, `SELECT cr.id, cr.kind, cr.payload, cr.created_at, b.name AS branch_name, hp.full_name AS head_name FROM change_requests cr JOIN households h ON h.id = cr.household_id JOIN branches b ON b.id = h.branch_id LEFT JOIN persons hp ON hp.id = h.head_person_id
+      WHERE cr.status = 'pending' ${scoped ? 'AND h.branch_id = ?' : ''} ORDER BY cr.created_at`, ...(scoped ? [a.branchId] : []));
+    const KIND: Record<string, string> = { add_newborn: 'تسجيل مولود', record_death: 'تسجيل وفاة', marriage: 'تسجيل زواج', divorce: 'تسجيل طلاق', edit_person: 'تعديل بيانات' };
+    return c.json([
+      ...joins.map((j) => ({ id: j.id, type: 'join', kind: 'join', title: `طلب انضمام: ${j.full_name}`, subtitle: j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', branchName: j.branch_name, createdAt: j.created_at })),
+      ...changes.map((r) => ({ id: r.id, type: 'change', kind: r.kind, title: KIND[r.kind!] ?? r.kind, subtitle: `أسرة ${r.head_name ?? '—'}`, branchName: r.branch_name, createdAt: r.created_at, payload: JSON.parse(r.payload!) })),
+    ]);
+  })
+  .post('/requests/:type/:id/decide', async (c) => {
+    const a = c.get('actor'); const { decision, reason, role } = parse(decideSchema, await body(c.req.raw));
+    const type = c.req.param('type'); const id = c.req.param('id');
+    if (type === 'join') {
+      const j = await first<{ user_id: string; branch_id: string; person_id: string | null; status: string }>(c.env, 'SELECT user_id, branch_id, person_id, status FROM join_requests WHERE id = ?', id);
+      if (!j || j.status !== 'pending') throw notFound('الطلب غير موجود أو تم البت فيه');
+      if (!canDecideRequests(a, j.branch_id)) throw forbidden();
+      if (decision === 'reject') {
+        await c.env.DB.batch([stmt(c.env, `UPDATE join_requests SET status = 'rejected', decided_by = ?, decided_at = ? WHERE id = ?`, a.userId, nowIso(), id), auditStmt(c.env, a.userId, 'join.reject', 'join_request', id, { reason })]);
+        return c.json({ ok: true });
+      }
+      const isHead = j.person_id ? !!(await first(c.env, 'SELECT 1 FROM households WHERE head_person_id = ?', j.person_id)) : false;
+      const newRole = role && a.role === 'high_committee' ? role : isHead ? 'head' : 'member';
+      await c.env.DB.batch([
+        stmt(c.env, `UPDATE join_requests SET status = 'approved', decided_by = ?, decided_at = ? WHERE id = ?`, a.userId, nowIso(), id),
+        stmt(c.env, `UPDATE users SET status = 'active', branch_id = ?, person_id = COALESCE(?, person_id), role = CASE WHEN role IN ('member','head') THEN ? ELSE role END WHERE id = ?`, j.branch_id, j.person_id, newRole, j.user_id),
+        stmt(c.env, 'INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)', FAMILY_CHANNEL_ID, j.user_id),
+        auditStmt(c.env, a.userId, 'join.approve', 'join_request', id, { role: newRole }),
+      ]);
+      c.executionCtx.waitUntil(pushToUsers(c.env, [j.user_id], 'تمت الموافقة على انضمامك', 'أهلًا بك في تطبيق العائلة', { type: 'approved' }));
+      return c.json({ ok: true });
+    }
+    if (type === 'change') {
+      const r = await first<{ household_id: string; kind: string; payload: string; status: string; requested_by: string }>(c.env, 'SELECT household_id, kind, payload, status, requested_by FROM change_requests WHERE id = ?', id);
+      if (!r || r.status !== 'pending') throw notFound('الطلب غير موجود أو تم البت فيه');
+      const branchId = await branchOfHousehold(c.env, r.household_id);
+      if (!canDecideRequests(a, branchId)) throw forbidden();
+      const applied = decision === 'approve' ? await applyChange(c.env, r) : [];
+      await c.env.DB.batch([
+        ...applied,
+        stmt(c.env, 'UPDATE change_requests SET status = ?, decided_by = ?, reason = ?, decided_at = ? WHERE id = ?', decision === 'approve' ? 'approved' : 'rejected', a.userId, reason ?? null, nowIso(), id),
+        auditStmt(c.env, a.userId, `change.${decision}`, 'change_request', id, { kind: r.kind }),
+      ]);
+      await invalidateCensus(c.env, branchId);
+      c.executionCtx.waitUntil(pushToUsers(c.env, [r.requested_by], decision === 'approve' ? 'تمت الموافقة على طلبك' : 'تم رفض طلبك', 'افتح التطبيق للتفاصيل', { type: 'request' }));
+      return c.json({ ok: true });
+    }
+    throw notFound();
+  })
+  .post('/invite-codes', async (c) => {
+    const a = c.get('actor'); const input = parse(inviteSchema, await body(c.req.raw));
+    if (!canEditRegistry(a, input.branchId)) throw forbidden();
+    const code = randomToken(6).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase().padEnd(8, 'X');
+    const id = uid(); const expiresAt = new Date(Date.now() + input.days * 86400_000).toISOString();
+    await c.env.DB.batch([
+      stmt(c.env, 'INSERT INTO invite_codes (id, code_hash, branch_id, created_by, expires_at, max_uses) VALUES (?,?,?,?,?,?)', id, await sha256(code), input.branchId, a.userId, expiresAt, input.maxUses),
+      auditStmt(c.env, a.userId, 'invite.create', 'invite_code', id, { branchId: input.branchId }),
+    ]);
+    return c.json({ code, expiresAt, maxUses: input.maxUses }, 201); // shown once; only the hash is stored
+  })
+
+  // ---------- users, audit, export ----------
+  .get('/users', async (c) => {
+    if (!canManageUsers(c.get('actor'))) throw forbidden();
+    const q = (c.req.query('q') ?? '').trim();
+    return c.json(await all(c.env, `SELECT u.id, u.role, u.status, u.branch_id AS branchId, b.name AS branchName, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
+      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL AND (? = '' OR fullName LIKE ?) ORDER BY fullName LIMIT 100`, q, `%${q}%`));
+  })
+  .patch('/users/:id', async (c) => {
+    const a = c.get('actor'); if (!canManageUsers(a)) throw forbidden();
+    const input = parse(userUpdateSchema, await body(c.req.raw)); const id = c.req.param('id');
+    if (id === a.userId && input.role && input.role !== 'high_committee') throw new ApiError(400, 'self_demote', 'لا يمكنك تخفيض صلاحيتك بنفسك');
+    if (input.role === 'branch_rep' && !input.branchId && !(await first<{ branch_id: string | null }>(c.env, 'SELECT branch_id FROM users WHERE id = ? AND branch_id IS NOT NULL', id))) throw new ApiError(400, 'validation', 'مندوب الفرع يحتاج فرعًا', { branchId: 'اختر الفرع' });
+    const batch = [];
+    if (input.role) batch.push(stmt(c.env, 'UPDATE users SET role = ? WHERE id = ?', input.role, id));
+    if (input.branchId !== undefined) batch.push(stmt(c.env, 'UPDATE users SET branch_id = ? WHERE id = ?', input.branchId, id));
+    if (input.status) {
+      batch.push(stmt(c.env, 'UPDATE users SET status = ? WHERE id = ?', input.status, id));
+      if (input.status === 'blocked') batch.push(stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), id));
+    }
+    batch.push(auditStmt(c.env, a.userId, 'user.update', 'user', id, input));
+    await c.env.DB.batch(batch);
+    return c.json({ ok: true });
+  })
+  // ---------- chat reports (App Store 1.2: act on objectionable content) ----------
+  .get('/reports', async (c) => {
+    if (!canModerate(c.get('actor'))) throw forbidden();
+    const status = c.req.query('status') === 'closed' ? 'closed' : 'open';
+    const rows = await all<Record<string, string | number | null>>(c.env, `SELECT r.id, r.reason, r.status, r.created_at AS createdAt, r.message_id AS messageId,
+        m.body AS messageBody, m.deleted_at IS NOT NULL AS messageDeleted, COALESCE(m.sender_id, r.user_id) AS reportedUserId,
+        COALESCE(rp.full_name, 'مستخدم') AS reporterName, tp.full_name AS reportedName
+      FROM reports r LEFT JOIN messages m ON m.id = r.message_id
+      LEFT JOIN users ru ON ru.id = r.reporter_id LEFT JOIN persons rp ON rp.id = ru.person_id
+      LEFT JOIN users tu ON tu.id = COALESCE(m.sender_id, r.user_id) LEFT JOIN persons tp ON tp.id = tu.person_id
+      WHERE r.status = ? ORDER BY r.created_at DESC LIMIT 100`, status);
+    return c.json(rows.map((r) => ({ ...r, messageDeleted: !!r.messageDeleted })));
+  })
+  .post('/reports/:id/decide', async (c) => {
+    const a = c.get('actor'); if (!canModerate(a)) throw forbidden();
+    const { action } = parse(reportDecideSchema, await body(c.req.raw)); const id = c.req.param('id');
+    const r = await first<{ message_id: string | null; target: string | null; status: string }>(c.env,
+      'SELECT r.message_id, COALESCE(m.sender_id, r.user_id) AS target, r.status FROM reports r LEFT JOIN messages m ON m.id = r.message_id WHERE r.id = ?', id);
+    if (!r) throw notFound('البلاغ غير موجود');
+    if (r.status !== 'open') throw new ApiError(409, 'already_decided', 'تم البت في هذا البلاغ');
+    if (action === 'block_user' && (!r.target || r.target === a.userId)) throw new ApiError(400, 'validation', 'لا يمكن حظر هذا الحساب');
+    const batch = [stmt(c.env, `UPDATE reports SET status = 'closed' WHERE id = ?`, id)];
+    if (action !== 'dismiss' && r.message_id) {
+      batch.push(stmt(c.env, `UPDATE messages SET body = '', deleted_at = ? WHERE id = ?`, nowIso(), r.message_id));
+      batch.push(stmt(c.env, `UPDATE reports SET status = 'closed' WHERE message_id = ?`, r.message_id));
+    }
+    if (action === 'block_user' && r.target) {
+      batch.push(stmt(c.env, `UPDATE users SET status = 'blocked' WHERE id = ?`, r.target));
+      batch.push(stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), r.target));
+    }
+    batch.push(auditStmt(c.env, a.userId, `report.${action}`, 'report', id));
+    await c.env.DB.batch(batch);
+    return c.json({ ok: true });
+  })
+  .get('/audit', async (c) => {
+    if (!canSeeAudit(c.get('actor'))) throw forbidden();
+    const before = c.req.query('before') ?? null;
+    return c.json(await all(c.env, `SELECT l.id, l.action, l.entity, l.entity_id AS entityId, l.created_at AS createdAt, COALESCE(p.full_name, CASE WHEN l.actor_id IS NULL THEN 'النظام' ELSE 'مستخدم' END) AS actorName
+      FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id LEFT JOIN persons p ON p.id = u.person_id WHERE (? IS NULL OR l.created_at < ?) ORDER BY l.created_at DESC LIMIT 100`, before, before));
+  })
+  .get('/export', async (c) => {
+    const a = c.get('actor'); if (!canExport(a)) throw forbidden();
+    const kind = c.req.query('kind');
+    let lines: unknown[][];
+    if (kind === 'orphans') {
+      const rows = await listOrphans(c.env, today(), maxAge(c.env));
+      const KIND = { father: 'فاقد الأب', mother: 'فاقد الأم', both: 'فاقد الأبوين' };
+      lines = [['الاسم', 'العمر', 'الفرع', 'الحالة', 'مكفول', 'المعيل'], ...rows.map((r) => [r.fullName, r.age, r.branchName, KIND[r.kind], r.sponsored ? 'نعم' : 'لا', r.providerName ?? ''])];
+    } else if (kind === 'households') {
+      const rows = await all<Record<string, unknown>>(c.env, `SELECT b.name AS branch, p.full_name AS head, (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members FROM households h JOIN branches b ON b.id = h.branch_id LEFT JOIN persons p ON p.id = h.head_person_id ORDER BY b.name, p.full_name`);
+      lines = [['الفرع', 'رب الأسرة', 'عدد الأفراد'], ...rows.map((r) => [r.branch, r.head, r.members])];
+    } else throw new ApiError(400, 'validation', 'نوع التصدير غير معروف');
+    await audit(c.env, a.userId, 'export', kind, null, { rows: lines.length - 1 });
+    const csv = '﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n'); // BOM so Excel reads Arabic correctly
+    return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="abutair-${kind}-${today()}.csv"`, 'cache-control': 'no-store' } });
+  });
