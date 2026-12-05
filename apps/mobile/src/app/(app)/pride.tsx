@@ -18,7 +18,7 @@ export default function Pride() {
     <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <Stack.Screen options={{ title: 'فخر العائلة' }} />
       {q.isLoading ? <SkeletonList /> : q.isError || !d ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-        : empty ? <EmptyState icon="pride" title="لم تُسجّل إنجازات بعد" body="يضيف رب الأسرة إنجازات أفراد أسرته من «أسرتي ← طلب تعديل ← إضافة إنجاز»، ويراجعها مندوب الفرع قبل ظهورها هنا." />
+        : empty ? <EmptyState icon="pride" title="لم تُسجّل إنجازات بعد" body="يضيف رب الأسرة إنجازات أفراد أسرته من أسرتي ← طلب تعديل ← إضافة إنجاز، ويراجعها مندوب الفرع قبل ظهورها هنا." />
         : (
           <>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
@@ -29,7 +29,7 @@ export default function Pride() {
             {d.hafiz.length ? <><SectionTitle>حفظة كتاب الله</SectionTitle>{d.hafiz.map((p) => <ListRow key={p.id} icon="quran" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={p.branchName ?? undefined} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
             {d.tawjihi.length ? <><SectionTitle>متفوقو الثانوية العامة</SectionTitle>{d.tawjihi.map((p) => <ListRow key={p.id} icon="graduation" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={`التوجيهي ${p.year} · المعدل ${p.avg}${p.branchName ? ` · ${p.branchName}` : ''}`} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
             {d.graduates.length ? <><SectionTitle>الشهادات الجامعية</SectionTitle>{d.graduates.map((p) => <ListRow key={p.id} icon="pride" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={[EDUCATION[p.level], p.major, p.branchName].filter(Boolean).join(' · ')} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
-            <Text variant="caption" color="muted">تظهر هنا معدلات التوجيهي من 90 فأعلى فقط. لإضافة إنجاز: «أسرتي ← طلب تعديل ← إضافة إنجاز».</Text>
+            <Text variant="caption" color="muted">تظهر هنا معدلات التوجيهي من 90 فأعلى فقط. لإضافة إنجاز: أسرتي ← طلب تعديل ← إضافة إنجاز.</Text>
           </>
         )}
     </Screen>

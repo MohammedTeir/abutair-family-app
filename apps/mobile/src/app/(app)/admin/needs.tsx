@@ -44,9 +44,9 @@ export default function Needs() {
           <SectionTitle>{`الأسر (${d.rows.length})`}</SectionTitle>
           {d.rows.length ? d.rows.map((r) => (
             <ListRow key={r.householdId} icon="aid" title={r.headName ?? 'أسرة'} subtitle={`${r.branchName} · ${statusLine(r)}\n${needsLine(r)} · ${relativeTime(r.updatedAt)}`} onPress={() => router.push(`/household/${r.householdId}`)} />
-          )) : <EmptyState icon="aid" title={d.reported ? 'لا أسر بهذا التصفية' : 'لم تسجّل أي أسرة حالتها بعد'} body={d.reported ? 'غيّر التصفية لعرض أسر أخرى.' : 'يسجّلها رب الأسرة من «أسرتي»، أو مندوب الفرع من صفحة الأسرة.'} />}
+          )) : <EmptyState icon="aid" title={d.reported ? 'لا أسر بهذا التصفية' : 'لم تسجّل أي أسرة حالتها بعد'} body={d.reported ? 'غيّر التصفية لعرض أسر أخرى.' : 'يسجّلها رب الأسرة من أسرتي، أو مندوب الفرع من صفحة الأسرة.'} />}
           <Notice text="كل فتح لهذه اللوحة يُسجَّل في سجل التدقيق." />
-          <Text variant="caption" color="muted">المنطقة فقط بلا عناوين. للتصدير إلى جدول: «الإدارة ← تصدير البيانات».</Text>
+          <Text variant="caption" color="muted">المنطقة فقط بلا عناوين. للتصدير إلى جدول: الإدارة ← تصدير البيانات.</Text>
         </>
       )}
     </Screen>

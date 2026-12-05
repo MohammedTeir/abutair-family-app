@@ -83,7 +83,7 @@ export default function ChangeRequest() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{(Object.keys(EDUCATION) as Level[]).map((l) => <Chip key={l} label={EDUCATION[l]} selected={level === l} onPress={() => setLevel(level === l ? null : l)} />)}</View>
           {level ? <Field label="التخصص" value={major} onChangeText={setMajor} error={errors.major} maxLength={80} placeholder="مثل: طب، هندسة مدنية" /> : null}
           <Field label="سنة التوجيهي (اختياري)" value={tYear} onChangeText={setTYear} error={errors.tawjihiYear} keyboardType="number-pad" maxLength={4} placeholder="2025" style={{ writingDirection: 'ltr' }} />
-          {tYear ? <Field label="معدل التوجيهي" value={tAvg} onChangeText={setTAvg} error={errors.tawjihiAvg} keyboardType="decimal-pad" maxLength={5} placeholder="97.4" style={{ writingDirection: 'ltr' }} hint="تظهر في «فخر العائلة» المعدلات من 90 فأعلى فقط" /> : null}
+          {tYear ? <Field label="معدل التوجيهي" value={tAvg} onChangeText={setTAvg} error={errors.tawjihiAvg} keyboardType="decimal-pad" maxLength={5} placeholder="97.4" style={{ writingDirection: 'ltr' }} hint="تظهر في فخر العائلة المعدلات من 90 فأعلى فقط" /> : null}
           {errors._ ? <Text variant="caption" color="danger" accessibilityRole="alert">⚠ {errors._}</Text> : null}
         </>
       ) : null}

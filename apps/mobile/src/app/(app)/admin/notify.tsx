@@ -32,7 +32,7 @@ export default function Notify() {
   };
   return (
     <Screen footer={<Button label="إرسال الإشعار" onPress={send} busy={busy} />}>
-      <Notice icon="bell" text="يصل لمستخدمي التطبيق في الأسر المختارة فقط. شاشة القفل تعرض «إشعار جديد» دون النص." />
+      <Notice icon="bell" text="يصل لمستخدمي التطبيق في الأسر المختارة فقط. شاشة القفل تعرض عبارة إشعار جديد فقط، دون النص." />
       <Field label="العنوان" value={title} onChangeText={setTitle} error={errors.title} maxLength={80} placeholder="مثل: اجتماع أرباب الأسر" />
       <Field label="النص (اختياري)" value={body} onChangeText={setBody} error={errors.body} multiline maxLength={500} />
       <Choice label="إلى من" value={who} onChange={setWho} error={errors.audience}

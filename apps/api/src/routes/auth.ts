@@ -146,7 +146,7 @@ export const auth = new Hono<AppEnv>()
     await rateLimit(c, `q-login:${phone}`);
     await ipLimit(c, 'q-login');
     const g = await first<{ failures: number; locked_until: string | null }>(c.env, 'SELECT failures, locked_until FROM otp_guard WHERE phone = ?', phone);
-    if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'أُوقف الدخول بالأسئلة لهذا الرقم مؤقتًا. اطلب من مندوب فرعك «السماح بجهاز جديد»');
+    if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'أُوقف الدخول بالأسئلة لهذا الرقم مؤقتًا. اطلب من مندوب فرعك السماح بجهاز جديد');
     const user = await eligibleUser(c.env, phone);
     let ok = false;
     if (user?.login_question) {
@@ -160,7 +160,7 @@ export const auth = new Hono<AppEnv>()
       await run(c.env, `INSERT INTO otp_guard (phone, failures, locked_until) VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`, phone, locked ? 0 : failures, locked);
       const known = await first<{ id: string }>(c.env, `SELECT id FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL`, phone);
       if (known) await audit(c.env, null, 'question_login.fail', 'user', known.id);
-      throw new ApiError(400, 'not_verified', 'الإجابة غير صحيحة. راجعها، أو اطلب من مندوب فرعك «السماح بجهاز جديد»');
+      throw new ApiError(400, 'not_verified', 'الإجابة غير صحيحة. راجعها، أو اطلب من مندوب فرعك السماح بجهاز جديد');
     }
     await c.env.DB.batch([
       stmt(c.env, 'DELETE FROM otp_guard WHERE phone = ?', phone),

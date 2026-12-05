@@ -18,7 +18,7 @@ export default function DeleteAccount() {
   const { c } = useTheme(); const online = useOnline();
   const [text, setText] = useState(''); const [error, setError] = useState<string>(); const [busy, setBusy] = useState(false);
   const submit = async () => {
-    if (text.trim() !== CONFIRM) { setError(`اكتب «${CONFIRM}» للتأكيد`); return; }
+    if (text.trim() !== CONFIRM) { setError(`اكتب "${CONFIRM}" للتأكيد`); return; }
     setBusy(true); setError(undefined);
     try { await api('/me', { method: 'DELETE' }); await signOutEverywhere({ callServer: false }); }
     catch (e) { setError(errorMessage(e)); setBusy(false); }
@@ -31,7 +31,7 @@ export default function DeleteAccount() {
         <Row icon="census" color={c.muted} title="ما يبقى في سجل العائلة، ولماذا" body="اسمك وصلتك بأسرتك في سجل حصر العائلة، لأنه سجل للعائلة كلها وليس لحسابك. لحذف بياناتك من السجل تواصل مع مندوب فرعك أو اللجنة العليا." />
         <Row icon="audit" color={c.muted} title="سجل التدقيق" body="تبقى قيود سجل التدقيق (من عدّل ماذا ومتى) لحماية بيانات العائلة، دون رقم جوالك." />
       </Card>
-      <Field label={`للتأكيد اكتب «${CONFIRM}»`} value={text} onChangeText={(v) => { setText(v); setError(undefined); }} autoCorrect={false} />
+      <Field label={`للتأكيد اكتب "${CONFIRM}"`} value={text} onChangeText={(v) => { setText(v); setError(undefined); }} autoCorrect={false} />
       {!online ? <Text variant="caption" color="muted">حذف الحساب يحتاج اتصالًا بالإنترنت.</Text> : null}
     </Screen>
   );

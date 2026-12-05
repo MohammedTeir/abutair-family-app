@@ -8,4 +8,4 @@ name: Account deletion is reachable in-app and guarded by typing the confirmatio
 - tapOn: "حذف الحساب"
 - assertVisible: "ما يُحذف فورًا"
 - tapOn: "حذف حسابي نهائيًا"
-- assertVisible: ".*اكتب «احذف».*"
+- assertVisible: '.*اكتب "احذف".*'

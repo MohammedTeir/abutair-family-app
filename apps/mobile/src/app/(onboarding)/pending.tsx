@@ -17,7 +17,7 @@ export default function Pending() {
       <View style={{ alignItems: 'center', gap: space.lg, paddingVertical: space.xxl }}>
         <Icon name="approve" size={64} color={c.primary} />
         <Text variant="title" align="center" accessibilityRole="header">وصل طلبك</Text>
-        <Text color="muted" align="center">طلب انضمام «{me?.fullName}» عند مندوب الفرع. سيتصل بك على الرقم {ltr(me?.phone)} ليتأكد منك. سيفتح التطبيق تلقائيًا عند الموافقة، أو اسحب الشاشة للتحديث.</Text>
+        <Text color="muted" align="center">طلب انضمام {me?.fullName} عند مندوب الفرع. سيتصل بك على الرقم {ltr(me?.phone)} ليتأكد منك. سيفتح التطبيق تلقائيًا عند الموافقة، أو اسحب الشاشة للتحديث.</Text>
       </View>
       <Button variant="secondary" label="تحديث الآن" icon="retry" onPress={() => query.refetch()} busy={query.isRefetching} />
       <Text variant="caption" color="muted" align="center">إن سجّلت الخروج قبل الموافقة فستحتاج إلى إرسال طلب جديد.</Text>

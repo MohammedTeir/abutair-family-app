@@ -46,7 +46,7 @@ export default function Family() {
             <ListRow icon="pride" title="فخر العائلة" subtitle="حفظة القرآن والشهادات والمتفوقون" onPress={() => router.push('/pride')} />
             <ListRow icon="history" title="تاريخ العائلة" onPress={() => router.push('/history')} />
           </View>
-          {!me?.personId ? <Text variant="caption" color="muted">لعرض شجرة العائلة: ابحث عن أي فرد ثم اضغط «شجرة العائلة».</Text> : null}
+          {!me?.personId ? <Text variant="caption" color="muted">لعرض شجرة العائلة: ابحث عن أي فرد ثم اضغط على شجرة العائلة.</Text> : null}
           <SectionTitle>الفروع</SectionTitle>
           {branches.isLoading ? <SkeletonList /> : branches.isError && !branches.data ? <ErrorState message={errorMessage(branches.error)} onRetry={() => branches.refetch()} />
             : branches.data!.length === 0 ? <EmptyState icon="branch" title="لم تُضف فروع بعد" body={me?.role === 'high_committee' ? 'أضف الفروع من لوحة الإدارة.' : 'ستظهر الفروع عند إضافتها من اللجنة.'} action={me?.role === 'high_committee' ? { label: 'إضافة فرع', onPress: () => router.push('/admin/branch-new') } : undefined} />

@@ -197,6 +197,7 @@ RTL: `I18nManager.forceRTL(true)` at startup. Directional icons (back, chevrons,
 - Work on a 2G-quality connection: cache first, small payloads.
 
 **Don't**
+- No «» marks in app text (owner, 2026-12-05): name screens and buttons plainly (أسرتي ← طلب تعديل); only quote user content or a word to type, with plain "…".
 - Invent numbers, names, photos or testimonials anywhere, including the store listing.
 - Collect location, contacts or a photo library without a clear need at that moment.
 - Show orphan or ID data to anyone without the role for it.

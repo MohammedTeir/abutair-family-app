@@ -31,7 +31,7 @@ export default function Reports() {
     if (action === 'dismiss') return decide.mutate({ id: r.id, action });
     const what = r.messageId ? 'الرسالة' : 'الصورة';
     const title = action === 'block_user' ? `إيقاف حساب ${r.reportedName ?? 'المرسل'}؟` : `حذف ${what}؟`;
-    const body = action === 'block_user' ? `يُحذف المحتوى المُبلَّغ عنه ويُسجَّل خروجه من كل الأجهزة. يمكن إعادة تفعيله من «المستخدمون والصلاحيات».` : `تختفي ${what} عند الجميع ولا يمكن استرجاعها.`;
+    const body = action === 'block_user' ? `يُحذف المحتوى المُبلَّغ عنه ويُسجَّل خروجه من كل الأجهزة. يمكن إعادة تفعيله من شاشة المستخدمين والصلاحيات.` : `تختفي ${what} عند الجميع ولا يمكن استرجاعها.`;
     Alert.alert(title, body, [{ text: 'إلغاء', style: 'cancel' }, { text: action === 'block_user' ? 'إيقاف' : 'حذف', style: 'destructive', onPress: () => decide.mutate({ id: r.id, action }) }]);
   };
   const busy = (id: string, a: Action) => decide.isPending && decide.variables?.id === id && decide.variables.action === a;
@@ -52,10 +52,10 @@ export default function Reports() {
               <Text variant="heading">{r.reportedName ? `عن: ${r.reportedName}` : 'عن مستخدم'}</Text>
               {r.messageId ? (
                 <View accessible accessibilityLabel={r.messageDeleted ? 'الرسالة محذوفة' : `نص الرسالة: ${r.messageBody ?? ''}`} style={{ backgroundColor: c.bg, borderRadius: 8, padding: space.sm }}>
-                  <Text color={r.messageDeleted ? 'muted' : 'text'}>{r.messageDeleted ? 'الرسالة محذوفة' : `«${r.messageBody}»`}</Text>
+                  <Text color={r.messageDeleted ? 'muted' : 'text'}>{r.messageDeleted ? 'الرسالة محذوفة' : `"${r.messageBody}"`}</Text>
                 </View>
               ) : null}
-              {r.announcementId ? <Text>{`إعلان: «${r.announcementTitle ?? 'محذوف'}»`}</Text> : null}
+              {r.announcementId ? <Text>{`إعلان: "${r.announcementTitle ?? 'محذوف'}"`}</Text> : null}
               {/* D46: the moderator must see the image to judge «صورة امرأة أو طفل». Tap to enlarge. */}
               {(() => { const img = r.messageMediaId ?? r.announcementImageId ?? r.mediaId; return img ? (
                 <RemoteImage id={img} label={r.mediaKind === 'memorial' ? 'صورة الذكرى المُبلَّغ عنها' : r.mediaKind === 'avatar' ? 'الصورة الشخصية المُبلَّغ عنها' : 'الصورة المُبلَّغ عنها'} style={{ width: 160, height: 160, borderRadius: 8 }} onPress={() => setViewing(img)} />

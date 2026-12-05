@@ -321,7 +321,7 @@ export const admin = new Hono<AppEnv>()
         return c.json({ ok: true });
       }
       if (await first(c.env, `SELECT 1 FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'active' AND deleted_at IS NULL`, j.user_id, j.user_id)) {
-        throw new ApiError(409, 'phone_registered', 'هذا الرقم مرتبط بحساب فعّال آخر. إن كان الحساب القديم لصاحب الرقم فاستخدم «السماح بجهاز جديد» بدل الموافقة');
+        throw new ApiError(409, 'phone_registered', 'هذا الرقم مرتبط بحساب فعّال آخر. إن كان الحساب القديم لصاحب الرقم فاستخدم خيار السماح بجهاز جديد بدل الموافقة');
       }
       if (j.person_id && (await first(c.env, 'SELECT 1 FROM users WHERE person_id = ? AND id <> ? AND deleted_at IS NULL', j.person_id, j.user_id))) {
         throw new ApiError(409, 'person_taken', 'هذا الاسم مرتبط بحساب آخر');

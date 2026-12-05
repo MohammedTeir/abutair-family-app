@@ -18,7 +18,7 @@ export default function AidRequests() {
     <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <View style={{ marginHorizontal: -space.lg }}><ChipRow>{TABS.map((t) => <Chip key={t.k} label={t.l} selected={status === t.k} onPress={() => setStatus(t.k)} />)}</ChipRow></View>
       {q.isLoading ? <SkeletonList /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-        : !q.data?.length ? <EmptyState icon="aid" title="لا طلبات" body="تصل هنا طلبات المساعدة التي يرسلها أرباب الأسر من «أسرتي»." />
+        : !q.data?.length ? <EmptyState icon="aid" title="لا طلبات" body="تصل هنا طلبات المساعدة التي يرسلها أرباب الأسر من تبويب أسرتي." />
         : q.data.map((r) => (
           <ListRow key={r.id} icon="aid" title={`${AID_REQUEST_TYPE_LABELS[r.type]} · ${r.headName ?? 'أسرة'}`}
             subtitle={`${r.branchName} · ${AID_REQUEST_STATUS_LABELS[r.status]} · ${relativeTime(r.createdAt)}\n${r.description}`}
