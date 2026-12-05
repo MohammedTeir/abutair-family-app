@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Alert } from 'react-native';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { EmptyState } from '@/components/ui';
 import { RemoteImage } from '@/components/remote-image';
+import { ImageViewer } from '@/components/image-viewer';
 import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
 import { ANN, CONGRATS_KINDS } from '@/lib/labels';
@@ -26,7 +27,7 @@ function findCached(qc: ReturnType<typeof useQueryClient>, id: string): Announce
 
 export default function AnnouncementDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(); const qc = useQueryClient(); const { c } = useTheme(); const { me } = useMe();
-  const a = findCached(qc, id);
+  const a = findCached(qc, id); const [viewing, setViewing] = useState(false);
   // Value seen → now is the right moment to offer notifications (asked once, DESIGN rule 4).
   useEffect(() => { const t = setTimeout(() => { maybeAskForPush(); }, 1500); return () => clearTimeout(t); }, []);
   const react = useMutation({
@@ -44,6 +45,11 @@ export default function AnnouncementDetail() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['announcements'] }); toast('حُذف الإعلان'); router.back(); },
     onError: (e) => toast(errorMessage(e), { tone: 'error' }),
   });
+  const removeImage = useMutation({
+    mutationFn: () => api(`/announcements/${id}/image`, { method: 'DELETE' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['announcements'] }); toast('أُزيلت الصورة'); },
+    onError: (e) => toast(errorMessage(e), { tone: 'error' }),
+  });
   if (!a) return <Screen><Stack.Screen options={{ title: 'إعلان' }} /><EmptyState icon="announce" title="الإعلان غير متاح" body="ربما حُذف، أو لم يُحمّل بعد. ارجع وحدّث القائمة." action={{ label: 'رجوع', onPress: () => router.back() }} /></Screen>;
   const k = ANN[a.kind]; const reactionKind = a.kind === 'death' ? 'condolence' : 'congrats';
   const mine = a.myReaction === reactionKind;
@@ -53,7 +59,11 @@ export default function AnnouncementDetail() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name={k.icon} color={c[k.color]} /><Text variant="label" style={{ color: c[k.color] }}>{k.label}</Text></View>
       <Text variant="title" accessibilityRole="header">{a.title}</Text>
       <Text variant="caption" color="muted">{a.authorName} · {a.branchName ?? 'كل العائلة'} · {formatDate(a.createdAt)} {formatTime(a.createdAt)}</Text>
-      {a.imageId ? <RemoteImage id={a.imageId} label={`صورة الإعلان: ${a.title}`} style={{ width: '100%', aspectRatio: 4 / 3, marginTop: space.sm }} testID="announcement-image" /> : null}
+      {a.imageId ? <RemoteImage id={a.imageId} label={`صورة الإعلان: ${a.title}`} style={{ width: '100%', aspectRatio: 4 / 3, marginTop: space.sm, borderRadius: 12 }} onPress={() => setViewing(true)} testID="announcement-image" /> : null}
+      {a.imageId && me && (a.authorId === me.id || me.role === 'high_committee') ? (
+        <Button variant="text" compact icon="delete" label="إزالة الصورة" busy={removeImage.isPending} onPress={() => Alert.alert('إزالة الصورة؟', 'يبقى نص الإعلان كما هو.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'إزالة', style: 'destructive', onPress: () => removeImage.mutate() }])} />
+      ) : null}
+      {a.imageId ? <ImageViewer id={viewing ? a.imageId : null} label={`صورة الإعلان: ${a.title}`} onClose={() => setViewing(false)} /> : null}
       {a.body ? <Text style={{ marginTop: space.sm }} selectable>{a.body}</Text> : null}
       {a.kind === 'death' || CONGRATS_KINDS.includes(a.kind) ? (
         <Button variant={mine ? 'primary' : 'secondary'} icon={a.kind === 'death' ? 'deceased' : k.icon} haptic

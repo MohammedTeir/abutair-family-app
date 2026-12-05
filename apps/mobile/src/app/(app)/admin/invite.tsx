@@ -23,7 +23,7 @@ export default function Invite() {
   const options = (branches.data ?? []).filter((b) => me?.role === 'high_committee' || b.id === me?.branchId).map((b) => ({ value: b.id, label: b.name }));
   return (
     <Screen footer={!result ? <>{f.formError ? <Text color="danger">⚠ {f.formError}</Text> : null}<Button label="أنشئ رمز دعوة" onPress={() => f.submit({ branchId, maxUses: 20, days: 14 })} busy={f.busy} /></> : undefined}>
-      <Notice icon="lock" text="من يدخل بالرمز ينضم إلى الفرع مباشرة كعضو. شارك الرمز مع أبناء الفرع فقط. صالح ١٤ يومًا ولـ٢٠ شخصًا." />
+      <Notice icon="lock" text="من يدخل بالرمز ينضم إلى الفرع مباشرة كعضو. شارك الرمز مع أبناء الفرع فقط. صالح 14 يومًا ولـ 20 شخصًا." />
       {!result ? <Choice label="الفرع" value={branchId} options={options} onChange={setBranchId} error={f.errors.branchId} /> : (
         <Card style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.xl }}>
           <Text variant="caption" color="muted">رمز الدعوة</Text>

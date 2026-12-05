@@ -22,7 +22,9 @@ export type RequestRow = { id: string; type: 'join' | 'change'; kind: string; ti
 export type AuditRow = { id: string; actorName: string; action: string; entity: string; entityId: string | null; createdAt: string };
 export type ReportRow = { id: string; reason: string; status: 'open' | 'closed'; createdAt: string; reporterName: string; messageId: string | null; messageBody: string | null; messageDeleted: boolean; reportedUserId: string | null; reportedName: string | null;
   /** D46: a reported image (chat photo or announcement image) and the announcement it belongs to. */
-  messageMediaId?: string | null; announcementId?: string | null; announcementTitle?: string | null; announcementImageId?: string | null };
+  messageMediaId?: string | null; announcementId?: string | null; announcementTitle?: string | null; announcementImageId?: string | null;
+  /** D46: a reported account or memorial photo. */
+  mediaId?: string | null; mediaKind?: string | null };
 export type DirectoryRow = { personId: string; fullName: string; branchName: string; householdId: string | null; userId: string | null };
 
 export type TreeNode = { id: string; fullName: string; gender: 'm' | 'f'; vitalStatus: VitalStatus; isFamilyMember: boolean; photoId?: string | null };

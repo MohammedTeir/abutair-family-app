@@ -48,7 +48,7 @@ function EditForm({ id, p }: { id: string; p: Loaded }) {
       <Field label="تاريخ الميلاد" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate} placeholder="2015-01-31" style={{ writingDirection: 'ltr' }} />
       <Choice label="الحالة" value={vital} options={[{ value: 'alive', label: 'على قيد الحياة' }, { value: 'deceased', label: 'متوفى' }, { value: 'martyr', label: 'شهيد' }]} onChange={setVital} />
       {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ writingDirection: 'ltr' }} /> : null}
-      {vital !== 'alive' && p.vitalStatus === 'alive' && p.gender === 'm' ? <Notice icon="alert" text="تسجيل وفاة الزوج يحوّل زوجاته إلى أرامل تلقائيًا، وأبناءه دون ١٨ إلى أيتام." /> : null}
+      {vital !== 'alive' && p.vitalStatus === 'alive' && p.gender === 'm' ? <Notice icon="alert" text="تسجيل وفاة الزوج يحوّل زوجاته إلى أرامل تلقائيًا، وأبناءه دون 18 إلى أيتام." /> : null}
       <Choice label="حافظ للقرآن الكريم" value={hafiz} options={[{ value: 'no', label: 'لا' }, { value: 'yes', label: 'نعم' }]} onChange={setHafiz} />
       <Choice label="الشهادة الجامعية" value={level} options={[{ value: 'none', label: 'لا يوجد' }, ...(Object.keys(EDUCATION) as Level[]).map((l) => ({ value: l, label: EDUCATION[l] }))]} onChange={setLevel} error={errors.educationLevel} />
       {level !== 'none' ? <Field label="التخصص" value={major} onChangeText={setMajor} error={errors.major} maxLength={80} /> : null}

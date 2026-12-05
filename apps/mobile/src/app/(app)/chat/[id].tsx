@@ -1,6 +1,6 @@
 import type { InputRef } from '@/components/field';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, TextInput, Pressable, KeyboardAvoidingView, Platform, StyleSheet, Alert } from 'react-native';
+import { ActivityIndicator, View, TextInput, Pressable, KeyboardAvoidingView, Platform, StyleSheet, Alert } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { Icon } from '@/components/icon';
 import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
 import { OfflineBanner } from '@/components/screen';
 import { RemoteImage } from '@/components/remote-image';
+import { ImageViewer } from '@/components/image-viewer';
 import { pickImage, uploadImage } from '@/lib/media';
 import { useOnline } from '@/lib/net';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -83,7 +84,7 @@ export default function ChatScreen() {
     setText('');
   };
   // D46: photos go straight to the server (the offline outbox carries text only), so they need a connection.
-  const online = useOnline(); const [sendingPhoto, setSendingPhoto] = useState(false);
+  const online = useOnline(); const [sendingPhoto, setSendingPhoto] = useState(false); const [viewing, setViewing] = useState<string | null>(null);
   const sendPhoto = async () => {
     // The rule is shown once, before the first photo (it cannot be checked by software).
     if (!(await AsyncStorage.getItem(PHOTO_RULE_SEEN))) {
@@ -117,14 +118,16 @@ export default function ChatScreen() {
         </Pressable>
       ) }} />
       <OfflineBanner />
+      <ImageViewer id={viewing} label="صورة من المحادثة" onClose={() => setViewing(null)} />
       {q.isLoading ? <View style={{ padding: space.lg }}><SkeletonList count={5} /></View>
         : q.isError && !rows.length ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+        // Outside the inverted list: FlashList flips its empty component differently per platform (text showed upside down).
+        : !rows.length ? <View style={{ flex: 1, justifyContent: 'center' }}><EmptyState icon="chats" title="لا رسائل بعد" body="اكتب أول رسالة." /></View>
         : (
           <FlashList
             data={rows} inverted keyExtractor={(m) => m.clientId || m.id}
             contentContainerStyle={{ padding: space.md }}
             onEndReached={() => q.hasNextPage && q.fetchNextPage()}
-            ListEmptyComponent={<View style={{ transform: [{ scaleY: -1 }] }}><EmptyState icon="chats" title="لا رسائل بعد" body="اكتب أول رسالة." /></View>}
             renderItem={({ item }) => {
               const mine = item.senderId === me?.id;
               return (
@@ -132,7 +135,7 @@ export default function ChatScreen() {
                   accessibilityLabel={`${mine ? 'أنت' : item.senderName}: ${item.mediaId ? 'صورة' : item.body}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}`}
                   style={[styles.bubble, mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer } : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: 1 }]}>
                   {!mine && conv?.kind !== 'direct' ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
-                  {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 220, height: 220 }} /> : null}
+                  {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 220, height: 220, borderRadius: 10 }} onPress={() => setViewing(item.mediaId!)} /> : null}
                   {item.body ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text> : null}
                   <Text variant="caption" color={item.failed ? 'danger' : 'muted'}>{item.failed ? `⚠ ${item.failed}` : item.pending ? '◷ بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
                 </Pressable>
@@ -148,7 +151,7 @@ export default function ChatScreen() {
         {me?.photos ? (
           <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={online ? undefined : 'يحتاج اتصالًا بالإنترنت'} accessibilityState={{ disabled: !online || sendingPhoto, busy: sendingPhoto }}
             disabled={!online || sendingPhoto} onPress={sendPhoto} style={[styles.send, { backgroundColor: c.primaryContainer, opacity: !online || sendingPhoto ? 0.5 : 1 }]} testID="chat-photo">
-            <Icon name="add" color={c.onPrimaryContainer} />
+            {sendingPhoto ? <ActivityIndicator color={c.onPrimaryContainer} accessibilityLabel="جارٍ إرسال الصورة" /> : <Icon name="image" color={c.onPrimaryContainer} />}
           </Pressable>
         ) : null}
         <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder="اكتب رسالة…" placeholderTextColor={c.muted} multiline maxLength={4000}

@@ -169,6 +169,22 @@ describe('reported announcement image', () => {
   });
 });
 
+describe('reporting an account photo (D46)', () => {
+  it('a member reports it, the moderator sees it and removes it from the person', async () => {
+    const man = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    const ph = (await upload('/me/photo', man.token, fixtureJpeg())).json.photoId as string;
+    const other = await makeUser('member', { branchId: B2 });
+    expect((await api('/reports', { token: other.token, body: { mediaId: 'nope', reason: 'صورة امرأة أو طفل' } })).status).toBe(404);
+    expect((await api('/reports', { token: other.token, body: { mediaId: ph, reason: 'صورة امرأة أو طفل' } })).status).toBe(201);
+    const mod = await makeUser('high_committee');
+    const row = (await api('/admin/reports', { token: mod.token })).json.find((x: any) => x.mediaId === ph);
+    expect(row).toMatchObject({ mediaKind: 'avatar', reportedUserId: man.userId });
+    expect((await api(`/admin/reports/${row.id}/decide`, { token: mod.token, body: { action: 'remove_message' } })).status).toBe(200);
+    expect((await api('/me', { token: man.token })).json.photoId ?? null).toBeNull();
+    expect(await env.MEDIA.get(ph)).toBeNull();
+  });
+});
+
 describe('aid request documents', () => {
   it('encrypted at rest, max three, only the requester adds, views by the rep are audited and never cached', async () => {
     const head = await makeUser('head', { personId: 'p-f2' });

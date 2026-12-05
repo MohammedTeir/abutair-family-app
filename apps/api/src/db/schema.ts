@@ -166,7 +166,7 @@ export const blocks = sqliteTable('blocks', {
 }, (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] })]);
 
 export const reports = sqliteTable('reports', {
-  id: id(), reporterId: text('reporter_id').notNull(), messageId: text('message_id'), userId: text('user_id'), announcementId: text('announcement_id'), reason: text('reason').notNull(),
+  id: id(), reporterId: text('reporter_id').notNull(), messageId: text('message_id'), userId: text('user_id'), announcementId: text('announcement_id'), mediaId: text('media_id'), reason: text('reason').notNull(),
   status: text('status', { enum: ['open', 'closed'] }).notNull().default('open'), createdAt: createdAt(),
 });
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Achievements, PersonCard, PersonHealth } from '@abutair/shared';
@@ -12,6 +12,7 @@ import { pickImage, uploadImage } from '@/lib/media';
 import { Icon } from '@/components/icon';
 import { PersonBadges } from '@/screens/household-view';
 import { toast } from '@/components/toast';
+import { ImageViewer } from '@/components/image-viewer';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { EDUCATION, RELATION } from '@/lib/labels';
@@ -21,7 +22,7 @@ import { space } from '@/theme';
 
 type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; occupation?: string | null; photoId?: string | null; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
 type Names = { detailLevel: 'names'; id: string; fullName: string; branchName: string | null; householdId: string | null; photoId?: string | null };
-const MSTATUS: Record<string, string> = { active: 'قائم', divorced: 'منفصل', widowed: 'انتهى بالوفاة' };
+const MSTATUS: Record<string, string> = { active: 'قائم', divorced: 'منفصل (طلاق)', widowed: 'انتهى بالوفاة' };
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { me } = useMe(); const { c } = useTheme();
@@ -38,8 +39,8 @@ export default function PersonScreen() {
       <Stack.Screen options={{ title: p?.fullName ?? 'فرد' }} />
       {q.isLoading ? <SkeletonList count={2} /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : p!.detailLevel === 'names' ? (
         <>
-          {p!.photoId ? <Avatar name={p!.fullName} size={96} photoId={p!.photoId} /> : null}
-          <Text variant="title">{p!.fullName}</Text>
+          <PhotoHeader personId={p!.id} name={p!.fullName} photoId={p!.photoId ?? null} />
+          <Text variant="title" style={{ textAlign: 'center' }}>{p!.fullName}</Text>
           <Text color="muted">{p!.branchName}</Text>
           <Notice text="تظهر لك الأسماء فقط." />
           <ListRow icon="tree" title="شجرة العائلة" onPress={() => router.push(`/tree/${p!.id}`)} />
@@ -50,9 +51,9 @@ export default function PersonScreen() {
         const canEdit = me?.role === 'high_committee' || (me?.role === 'branch_rep' && me.branchId === f.branchId);
         return (
           <>
-            {f.photoId ? <Avatar name={f.fullName} size={96} photoId={f.photoId} /> : null}
-            <Text variant="title" accessibilityRole="header">{f.fullName}</Text>
-            <PersonBadges p={f} />
+            <PhotoHeader personId={f.id} name={f.fullName} photoId={f.photoId ?? null} />
+            <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>{f.fullName}</Text>
+            <View style={{ alignItems: 'center' }}><PersonBadges p={f} /></View>
             {canEdit && me?.photos && f.gender === 'm' && f.vitalStatus !== 'alive' ? <MemorialPhoto id={f.id} has={!!f.photoId} /> : null}
             <Card style={{ gap: space.xs }}>
               <Text>الفرع: {f.branchName ?? '—'}</Text>
@@ -73,11 +74,11 @@ export default function PersonScreen() {
             <SectionTitle>الوالدان</SectionTitle>
             <ListRow title={f.fatherName ?? 'الأب غير مسجل'} subtitle="الأب" onPress={f.fatherId ? () => router.push(`/person/${f.fatherId}`) : undefined} />
             <ListRow title={f.motherName ?? 'الأم غير مسجلة'} subtitle="الأم" onPress={f.motherId ? () => router.push(`/person/${f.motherId}`) : undefined} />
-            {f.marriages.length ? <><SectionTitle>الزواج</SectionTitle>{f.marriages.map((m) => <ListRow key={m.id} title={m.spouseName} subtitle={MSTATUS[m.status] ?? m.status} onPress={() => router.push(`/person/${m.spouseId}`)} />)}</> : null}
+            {f.marriages.length ? <><SectionTitle>الزواج</SectionTitle>{f.marriages.map((m) => <MarriageRow key={m.id} m={m} canEdit={canEdit} />)}</> : null}
             {f.hasNationalId ? (
               <Card style={{ gap: space.sm }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="idcard" color={c.muted} /><Text variant="heading">رقم الهوية</Text></View>
-                <Notice text="يراه المشرفون فقط. كل عرض له يُسجّل باسمك في سجل التدقيق، ويختفي بعد ٣٠ ثانية." />
+                <Notice text="يراه المشرفون فقط. كل عرض له يُسجّل باسمك في سجل التدقيق، ويختفي بعد 30 ثانية." />
                 {nid ? <Text variant="title" style={{ writingDirection: 'ltr', textAlign: 'center', letterSpacing: 2 }} selectable>{nid}</Text>
                   : <Button variant="secondary" icon="lock" label="إظهار رقم الهوية" onPress={revealId} busy={nidBusy} />}
               </Card>
@@ -140,6 +141,51 @@ function MemorialPhoto({ id, has }: { id: string; has: boolean }) {
         {has ? <Button variant="text" compact icon="delete" label="إزالة الصورة" disabled={busy} onPress={remove} /> : null}
       </View>
       <Text variant="caption" color="muted">أضف الصورة بموافقة الأهل. تظهر لأفراد العائلة المسجلين فقط.</Text>
+    </View>
+  );
+}
+
+/** Centred header: the photo (or initials), tap to open it full screen; members report it, the high committee removes it (D46). */
+function PhotoHeader({ personId, name, photoId }: { personId: string; name: string; photoId: string | null }) {
+  const { me } = useMe(); const qc = useQueryClient(); const [open, setOpen] = useState(false);
+  const report = (reason: string) => api('/reports', { body: { mediaId: photoId, reason } }).then(() => toast('وصل البلاغ، شكرًا لك', { tone: 'ok' }), (e) => toast(errorMessage(e), { tone: 'error' }));
+  const remove = () => Alert.alert('إزالة الصورة؟', 'تُحذف الصورة نهائيًا ويُسجَّل ذلك باسمك.', [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'إزالة', style: 'destructive', onPress: () => api(`/admin/media/${photoId}`, { method: 'DELETE' }).then(() => { qc.invalidateQueries({ queryKey: ['person', personId] }); toast('أُزيلت الصورة'); }, (e) => toast(errorMessage(e), { tone: 'error' })) },
+  ]);
+  const own = me?.personId === personId;
+  return (
+    <View style={{ alignItems: 'center', gap: space.xs }}>
+      <Pressable disabled={!photoId} onPress={() => setOpen(true)} accessibilityRole={photoId ? 'imagebutton' : undefined} accessibilityLabel={photoId ? `صورة ${name}، اضغط للتكبير` : undefined}>
+        <Avatar name={name} size={96} photoId={photoId} />
+      </Pressable>
+      {photoId && me && !own ? (
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          <Button variant="text" compact icon="report" label="الإبلاغ عن الصورة" onPress={() => Alert.alert('الإبلاغ عن الصورة', 'يصل البلاغ إلى اللجنة العليا للمراجعة.', [
+            { text: 'إلغاء', style: 'cancel' },
+            { text: 'صورة امرأة أو طفل', onPress: () => report('صورة امرأة أو طفل') },
+            { text: 'صورة غير مناسبة', onPress: () => report('صورة غير مناسبة') },
+          ])} />
+          {me.role === 'high_committee' ? <Button variant="text" compact icon="delete" label="إزالة" onPress={remove} /> : null}
+        </View>
+      ) : null}
+      {photoId ? <ImageViewer id={open ? photoId : null} label={`صورة ${name}`} onClose={() => setOpen(false)} /> : null}
+    </View>
+  );
+}
+
+type Marriage = { id: string; spouseId: string; spouseName: string; status: string };
+/** Marriage row; the rep of the branch or the high committee can record a divorce or a marriage ended by death. */
+function MarriageRow({ m, canEdit }: { m: Marriage; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const set = (status: string) => api(`/admin/marriages/${m.id}`, { method: 'PATCH', body: { status, endDate: status === 'active' ? null : new Date().toISOString().slice(0, 10) } })
+    .then(() => { qc.invalidateQueries({ queryKey: ['person'] }); qc.invalidateQueries({ queryKey: ['tree'] }); toast('حُفظت حالة الزواج'); }, (e) => toast(errorMessage(e), { tone: 'error' }));
+  const change = () => Alert.alert(`حالة الزواج من ${m.spouseName}`, 'يُسجَّل التغيير باسمك في سجل التدقيق.',
+    [{ text: 'إلغاء', style: 'cancel' as const }, ...(['active', 'divorced', 'widowed'] as const).filter((s) => s !== m.status).map((s) => ({ text: MSTATUS[s], onPress: () => set(s) }))]);
+  return (
+    <View>
+      <ListRow title={m.spouseName} subtitle={MSTATUS[m.status] ?? m.status} onPress={() => router.push(`/person/${m.spouseId}`)} />
+      {canEdit ? <Button variant="text" compact icon="edit" label="تغيير حالة الزواج" onPress={change} testID={`marriage-${m.id}`} /> : null}
     </View>
   );
 }

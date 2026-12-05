@@ -10,7 +10,7 @@ export const ANN: Record<string, { label: string; icon: IconName; color: 'text' 
   graduation: { label: 'تخرّج وتفوّق', icon: 'graduation', color: 'primary' },
 };
 export const RELATION: Record<string, string> = { head: 'رب الأسرة', wife: 'زوجة', child: 'ابن/ابنة', other: 'آخر' };
-export const FREQ: Record<string, string> = { monthly: 'شهري', quarterly: 'كل ٣ أشهر', yearly: 'سنوي', once: 'مرة واحدة' };
+export const FREQ: Record<string, string> = { monthly: 'شهري', quarterly: 'كل 3 أشهر', yearly: 'سنوي', once: 'مرة واحدة' };
 export const ORPHAN_KIND: Record<string, string> = { father: 'فاقد الأب', mother: 'فاقد الأم', both: 'فاقد الأبوين' };
 export const CHANGE_KIND: Record<string, string> = { add_newborn: 'تسجيل مولود', record_death: 'تسجيل وفاة', marriage: 'تسجيل زواج', divorce: 'تسجيل طلاق', edit_person: 'تعديل بيانات', achievement: 'إضافة إنجاز' };
 export const EDUCATION: Record<string, string> = { diploma: 'دبلوم', bachelor: 'بكالوريوس', master: 'ماجستير', phd: 'دكتوراه' };

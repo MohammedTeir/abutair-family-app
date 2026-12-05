@@ -48,7 +48,7 @@ export default function Questions() {
           keyboardType={key === 'nationalIdLast4' ? 'number-pad' : 'default'} maxLength={key === 'nationalIdLast4' ? 4 : 40}
           style={key === 'nationalIdLast4' ? { writingDirection: 'ltr', letterSpacing: 6, textAlign: 'center' } : undefined} testID="q-answer" />
       )}
-      <Notice icon="lock" text="بعد ٣ إجابات خاطئة يتوقف الدخول بالسؤال ٢٤ ساعة. إن تعذّر عليك، اطلب من مندوب فرعك «السماح بجهاز جديد» ثم أدخل رقمك من جديد." />
+      <Notice icon="lock" text="بعد 3 إجابات خاطئة يتوقف الدخول بالسؤال 24 ساعة. إن تعذّر عليك، اطلب من مندوب فرعك «السماح بجهاز جديد» ثم أدخل رقمك من جديد." />
     </Screen>
   );
 }

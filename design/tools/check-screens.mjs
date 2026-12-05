@@ -11,15 +11,18 @@ const settle = (p, ms = 1300) => p.waitForTimeout(ms);
 // Automated checks on the rendered page: RTL document, Arabic text not pushed left, no horizontal overflow.
 async function check(page, name, errors) {
   const r = await page.evaluate(() => {
-    const ar = /[؀-ۿ]/; const bad = []; const vw = document.documentElement.clientWidth;
+    const ar = /[؀-ۿ]/; const bad = []; const flipped = []; const vw = document.documentElement.clientWidth;
+    // Net mirror from transforms up the tree (an inverted list's empty view once showed upside-down text).
+    const mirrored = (el) => { let sx = 1, sy = 1; for (let n = el; n && n !== document.documentElement; n = n.parentElement) { const t = getComputedStyle(n).transform; if (t && t !== 'none') { const m = new DOMMatrix(t); sx *= Math.sign(m.a || 1); sy *= Math.sign(m.d || 1); } } return sx < 0 || sy < 0; };
     for (const el of document.querySelectorAll('div,span,input,textarea')) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && ar.test(n.textContent)) || ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && ar.test(el.value + el.placeholder));
       if (!own) continue; const cs = getComputedStyle(el); const rect = el.getBoundingClientRect();
       if (rect.width === 0) continue;
+      if (mirrored(el)) flipped.push((el.textContent || '').trim().slice(0, 30));
       if (cs.direction !== 'rtl' || cs.textAlign === 'left') bad.push(`${(el.textContent || el.value || el.placeholder).trim().slice(0, 30)} [dir=${cs.direction} align=${cs.textAlign}]`);
     }
     const over = [...document.querySelectorAll('div')].filter((d) => { const r = d.getBoundingClientRect(); return r.width > 0 && r.right > vw + 1 && getComputedStyle(d).overflowX === 'visible' && !d.closest('[style*="overflow-x: auto"],[style*="overflow: auto"],[style*="overflow-x: scroll"]'); }).length;
-    return { docDir: document.documentElement.dir, bad: [...new Set(bad)].slice(0, 5), over };
+    return { docDir: document.documentElement.dir, bad: [...new Set(bad)].slice(0, 5), over, flipped: [...new Set(flipped)].slice(0, 5) };
   });
   // The 409 "this number has an account" is the expected signal that opens the login questions (DESIGN D42).
   const errs = errors.splice(0).filter((e) => !(name === 'auth-4-questions' && e.includes('status of 409')));
@@ -91,6 +94,6 @@ for (const [label, viewport, scheme, only] of [
 }
 await b.close();
 fs.writeFileSync('report.json', JSON.stringify(report, null, 1));
-const issues = report.filter((r) => r.skipped || r.docDir !== 'rtl' || r.bad?.length || r.over || r.errors?.length);
+const issues = report.filter((r) => r.skipped || r.docDir !== 'rtl' || r.bad?.length || r.flipped?.length || r.over || r.errors?.length);
 console.log('screens checked:', report.length, '| with issues:', issues.length);
 for (const i of issues) console.log(JSON.stringify(i));

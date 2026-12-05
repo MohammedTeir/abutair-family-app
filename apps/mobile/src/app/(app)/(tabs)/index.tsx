@@ -65,7 +65,7 @@ export default function Home() {
       {anniversaries.data?.length ? (
         <Card onPress={() => router.push('/memorial')} label={`في مثل هذا اليوم: ${anniversaries.data.map((r) => r.fullName).join('، ')}`}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="memorial" color={c.primary} /><Text variant="heading">في مثل هذا اليوم</Text></View>
-          {anniversaries.data.slice(0, 3).map((r) => <Text key={r.id} color="muted" numberOfLines={1}>{r.fullName} · {anniversaryText(r)}</Text>)}
+          {anniversaries.data.slice(0, 3).map((r) => <Text key={r.id} color="muted" numberOfLines={2}>{r.fullName} · {anniversaryText(r)}</Text>)}
           {anniversaries.data.length > 3 ? <Text variant="caption" color="primary">و{anniversaries.data.length - 3} آخرون</Text> : null}
         </Card>
       ) : null}

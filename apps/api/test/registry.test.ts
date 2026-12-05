@@ -44,7 +44,7 @@ describe('registry, census and orphans', () => {
     const log = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'national_id.read' AND entity_id = ?`).bind(created.json.id).first<{ n: number }>();
     expect(log!.n).toBe(1);
     const bad = await api('/admin/persons', { token: hc.token, body: { fullName: 'هوية خاطئة', gender: 'm', householdId: 'h-1', nationalId: '12' } });
-    expect(bad.json.fields.nationalId).toBe('رقم الهوية ٩ أرقام');
+    expect(bad.json.fields.nationalId).toBe('رقم الهوية 9 أرقام');
   });
   it('change request: head asks, rep approves, registry updates', async () => {
     const head = await makeUser('head', { branchId: 'b-test-2', personId: 'p-f2' });

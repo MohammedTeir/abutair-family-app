@@ -39,7 +39,7 @@ export default function AdminHome() {
           {orphansAccess ? (
             <>
               <StatTile tone="accent" value={t!.unsponsored} label="أيتام غير مكفولين — اضغط للقائمة" onPress={() => router.push({ pathname: '/admin/orphans', params: { sponsored: 'no' } })} />
-              {t!.endingSoon ? <StatTile tone="warning" value={t!.endingSoon} label="كفالات تنتهي خلال ٣٠ يومًا" onPress={() => router.push('/admin/orphans')} /> : null}
+              {t!.endingSoon ? <StatTile tone="warning" value={t!.endingSoon} label="كفالات تنتهي خلال 30 يومًا" onPress={() => router.push('/admin/orphans')} /> : null}
             </>
           ) : null}
           {!branchId && q.data!.branches.length > 1 ? (

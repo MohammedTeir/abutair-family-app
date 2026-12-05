@@ -222,10 +222,12 @@ export const social = new Hono<AppEnv>()
   .post('/reports', async (c) => {
     const a = c.get('actor'); const input = parse(reportSchema, await body(c.req.raw));
     const id = uid();
-    await run(c.env, 'INSERT INTO reports (id, reporter_id, message_id, user_id, announcement_id, reason) VALUES (?,?,?,?,?,?)', id, a.userId, input.messageId ?? null, input.userId ?? null, input.announcementId ?? null, input.reason);
+    // D46: only account and memorial photos are reported by id; chat and announcement images go through their message or announcement.
+    if (input.mediaId && !(await first(c.env, `SELECT 1 FROM media WHERE id = ? AND kind IN ('avatar','memorial') AND deleted_at IS NULL`, input.mediaId))) throw notFound('الصورة غير موجودة');
+    await run(c.env, 'INSERT INTO reports (id, reporter_id, message_id, user_id, announcement_id, media_id, reason) VALUES (?,?,?,?,?,?,?)', id, a.userId, input.messageId ?? null, input.userId ?? null, input.announcementId ?? null, input.mediaId ?? null, input.reason);
     await audit(c.env, a.userId, 'report.create', 'report', id);
     // Tell the high committee without putting the reported text on lock screens.
     const mods = await all<{ id: string }>(c.env, `SELECT id FROM users WHERE role = 'high_committee' AND status = 'active' AND deleted_at IS NULL`);
-    c.executionCtx.waitUntil(pushToUsers(c.env, mods.map((m) => m.id), 'بلاغ جديد', input.announcementId ? 'وصل بلاغ عن إعلان، افتح التطبيق للمراجعة' : 'وصل بلاغ عن محادثة، افتح التطبيق للمراجعة', { type: 'report' }).catch(() => undefined));
+    c.executionCtx.waitUntil(pushToUsers(c.env, mods.map((m) => m.id), 'بلاغ جديد', input.announcementId ? 'وصل بلاغ عن إعلان، افتح التطبيق للمراجعة' : input.mediaId ? 'وصل بلاغ عن صورة، افتح التطبيق للمراجعة' : 'وصل بلاغ عن محادثة، افتح التطبيق للمراجعة', { type: 'report' }).catch(() => undefined));
     return c.json({ id }, 201);
   });

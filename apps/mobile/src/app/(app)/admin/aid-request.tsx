@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AID_REQUEST_STATUS_LABELS, AID_REQUEST_TYPE_LABELS, type AidRequest } from '@abutair/shared';
@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { useMe } from '@/hooks/use-me';
 import { RemoteImage } from '@/components/remote-image';
+import { ImageViewer } from '@/components/image-viewer';
 import { space } from '@/theme';
 
 export default function AidRequestDecide() {
@@ -47,14 +48,7 @@ export default function AidRequestDecide() {
           <Text variant="caption" color="muted">اضغط على الوثيقة لتكبيرها. يُسجَّل اطلاعك على الوثائق، ولا تُحفظ على الجهاز.</Text>
         </Card>
       ) : null}
-      <Modal visible={!!open} animationType="fade" onRequestClose={() => setOpen(null)} statusBarTranslucent>
-        <View style={{ flex: 1, backgroundColor: '#000' }}>
-          {open ? <RemoteImage id={open} noCache contentFit="contain" label="الوثيقة مكبّرة" style={{ flex: 1, width: '100%' }} /> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setOpen(null)} style={{ position: 'absolute', top: 48, start: 16, minWidth: 48, minHeight: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="heading" style={{ color: '#000' }}>✕</Text>
-          </Pressable>
-        </View>
-      </Modal>
+      <ImageViewer id={open} noCache label="الوثيقة مكبّرة" onClose={() => setOpen(null)} />
       <Button variant="secondary" icon="household" label="عرض الأسرة" onPress={() => router.push(`/household/${r.householdId}`)} />
       {closed || !canDecide ? <Text color="muted">{closed ? 'هذا الطلب مغلق.' : 'لجنة الأيتام تطّلع على الطلبات ولا تبتّ فيها.'}</Text> : (
         <>

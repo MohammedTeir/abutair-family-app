@@ -144,7 +144,7 @@ export function kbaMatch(key: KbaKey, expected: string[], answer: string | undef
 export const LOGIN_QUESTION_KEYS = ['nationalIdLast4', 'birthDate', 'motherName', 'spouseName'] as const;
 export type LoginQuestionKey = (typeof LOGIN_QUESTION_KEYS)[number];
 export const LOGIN_QUESTION_LABELS: Record<LoginQuestionKey, string> = {
-  nationalIdLast4: 'آخر ٤ أرقام من رقم هويتك',
+  nationalIdLast4: 'آخر 4 أرقام من رقم هويتك',
   birthDate: 'تاريخ ميلادك',
   motherName: 'الاسم الأول لوالدتك',
   spouseName: 'الاسم الأول لزوجك أو زوجتك',
