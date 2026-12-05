@@ -32,8 +32,8 @@ export default function OwnHousehold() {
         <Card>
           <SectionTitle>ينتقلون معه</SectionTitle>
           {q.data!.wives.length + q.data!.children.length === 0 ? <Text color="muted">لا أحد غيره. يمكن إضافة زوجته وأبنائه لاحقًا من صفحة الأسرة.</Text> : null}
-          {q.data!.wives.map((w) => <ListRow key={w.id} icon="person" title={w.fullName} subtitle="زوجته" />)}
-          {q.data!.children.map((k) => <ListRow key={k.id} icon="person" title={k.fullName} subtitle="من أبنائه" />)}
+          {q.data!.wives.map((w) => <ListRow key={w.id} icon="family" title={w.fullName} subtitle="زوجته" />)}
+          {q.data!.children.map((k) => <ListRow key={k.id} icon="newborn" title={k.fullName} subtitle="من أبنائه" />)}
         </Card>
       )}
     </Screen>
