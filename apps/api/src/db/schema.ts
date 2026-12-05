@@ -85,6 +85,8 @@ export const users = sqliteTable('users', {
   role: text('role', { enum: ['member', 'head', 'branch_rep', 'orphans_committee', 'high_committee'] }).notNull().default('member'),
   branchId: text('branch_id').references(() => branches.id),
   status: text('status', { enum: ['pending', 'active', 'blocked'] }).notNull().default('pending'),
+  /** The login question drawn for this account (D43); kept until a successful login so it cannot be re-rolled. */
+  loginQuestion: text('login_question'),
   createdAt: createdAt(),
   deletedAt: text('deleted_at'),
   // Unique among active accounts only (DESIGN D41): sign-up is not phone-verified, so a pending squatter must not block the real owner.

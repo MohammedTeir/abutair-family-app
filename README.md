@@ -48,7 +48,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `orphan_care` | person_id (PK), provider_person_id, provider_name, provider_relation, notes | المعيل. Orphan status itself is **derived** (D5), never stored |
 | `sponsors` | id, kind (person/org), name, contact, notes | الكافل |
 | `sponsorships` | id, orphan_id, sponsor_id, amount_minor, currency, frequency, start_date, end_date, status | Full history is kept |
-| `users` | id, phone_e164, person_id, role, branch_id, status (pending/active/blocked) | Login identity, separate from the registry person |
+| `users` | id, phone_e164, person_id, role, branch_id, status (pending/active/blocked), login_question | Login identity, separate from the registry person; `login_question` is the drawn question (D43) |
 | `invite_codes` | id, code_hash, branch_id, expires_at, max_uses, uses | |
 | `join_requests` | id, user_id, branch_id, person_id, full_name, kba_score, kba_total, status, decided_by | score of the optional registry questions; answers are never stored |
 | `change_requests` | id, household_id, requested_by, kind, payload (JSON), status, decided_by, reason | Sensitive edits by heads of household |
@@ -84,8 +84,9 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 
 | Method and path | Who |
 |---|---|
-| `POST /auth/register` `{phone}` → tokens (pending account, no SMS) | public, rate limited per phone and IP; 409 if the number has an active account (the app then shows the questions), or tokens if a device grant is waiting |
-| `POST /auth/questions/login` `{phone, answers}` → tokens (DESIGN D42) | public; all facts on record right, at least 3, ID digits required; members and heads only; 3 failures lock 24 h; one generic error |
+| `POST /auth/register` `{phone}` → tokens (pending account, no SMS) | public, rate limited per phone and IP; 409 if the number has an active account (the app then shows the question), or tokens if a device grant is waiting |
+| `POST /auth/questions/next` `{phone}` → `{key, label}`: the one question drawn for the account, kept until a successful login (DESIGN D43) | public, rate limited; a fixed decoy for numbers that cannot log in by a question |
+| `POST /auth/questions/login` `{phone, answer}` → tokens | public; only the drawn question is scored; members and heads only; 3 failures lock 24 h; one generic error |
 | `GET /admin/device-grants/users?q=`, `POST /admin/users/:id/device-grant` → next sign-in with the number gets in once (30 min); `POST /admin/users/:id/stop-access` → sign out everywhere, stop question login until a new grant | rep (members and heads of own branch), high committee (anyone) |
 | `GET /join/questions?personId=` → question keys and labels, never answers | pending user |
 | `POST /auth/refresh`, `POST /auth/logout` | token holder |
@@ -212,7 +213,7 @@ eas build --profile preview --platform android
 ## 10. Operations
 - **Audit:** Admin → سجل التدقيق, or `SELECT * FROM audit_log ORDER BY created_at DESC`.
 - **Revoke someone:** Admin → user → block. Their sessions are revoked and any device grant deleted immediately.
-- **Someone changed phone or logged out:** they type their number and answer the registry questions. If they cannot (too little data, locked, or an admin), the branch rep (or the high committee for admins) calls them and taps Admin → «السماح بجهاز جديد»; they then type their number once more.
+- **Someone changed phone or logged out:** they type their number and answer one registry question. If they cannot (too little data, locked, or an admin), the branch rep (or the high committee for admins) calls them and taps Admin → «السماح بجهاز جديد»; they then type their number once more.
 - **Rotate `JWT_SECRET`:** everyone has to sign in again.
 - **Dependency audit (2026-12-05):** API runtime 0 vulnerabilities. Moderate advisories remain only in build tools (`glob`/`minimatch` inside the Expo CLI, `esbuild` inside `wrangler dev`); none are in the app bundle or the deployed Worker. Re-check with `npm audit --omit=dev` before each release.
 - **Backups:** D1 Time Travel (point-in-time restore, 30 days on paid plans). Verify current retention.

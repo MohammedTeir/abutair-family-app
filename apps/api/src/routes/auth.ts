@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import {
   registerSchema, questionLoginSchema, refreshSchema, joinSchema, normalizePhone, pushTokenSchema, KBA_LABELS, KBA_MAX_QUESTIONS, kbaMatch, type KbaKey,
-  LOGIN_MIN_FACTS, parseLooseDate, last4Digits, type LoginQuestionKey, type Role,
+  questionStartSchema, LOGIN_QUESTION_KEYS, LOGIN_QUESTION_LABELS, parseLooseDate, last4Digits, type LoginQuestionKey, type Role,
 } from '@abutair/shared';
 import type { AppEnv } from '../env';
 import { ApiError, body, parse, uid, nowIso } from '../lib/http';
@@ -53,7 +53,14 @@ async function kbaFacts(env: AppEnv['Bindings'], personId: string): Promise<Part
 const unclaimedAlive = (env: AppEnv['Bindings'], personId: string) => first(env,
   `SELECT p.id FROM persons p WHERE p.id = ? AND p.vital_status = 'alive' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id = p.id AND u.deleted_at IS NULL)`, personId);
 
-/** Facts on record for the login questions (D42). Never sent to the client. */
+/** Active member or head with a registry person: the only accounts that may log in by a question (admins never). */
+const eligibleUser = (env: AppEnv['Bindings'], phone: string) => first<{ id: string; role: Role; person_id: string | null; login_question: string | null }>(env,
+  `SELECT id, role, person_id, login_question FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL AND role IN ('member','head') AND person_id IS NOT NULL`, phone);
+/** Same question every time for a number that cannot log in by questions, so the screen gives nothing away. */
+async function decoyKey(phone: string): Promise<LoginQuestionKey> {
+  return LOGIN_QUESTION_KEYS[parseInt((await sha256('decoy:' + phone)).replace(/[^0-9a-f]/gi, '').slice(0, 6) || '0', 16) % LOGIN_QUESTION_KEYS.length]!;
+}
+/** Facts on record for the login questions (D43). Never sent to the client. */
 async function loginFacts(env: AppEnv['Bindings'], personId: string): Promise<Partial<Record<LoginQuestionKey, string[]>>> {
   const p = await first<{ birth_date: string | null; mother: string | null; national_id_enc: string | null }>(env,
     'SELECT p.birth_date, m.full_name AS mother, p.national_id_enc FROM persons p LEFT JOIN persons m ON m.id = p.mother_id WHERE p.id = ?', personId);
@@ -108,31 +115,55 @@ export const auth = new Hono<AppEnv>()
     await audit(c.env, id, 'user.signup', 'user', id);
     return c.json({ tokens: await issueTokens(c.env, id), status: 'pending' });
   })
+  .post('/auth/questions/next', async (c) => {
+    // Which single question this number must answer (D43). Drawn once per account from the facts on record and kept until
+    // a successful login, so reloading never swaps it. Ineligible or unknown numbers get a stable decoy derived from the phone.
+    const { phone: raw } = parse(questionStartSchema, await body(c.req.raw));
+    const phone = phoneOrThrow(raw);
+    await rateLimit(c, `q-next:${phone}`);
+    await ipLimit(c, 'q-next');
+    const user = await eligibleUser(c.env, phone);
+    let key: LoginQuestionKey;
+    if (!user) key = await decoyKey(phone);
+    else {
+      const facts = Object.keys(await loginFacts(c.env, user.person_id!)) as LoginQuestionKey[];
+      if (!facts.length) key = await decoyKey(phone);
+      else if (user.login_question && facts.includes(user.login_question as LoginQuestionKey)) key = user.login_question as LoginQuestionKey;
+      else {
+        key = facts[crypto.getRandomValues(new Uint32Array(1))[0]! % facts.length]!;
+        await run(c.env, 'UPDATE users SET login_question = ? WHERE id = ?', key, user.id);
+      }
+    }
+    return c.json({ key, label: LOGIN_QUESTION_LABELS[key] });
+  })
   .post('/auth/questions/login', async (c) => {
-    // New device for an active account, by registry questions (DESIGN D42, owner decision). Fixed form for every number;
-    // every fact on record must be right; at least LOGIN_MIN_FACTS facts; admins never; one generic answer for every failure.
-    const { phone: raw, answers } = parse(questionLoginSchema, await body(c.req.raw));
+    // New device for an active account by ONE registry question (D43, owner decision). Only the stored question is scored;
+    // members and heads only; one generic answer for every failure; 3 failures lock the number for 24 hours.
+    const { phone: raw, answer } = parse(questionLoginSchema, await body(c.req.raw));
     const phone = phoneOrThrow(raw);
     await rateLimit(c, `q-login:${phone}`);
     await ipLimit(c, 'q-login');
     const g = await first<{ failures: number; locked_until: string | null }>(c.env, 'SELECT failures, locked_until FROM otp_guard WHERE phone = ?', phone);
     if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'أُوقف الدخول بالأسئلة لهذا الرقم مؤقتًا. اطلب من مندوب فرعك «السماح بجهاز جديد»');
-    const user = await first<{ id: string; role: Role; person_id: string | null }>(c.env, `SELECT id, role, person_id FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL`, phone);
+    const user = await eligibleUser(c.env, phone);
     let ok = false;
-    if (user?.person_id && (user.role === 'member' || user.role === 'head')) {
-      const facts = await loginFacts(c.env, user.person_id);
-      const keys = Object.keys(facts) as LoginQuestionKey[];
-      // The ID digits are required: mother and spouse names show in the family tree to every member, and relatives know birth dates.
-      ok = !!facts.nationalIdLast4 && keys.length >= LOGIN_MIN_FACTS && keys.every((k) => loginAnswerOk(k, facts[k]!, answers[k]));
+    if (user?.login_question) {
+      const key = user.login_question as LoginQuestionKey;
+      const expected = (await loginFacts(c.env, user.person_id!))[key];
+      ok = !!expected && loginAnswerOk(key, expected, answer);
     }
     if (!ok) {
       const failures = (g?.failures ?? 0) + 1;
       const locked = failures >= Q_MAX_FAILURES ? new Date(Date.now() + Q_LOCK_HOURS * 3600_000).toISOString() : null;
       await run(c.env, `INSERT INTO otp_guard (phone, failures, locked_until) VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`, phone, locked ? 0 : failures, locked);
-      if (user) await audit(c.env, null, 'question_login.fail', 'user', user.id);
-      throw new ApiError(400, 'not_verified', 'لم نتمكن من التحقق. راجع إجاباتك، أو اطلب من مندوب فرعك «السماح بجهاز جديد»');
+      const known = await first<{ id: string }>(c.env, `SELECT id FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL`, phone);
+      if (known) await audit(c.env, null, 'question_login.fail', 'user', known.id);
+      throw new ApiError(400, 'not_verified', 'الإجابة غير صحيحة. راجعها، أو اطلب من مندوب فرعك «السماح بجهاز جديد»');
     }
-    await run(c.env, 'DELETE FROM otp_guard WHERE phone = ?', phone);
+    await c.env.DB.batch([
+      stmt(c.env, 'DELETE FROM otp_guard WHERE phone = ?', phone),
+      stmt(c.env, 'UPDATE users SET login_question = NULL WHERE id = ?', user!.id), // next login draws a new question
+    ]);
     await signInNotice(c, user!.id, 'question_login.use');
     return c.json({ tokens: await issueTokens(c.env, user!.id), status: 'active' });
   })

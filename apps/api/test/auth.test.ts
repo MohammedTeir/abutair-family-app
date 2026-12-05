@@ -64,72 +64,87 @@ describe('auth (no SMS, DESIGN D41)', () => {
   });
 });
 
-describe('login by registry questions (DESIGN D42)', () => {
+describe('login by one random registry question (DESIGN D43)', () => {
   // p-c3 «ابن كبير»: born 2002-01-01, mother «زوجة أولى», no spouse; national ID set below. Fake data, test DB only.
   beforeAll(async () => {
     await env.DB.prepare('UPDATE persons SET national_id_enc = ? WHERE id = ?').bind(await encryptField('400123456', env.ID_ENC_KEY), 'p-c3').run();
   });
-  const right = { nationalIdLast4: '٣٤٥٦', birthDate: '1/1/2002', motherName: 'زوجه', spouseName: '' };
-  const qlogin = (phone: string, answers: Record<string, string>) => api('/auth/questions/login', { body: { phone, answers } });
+  const RIGHT: Record<string, string> = { nationalIdLast4: '٣٤٥٦', birthDate: '2002-01-01', motherName: 'زوجه' };
+  const next = (phone: string) => api('/auth/questions/next', { body: { phone } });
+  const qlogin = (phone: string, answer: string) => api('/auth/questions/login', { body: { phone, answer } });
+  const force = (userId: string, key: string) => env.DB.prepare('UPDATE users SET login_question = ? WHERE id = ?').bind(key, userId).run();
 
-  it('right answers sign in, audit it and tell the account', async () => {
+  it('draws one question from the facts on record and keeps it until a successful login', async () => {
     const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
-    const r = await qlogin(m.phone, right);
-    expect(r.status).toBe(200); expect(r.json.status).toBe('active');
-    expect((await api('/me', { token: r.json.tokens.accessToken })).json.id).toBe(m.userId);
+    const q1 = await next(m.phone);
+    expect(['nationalIdLast4', 'birthDate', 'motherName']).toContain(q1.json.key); // never spouseName: none on record
+    expect(typeof q1.json.label).toBe('string');
+    for (let i = 0; i < 5; i++) expect((await next(m.phone)).json.key).toBe(q1.json.key); // reloading cannot re-roll
+    expect((await qlogin(m.phone, 'خطأ')).status).toBe(400);
+    expect((await next(m.phone)).json.key).toBe(q1.json.key); // a failure does not re-roll either
+    const ok = await qlogin(m.phone, RIGHT[q1.json.key]!);
+    expect(ok.status).toBe(200); expect((await api('/me', { token: ok.json.tokens.accessToken })).json.id).toBe(m.userId);
+    expect((await env.DB.prepare('SELECT login_question FROM users WHERE id = ?').bind(m.userId).first<{ login_question: string | null }>())!.login_question).toBeNull();
+  });
+  it('each question works on its own; the answer is checked only against the drawn question', async () => {
+    for (const key of ['nationalIdLast4', 'birthDate', 'motherName']) {
+      const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+      await force(m.userId, key);
+      const wrongKey = key === 'motherName' ? 'birthDate' : 'motherName';
+      expect((await qlogin(m.phone, RIGHT[wrongKey]!)).status).toBe(400);
+      expect((await qlogin(m.phone, RIGHT[key]!)).status).toBe(200);
+    }
+  });
+  it('sign-in is audited and tells the account; an empty answer never passes', async () => {
+    const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    await force(m.userId, 'birthDate');
+    expect((await qlogin(m.phone, '')).status).toBe(400);
+    expect((await qlogin(m.phone, '1/1/2002')).status).toBe(200);
     const n = await env.DB.prepare(`SELECT title FROM notifications WHERE user_id = ? AND kind = 'security'`).bind(m.userId).first<{ title: string }>();
     expect(n!.title).toBe('دخول من جهاز جديد');
-    const a = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'question_login.use' AND entity_id = ?`).bind(m.userId).first<{ n: number }>();
-    expect(a!.n).toBe(1);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'question_login.use' AND entity_id = ?`).bind(m.userId).first<{ n: number }>())!.n).toBe(1);
   });
-  it('one wrong answer fails with one generic message that names no field', async () => {
+  it('without asking for the question first, login fails; unknown numbers get a stable decoy and the same error', async () => {
     const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
-    const r = await qlogin(m.phone, { ...right, birthDate: '2/1/2002' });
+    expect((await qlogin(m.phone, RIGHT.motherName!)).status).toBe(400);
+    const d1 = await next('0599000099'); const d2 = await next('0599000099');
+    expect(d1.json.key).toBe(d2.json.key);
+    const r = await qlogin('0599000099', 'x');
     expect(r.status).toBe(400); expect(r.json.error).toBe('not_verified'); expect(r.json.fields).toBeUndefined();
-    const unknown = await qlogin('0599000088', right);
-    expect(unknown.status).toBe(400); expect(unknown.json.message).toBe(r.json.message);
   });
-  it('3 wrong submissions lock the number for 24 hours; a rep grant lifts it and lets the next sign-in in once', async () => {
+  it('3 wrong answers lock the number for 24 hours; a rep grant lifts it and lets the next sign-in in once', async () => {
     const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
-    for (let i = 0; i < 3; i++) expect((await qlogin(m.phone, { ...right, motherName: 'خطأ' })).status).toBe(400);
-    expect((await qlogin(m.phone, right)).status).toBe(429);
-    expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(409);
+    await force(m.userId, 'motherName');
+    for (let i = 0; i < 3; i++) expect((await qlogin(m.phone, 'خطأ')).status).toBe(400);
+    expect((await qlogin(m.phone, RIGHT.motherName!)).status).toBe(429);
     const rep = await makeUser('branch_rep', { branchId: B1 });
     expect((await api(`/admin/users/${m.userId}/device-grant`, { token: rep.token, body: {} })).status).toBe(201);
     const g = await api('/auth/register', { body: { phone: m.phone } });
-    expect(g.status).toBe(200); expect(g.json.status).toBe('active');
-    expect((await api('/me', { token: g.json.tokens.accessToken })).json.id).toBe(m.userId);
+    expect(g.status).toBe(200); expect((await api('/me', { token: g.json.tokens.accessToken })).json.id).toBe(m.userId);
     expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(409); // single use
-    expect((await qlogin(m.phone, right)).status).toBe(200); // lock lifted
-  });
-  it('without a national ID on record, birth date + mother + spouse are not enough (all visible to relatives)', async () => {
-    // p-c1: born 2015, mother «زوجة أولى»; give him a spouse so three facts exist, none of them the ID.
-    await env.DB.prepare(`INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('m-test-c1', 'p-c1', 'p-c2', 'active')`).run();
-    const m = await makeUser('member', { branchId: B1, personId: 'p-c1' });
-    expect((await qlogin(m.phone, { birthDate: '1/1/2015', motherName: 'زوجة', spouseName: 'طفلة' })).status).toBe(400);
-    await env.DB.prepare(`DELETE FROM marriages WHERE id = 'm-test-c1'`).run();
+    expect((await qlogin(m.phone, RIGHT.motherName!)).status).toBe(200); // lock lifted
   });
   it('the rep can stop access: every session ends and question login stops until a new grant', async () => {
     const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
-    const intruder = await qlogin(m.phone, right);
+    await force(m.userId, 'birthDate');
+    const intruder = await qlogin(m.phone, RIGHT.birthDate!);
     const rep = await makeUser('branch_rep', { branchId: B1 });
     expect((await api(`/admin/users/${m.userId}/stop-access`, { token: rep.token, body: {} })).status).toBe(200);
     expect((await api('/auth/refresh', { body: { refreshToken: intruder.json.tokens.refreshToken } })).status).toBe(401);
-    expect((await qlogin(m.phone, right)).status).toBe(429);
-    await api(`/admin/users/${m.userId}/device-grant`, { token: rep.token, body: {} });
-    expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(200);
+    await force(m.userId, 'birthDate');
+    expect((await qlogin(m.phone, RIGHT.birthDate!)).status).toBe(429);
     const other = await makeUser('member', { branchId: B2 });
     expect((await api(`/admin/users/${other.userId}/stop-access`, { token: rep.token, body: {} })).status).toBe(403);
   });
-  it('fewer than 3 facts on record is not enough, even with right answers', async () => {
-    const m = await makeUser('member', { branchId: B1, personId: 'p-w2' }); // birth date + spouse only
-    expect((await qlogin(m.phone, { birthDate: '1/1/1990', spouseName: 'أب' })).status).toBe(400);
-    const none = await makeUser('member', { branchId: B1 }); // no registry person (joined by invite)
-    expect((await qlogin(none.phone, right)).status).toBe(400);
+  it('accounts with no registry person cannot log in by a question', async () => {
+    const none = await makeUser('member', { branchId: B1 });
+    await next(none.phone);
+    expect((await qlogin(none.phone, RIGHT.motherName!)).status).toBe(400);
   });
-  it('admin accounts never sign in by questions; only the high committee can allow their device', async () => {
+  it('admin accounts never sign in by a question; only the high committee can allow their device', async () => {
     const rep = await makeUser('branch_rep', { branchId: B1, personId: 'p-c3' });
-    expect((await qlogin(rep.phone, right)).status).toBe(400);
+    await force(rep.userId, 'birthDate');
+    expect((await qlogin(rep.phone, RIGHT.birthDate!)).status).toBe(400);
     const peer = await makeUser('branch_rep', { branchId: B1 });
     const other = await makeUser('member', { branchId: B2 });
     const member = await makeUser('member', { branchId: B1 });

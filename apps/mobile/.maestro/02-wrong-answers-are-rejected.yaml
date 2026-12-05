@@ -1,14 +1,12 @@
 appId: ps.abutair.family
-name: Wrong answers to the login questions show one generic error (local admin number, never a real account)
-# Admins never pass question login (DESIGN D42), so this is always refused; after 3 runs the 24-hour lock message shows instead.
+name: The login question screen shows one question and an error under it when empty (local admin number, never a real account)
+# Admins never pass question login (DESIGN D43): their number gets a fixed decoy question, so this flow never signs in.
 ---
 - launchApp: { clearState: true }
 - tapOn: { id: "welcome-skip" }
 - tapOn: { id: "phone-input" }
 - inputText: ${ADMIN_PHONE}
 - tapOn: { id: "phone-submit" }
-- assertVisible: "أجب لتدخل"
-- tapOn: { id: "q-nationalIdLast4" }
-- inputText: "0000"
+- assertVisible: "سؤال واحد للدخول"
 - tapOn: { id: "questions-submit" }
-- assertVisible: ".*مندوب فرعك.*"
+- assertVisible: ".*(اكتب الإجابة|اختر اليوم والشهر والسنة).*"

@@ -140,17 +140,15 @@ export function kbaMatch(key: KbaKey, expected: string[], answer: string | undef
   return a !== '' && expected.some((e) => normalizeFirstName(e) === a);
 }
 
-/** Login questions (DESIGN D42). Always shown together; the national ID digits are the one fact relatives rarely know. */
+/** Login questions (DESIGN D43): one of these, drawn at random from the facts on record. */
 export const LOGIN_QUESTION_KEYS = ['nationalIdLast4', 'birthDate', 'motherName', 'spouseName'] as const;
 export type LoginQuestionKey = (typeof LOGIN_QUESTION_KEYS)[number];
 export const LOGIN_QUESTION_LABELS: Record<LoginQuestionKey, string> = {
   nationalIdLast4: 'آخر ٤ أرقام من رقم هويتك',
-  birthDate: 'تاريخ ميلادك (يوم/شهر/سنة)',
+  birthDate: 'تاريخ ميلادك',
   motherName: 'الاسم الأول لوالدتك',
-  spouseName: 'الاسم الأول لزوجك أو زوجتك (اتركه فارغًا إن لم تتزوج)',
+  spouseName: 'الاسم الأول لزوجك أو زوجتك',
 };
-/** The fewest facts on record for question login to be allowed at all. */
-export const LOGIN_MIN_FACTS = 3;
 /** Reads "21/3/1985", "21-03-1985", "1985-03-21" or Arabic digits into YYYY-MM-DD; null if not a real date. */
 export function parseLooseDate(input: string): string | null {
   const nums = toAsciiDigits(input).match(/\d+/g);

@@ -1,46 +1,54 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { LOGIN_QUESTION_KEYS, LOGIN_QUESTION_LABELS, type LoginQuestionKey, type Tokens } from '@abutair/shared';
+import { useQuery } from '@tanstack/react-query';
+import type { LoginQuestionKey, Tokens } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
-import { Field, type InputRef } from '@/components/field';
+import { Field } from '@/components/field';
+import { DateField } from '@/components/date-field';
 import { Button } from '@/components/button';
-import { Notice } from '@/components/ui';
+import { ErrorState, Notice, SkeletonList } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { queryClient } from '@/lib/query';
 import { ltr } from '@/lib/format';
 
 /**
- * Existing account on a new device (DESIGN D42): answer questions from the family registry. The same questions for
- * everyone; the server checks the ones it has data for and never says which answer was wrong.
+ * Existing account on a new device (DESIGN D43): ONE question from the family registry, drawn by the server and kept
+ * until a successful login, so opening the screen again shows the same question.
  */
 export default function Questions() {
   const { phone } = useLocalSearchParams<{ phone: string }>();
-  const [answers, setAnswers] = useState<Partial<Record<LoginQuestionKey, string>>>({});
+  const q = useQuery({ queryKey: ['login-question', phone], queryFn: () => api<{ key: LoginQuestionKey; label: string }>('/auth/questions/next', { body: { phone } }), staleTime: Infinity, retry: 1 });
+  const [answer, setAnswer] = useState('');
+  const [error, setError] = useState<string>();
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const firstRef = useRef<InputRef>(null);
   const submit = async () => {
-    setFormError(undefined); setBusy(true);
+    setError(undefined); setFormError(undefined);
+    if (!answer.trim()) { setError(q.data?.key === 'birthDate' ? 'اختر اليوم والشهر والسنة' : 'اكتب الإجابة'); return; }
+    setBusy(true);
     try {
-      const r = await api<{ tokens: Tokens }>('/auth/questions/login', { body: { phone, answers } });
+      const r = await api<{ tokens: Tokens }>('/auth/questions/login', { body: { phone, answer } });
       await useSession.getState().setTokens(r.tokens);
       await queryClient.invalidateQueries({ queryKey: ['me'] });
-    } catch (e) { setFormError(errorMessage(e)); firstRef.current?.focus(); }
+    } catch (e) { setFormError(errorMessage(e)); }
     finally { setBusy(false); }
   };
+  const key = q.data?.key;
   return (
-    <Screen footer={<>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}<Button label="دخول" onPress={submit} busy={busy} testID="questions-submit" /></>}>
+    <Screen footer={q.data ? <>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}<Button label="دخول" onPress={submit} busy={busy} testID="questions-submit" /></> : undefined}>
       <Stack.Screen options={{ title: 'تأكيد الهوية' }} />
-      <Text variant="title" accessibilityRole="header">أجب لتدخل</Text>
-      <Text color="muted">للرقم {ltr(phone)} حساب في التطبيق. أجب عن هذه الأسئلة من سجل العائلة لتدخل من هذا الجهاز.</Text>
-      {LOGIN_QUESTION_KEYS.map((k, i) => (
-        <Field key={k} ref={i === 0 ? firstRef : undefined} label={LOGIN_QUESTION_LABELS[k]} value={answers[k] ?? ''} onChangeText={(v) => setAnswers((a) => ({ ...a, [k]: v }))}
-          keyboardType={k === 'nationalIdLast4' ? 'number-pad' : 'default'} maxLength={k === 'nationalIdLast4' ? 4 : 40} autoCorrect={false} autoComplete="off"
-          placeholder={k === 'birthDate' ? '21/3/1985' : undefined} autoFocus={i === 0} testID={`q-${k}`} />
-      ))}
-      <Notice icon="lock" text="بعد ٣ محاولات خاطئة يتوقف الدخول بالأسئلة ٢٤ ساعة. إن تعذّر عليك، اطلب من مندوب فرعك «السماح بجهاز جديد» ثم أدخل رقمك من جديد." />
+      <Text variant="title" accessibilityRole="header">سؤال واحد للدخول</Text>
+      <Text color="muted">للرقم {ltr(phone)} حساب في التطبيق. أجب عن هذا السؤال من سجل العائلة لتدخل من هذا الجهاز.</Text>
+      {q.isLoading ? <SkeletonList count={1} /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : key === 'birthDate' ? (
+        <DateField label={q.data!.label} value={answer} onChange={setAnswer} error={error} testID="q-date" />
+      ) : (
+        <Field label={q.data!.label} value={answer} onChangeText={setAnswer} error={error} autoFocus autoCorrect={false} autoComplete="off" returnKeyType="go" onSubmitEditing={submit}
+          keyboardType={key === 'nationalIdLast4' ? 'number-pad' : 'default'} maxLength={key === 'nationalIdLast4' ? 4 : 40}
+          style={key === 'nationalIdLast4' ? { writingDirection: 'ltr', letterSpacing: 6, textAlign: 'center' } : undefined} testID="q-answer" />
+      )}
+      <Notice icon="lock" text="بعد ٣ إجابات خاطئة يتوقف الدخول بالسؤال ٢٤ ساعة. إن تعذّر عليك، اطلب من مندوب فرعك «السماح بجهاز جديد» ثم أدخل رقمك من جديد." />
     </Screen>
   );
 }

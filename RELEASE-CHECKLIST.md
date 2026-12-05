@@ -12,7 +12,7 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 
 ## Policy items in the app
 - ✅ In-app account deletion: Account → حذف الحساب, explains what is deleted and what the family registry keeps (API test covers it)
-- ✅ No third-party social login, so Sign in with Apple is not required (phone number + rep approval; new device by registry questions, DESIGN D41/D42)
+- ✅ No third-party social login, so Sign in with Apple is not required (phone number + rep approval; new device by one registry question, DESIGN D41–D43)
 - ✅ No digital goods sold, so no IAP. Sponsorship amounts are records only; no money moves through the app
 - ✅ Permissions asked only when needed: notifications after the first announcement is opened; no location, contacts, camera, microphone or photos (blocked in app.json on Android)
 - ✅ Chat safety (Guideline 1.2): users report and block from a message; the high committee gets a push, reviews reports in Admin → بلاغات المحادثات, and can remove the message or block the sender (4 API tests)

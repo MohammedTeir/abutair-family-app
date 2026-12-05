@@ -37,7 +37,7 @@ export default function Phone() {
       <Button label="متابعة" onPress={submit} busy={busy} testID="phone-submit" /></>}>
       <Stack.Screen options={{ title: 'تسجيل الدخول' }} />
       <Text variant="title" accessibilityRole="header">رقم جوالك</Text>
-      <Text color="muted">لا نرسل رسائل نصية. إن كان لك حساب فسنسألك أسئلة من سجل العائلة. وإن كنت جديدًا فاكتب اسمك وفرعك، ويتصل بك مندوب الفرع ليوافق.</Text>
+      <Text color="muted">لا نرسل رسائل نصية. إن كان لك حساب فسنسألك سؤالًا واحدًا من سجل العائلة. وإن كنت جديدًا فاكتب اسمك وفرعك، ويتصل بك مندوب الفرع ليوافق.</Text>
       <Field ref={ref} label="رقم الجوال" value={phone} onChangeText={setPhone} error={error} placeholder="059xxxxxxx"
         keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" autoFocus returnKeyType="next" onSubmitEditing={submit}
         style={{ writingDirection: 'ltr' }} testID="phone-input" />

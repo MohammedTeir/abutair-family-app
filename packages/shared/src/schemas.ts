@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ROLES } from './roles';
-import { KBA_KEYS, LOGIN_QUESTION_KEYS } from './rules';
+import { KBA_KEYS } from './rules';
 
 const id = z.string().min(1).max(64);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ غير صالح');
@@ -10,13 +10,11 @@ export const phoneSchema = z.string().trim().min(8, 'رقم الجوال غير 
 /** Sign-up needs no SMS (DESIGN D41): the account stays pending until the branch rep approves it after calling the number. */
 export const registerSchema = z.object({ phone: phoneSchema });
 /**
- * Login on a new device by registry questions (DESIGN D42, owner decision). A fixed form, the same for every number:
- * the server checks only the facts on record, all must be right, and it never says which answer was wrong.
+ * Login on a new device by ONE registry question (DESIGN D43, owner decision). The server draws the question once per
+ * account and keeps it until a successful login, so reloading cannot swap it for an easier one; it scores only that one.
  */
-export const questionLoginSchema = z.object({
-  phone: phoneSchema,
-  answers: z.partialRecord(z.enum(LOGIN_QUESTION_KEYS), z.string().trim().max(40)),
-});
+export const questionStartSchema = z.object({ phone: phoneSchema });
+export const questionLoginSchema = z.object({ phone: phoneSchema, answer: z.string().trim().max(40) });
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 
 export const joinSchema = z.object({
