@@ -122,7 +122,7 @@ export function StatTile({ value, label, tone, onPress }: { value: number | stri
   const { c } = useTheme();
   return (
     <Card onPress={onPress} label={`${label}: ${value}`} style={[styles.stat, tone && { borderColor: c[tone], borderWidth: 1.5 }]}>
-      <Text variant="display" style={tone ? { color: c[tone] } : undefined}>{value}</Text>
+      <Text variant="display" style={tone ? { color: c[tone] } : value === 0 ? { color: c.muted } : undefined}>{value}</Text>
       <Text variant="label" color="muted">{label}</Text>
     </Card>
   );

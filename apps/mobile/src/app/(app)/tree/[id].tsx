@@ -103,7 +103,8 @@ const styles = StyleSheet.create({
   line: { width: 2, height: space.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   node: { minHeight: MIN_TOUCH, minWidth: 104, flexGrow: 1, flexBasis: '30%', borderWidth: 1.5, borderRadius: radius.card, paddingVertical: space.sm, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  compact: { flexGrow: 0, alignSelf: 'center', minWidth: 160 },
+  // In the vertical chain flexBasis would act as a height and clip the photo: size to content there.
+  compact: { flexGrow: 0, flexBasis: 'auto', alignSelf: 'center', minWidth: 160 },
   focus: { alignSelf: 'stretch', paddingVertical: space.md },
   vital: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

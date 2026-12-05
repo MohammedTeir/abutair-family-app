@@ -13,6 +13,8 @@ import { ANN } from '@/lib/labels';
 import { relativeTime } from '@/lib/format';
 import { anniversaryText } from '@/lib/memorial';
 import { useMe } from '@/hooks/use-me';
+import { usePrefs } from '@/lib/prefs';
+import { RemoteImage } from '@/components/remote-image';
 import { useTheme } from '@/hooks/use-theme';
 import { space, MIN_TOUCH } from '@/theme';
 
@@ -101,14 +103,27 @@ export default function Home() {
 }
 
 export function AnnouncementCard({ a }: { a: Announcement }) {
-  const { c } = useTheme(); const k = ANN[a.kind];
+  const { c } = useTheme(); const k = ANN[a.kind]; const dataSaver = usePrefs((p) => p.dataSaver);
+  const reacts = a.reactions.condolence + a.reactions.congrats;
   return (
-    <Card onPress={() => router.push(`/announcement/${a.id}`)} label={`${k.label}: ${a.title}. ${a.branchName ?? 'كل العائلة'}، ${relativeTime(a.createdAt)}`}>
-      <View style={[styles.kind, { borderColor: c[k.color] }]}><Icon name={k.icon} size={16} color={c[k.color]} /><Text variant="caption" style={{ color: c[k.color] }}>{k.label}</Text></View>
-      <Text variant="heading" style={{ marginTop: space.sm }} numberOfLines={3}>{a.title}</Text>
-      {a.body ? <Text color="muted" numberOfLines={2}>{a.body}</Text> : null}
-      {a.imageId ? <Text variant="caption" color="muted">فيه صورة · اضغط للعرض</Text> : null}
-      <Text variant="caption" color="muted" style={{ marginTop: space.xs }}>{a.branchName ?? 'كل العائلة'} · {relativeTime(a.createdAt)}{a.reactions.condolence + a.reactions.congrats ? ` · ${a.kind === 'death' ? `${a.reactions.condolence} تعزية` : `${a.reactions.congrats} تهنئة`}` : ''}</Text>
+    <Card onPress={() => router.push(`/announcement/${a.id}`)} label={`${k.label}: ${a.title}. ${a.authorName ?? ''}، ${a.branchName ?? 'كل العائلة'}، ${relativeTime(a.createdAt)}${a.imageId ? '، فيه صورة' : ''}`}
+      style={{ borderStartWidth: 4, borderStartColor: c[k.color] }}>
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        <View style={{ flex: 1 }}>
+          <View style={[styles.kind, { borderColor: c[k.color] }]}><Icon name={k.icon} size={16} color={c[k.color]} /><Text variant="caption" style={{ color: c[k.color] }}>{k.label}</Text></View>
+          <Text variant="heading" style={{ marginTop: space.sm }} numberOfLines={3}>{a.title}</Text>
+          {a.body ? <Text color="muted" numberOfLines={2}>{a.body}</Text> : null}
+        </View>
+        {/* D46 + D12: a small preview only when data saver is off; otherwise a word says there is a photo. */}
+        {a.imageId && !dataSaver ? <RemoteImage id={a.imageId} label={`صورة الإعلان: ${a.title}`} style={{ width: 76, height: 76, borderRadius: 10 }} /> : null}
+      </View>
+      {a.imageId && dataSaver ? <Text variant="caption" color="muted">فيه صورة · اضغط للعرض</Text> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm }}>
+        {a.authorName ? <Avatar name={a.authorName} size={24} /> : null}
+        <Text variant="caption" color="muted" style={{ flex: 1 }} numberOfLines={1}>
+          {[a.authorName, a.branchName ?? 'كل العائلة', relativeTime(a.createdAt), reacts ? (a.kind === 'death' ? `${a.reactions.condolence} تعزية` : `${a.reactions.congrats} تهنئة`) : null].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
     </Card>
   );
 }

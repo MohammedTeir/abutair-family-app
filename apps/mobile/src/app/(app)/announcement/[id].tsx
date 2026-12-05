@@ -7,7 +7,7 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
-import { EmptyState } from '@/components/ui';
+import { Avatar, EmptyState } from '@/components/ui';
 import { RemoteImage } from '@/components/remote-image';
 import { ImageViewer } from '@/components/image-viewer';
 import { toast } from '@/components/toast';
@@ -56,9 +56,15 @@ export default function AnnouncementDetail() {
   return (
     <Screen>
       <Stack.Screen options={{ title: k.label }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name={k.icon} color={c[k.color]} /><Text variant="label" style={{ color: c[k.color] }}>{k.label}</Text></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start', borderWidth: 1.5, borderColor: c[k.color], borderRadius: 999, paddingHorizontal: space.sm, paddingVertical: 2 }}><Icon name={k.icon} size={18} color={c[k.color]} /><Text variant="label" style={{ color: c[k.color] }}>{k.label}</Text></View>
       <Text variant="title" accessibilityRole="header">{a.title}</Text>
-      <Text variant="caption" color="muted">{a.authorName} · {a.branchName ?? 'كل العائلة'} · {formatDate(a.createdAt)} {formatTime(a.createdAt)}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Avatar name={a.authorName ?? 'أ ط'} size={36} />
+        <View style={{ flex: 1 }}>
+          <Text variant="label">{a.authorName ?? 'لجنة العائلة'}</Text>
+          <Text variant="caption" color="muted">{a.branchName ?? 'كل العائلة'} · {formatDate(a.createdAt)} {formatTime(a.createdAt)}</Text>
+        </View>
+      </View>
       {a.imageId ? <RemoteImage id={a.imageId} label={`صورة الإعلان: ${a.title}`} style={{ width: '100%', aspectRatio: 4 / 3, marginTop: space.sm, borderRadius: 12 }} onPress={() => setViewing(true)} testID="announcement-image" /> : null}
       {a.imageId && me && (a.authorId === me.id || me.role === 'high_committee') ? (
         <Button variant="text" compact icon="delete" label="إزالة الصورة" busy={removeImage.isPending} onPress={() => Alert.alert('إزالة الصورة؟', 'يبقى نص الإعلان كما هو.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'إزالة', style: 'destructive', onPress: () => removeImage.mutate() }])} />

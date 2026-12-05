@@ -51,7 +51,7 @@ export default function PersonScreen() {
         const canEdit = me?.role === 'high_committee' || (me?.role === 'branch_rep' && me.branchId === f.branchId);
         return (
           <>
-            <PhotoHeader personId={f.id} name={f.fullName} photoId={f.photoId ?? null} />
+            <PhotoHeader personId={f.id} name={f.fullName} photoId={f.photoId ?? null} managed={canEdit && f.gender === 'm' && f.vitalStatus !== 'alive'} />
             <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>{f.fullName}</Text>
             <View style={{ alignItems: 'center' }}><PersonBadges p={f} /></View>
             {canEdit && me?.photos && f.gender === 'm' && f.vitalStatus !== 'alive' ? <MemorialPhoto id={f.id} has={!!f.photoId} /> : null}
@@ -146,7 +146,8 @@ function MemorialPhoto({ id, has }: { id: string; has: boolean }) {
 }
 
 /** Centred header: the photo (or initials), tap to open it full screen; members report it, the high committee removes it (D46). */
-function PhotoHeader({ personId, name, photoId }: { personId: string; name: string; photoId: string | null }) {
+// managed: a memorial photo this user manages below (change/remove), so no report or second remove button here.
+function PhotoHeader({ personId, name, photoId, managed }: { personId: string; name: string; photoId: string | null; managed?: boolean }) {
   const { me } = useMe(); const qc = useQueryClient(); const [open, setOpen] = useState(false);
   const report = (reason: string) => api('/reports', { body: { mediaId: photoId, reason } }).then(() => toast('وصل البلاغ، شكرًا لك', { tone: 'ok' }), (e) => toast(errorMessage(e), { tone: 'error' }));
   const remove = () => Alert.alert('إزالة الصورة؟', 'تُحذف الصورة نهائيًا ويُسجَّل ذلك باسمك.', [
@@ -159,7 +160,7 @@ function PhotoHeader({ personId, name, photoId }: { personId: string; name: stri
       <Pressable disabled={!photoId} onPress={() => setOpen(true)} accessibilityRole={photoId ? 'imagebutton' : undefined} accessibilityLabel={photoId ? `صورة ${name}، اضغط للتكبير` : undefined}>
         <Avatar name={name} size={96} photoId={photoId} />
       </Pressable>
-      {photoId && me && !own ? (
+      {photoId && me && !own && !managed ? (
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           <Button variant="text" compact icon="report" label="الإبلاغ عن الصورة" onPress={() => Alert.alert('الإبلاغ عن الصورة', 'يصل البلاغ إلى اللجنة العليا للمراجعة.', [
             { text: 'إلغاء', style: 'cancel' },

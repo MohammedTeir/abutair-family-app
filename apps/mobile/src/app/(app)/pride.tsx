@@ -22,11 +22,9 @@ export default function Pride() {
         : (
           <>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-              <StatTile value={d.counts.hafiz} label="حفظة القرآن" />
-              <StatTile value={d.counts.phd} label="دكتوراه" />
-              <StatTile value={d.counts.master} label="ماجستير" />
-              <StatTile value={d.counts.bachelor + d.counts.diploma} label="بكالوريوس ودبلوم" />
-              <StatTile value={d.counts.tawjihiTop} label="توجيهي 90 فأعلى" />
+              {/* A pride page shows what the family has, not empty categories. */}
+              {([[d.counts.hafiz, 'حفظة القرآن'], [d.counts.phd, 'دكتوراه'], [d.counts.master, 'ماجستير'], [d.counts.bachelor + d.counts.diploma, 'بكالوريوس ودبلوم'], [d.counts.tawjihiTop, 'توجيهي 90 فأعلى']] as const)
+                .filter(([n]) => n > 0).map(([n, label]) => <StatTile key={label} value={n} label={label} />)}
             </View>
             {d.hafiz.length ? <><SectionTitle>حفظة كتاب الله</SectionTitle>{d.hafiz.map((p) => <ListRow key={p.id} icon="quran" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={p.branchName ?? undefined} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
             {d.tawjihi.length ? <><SectionTitle>متفوقو الثانوية العامة</SectionTitle>{d.tawjihi.map((p) => <ListRow key={p.id} icon="graduation" leading={p.photoId ? <Avatar name={p.fullName} size={44} photoId={p.photoId} /> : undefined} title={p.fullName} subtitle={`التوجيهي ${p.year} · المعدل ${p.avg}${p.branchName ? ` · ${p.branchName}` : ''}`} onPress={() => router.push(`/tree/${p.id}`)} />)}</> : null}
