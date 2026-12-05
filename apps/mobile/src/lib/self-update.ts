@@ -25,6 +25,8 @@ type State = {
 export const useSelfUpdate = create<State>(() => ({ phase: 'idle', offer: null, progress: 0, error: null, dismissed: false }));
 const set = useSelfUpdate.setState;
 let task: DownloadTask | null = null;
+// Bumped by cancel: a download call that settles after a cancel must not report an error.
+let generation = 0;
 
 const installedCode = (): number | null => {
   const n = Number(Application.nativeBuildVersion);
@@ -93,8 +95,10 @@ export async function resumeDownload() {
 
 async function run(step: () => Promise<File | null>) {
   const m = useSelfUpdate.getState().offer!.manifest;
+  const gen = generation;
   try {
     const file = await step();
+    if (gen !== generation) return; // cancelled meanwhile
     if (!file) return; // paused
     task = null;
     if (!verified(file, m.size, m.md5)) {
@@ -102,15 +106,20 @@ async function run(step: () => Promise<File | null>) {
       set({ phase: 'error', error: 'وصل الملف ناقصًا أو تالفًا. حاول مرة أخرى.' });
       return;
     }
+    // A re-run of the same workflow run gives the same versionCode with different bytes: replace.
+    const target = new File(dir(), apkName(m.versionCode));
+    if (target.exists) target.delete();
     file.rename(apkName(m.versionCode));
     set({ phase: 'ready', progress: 1 });
   } catch {
+    if (gen !== generation) return; // the cancel caused this
     task = null;
     set({ phase: 'error', error: 'انقطع التحميل. تأكد من الاتصال وحاول مرة أخرى.' });
   }
 }
 
 export async function cancelDownload() {
+  generation += 1;
   task?.cancel();
   task = null;
   const m = useSelfUpdate.getState().offer?.manifest;
