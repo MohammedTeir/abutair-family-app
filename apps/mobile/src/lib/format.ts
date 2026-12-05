@@ -2,7 +2,7 @@ const dateFmt = new Intl.DateTimeFormat('ar-u-nu-latn', { day: 'numeric', month:
 const timeFmt = new Intl.DateTimeFormat('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
 export const formatTime = (iso: string) => timeFmt.format(new Date(iso));
-/** Date and time, for short expiries (login codes). */
+/** Date and time, for short expiries (device grants). */
 export const formatWhen = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 export function relativeTime(iso: string, now = Date.now()): string {
   const s = Math.max(0, (now - Date.parse(iso)) / 1000);

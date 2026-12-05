@@ -69,12 +69,12 @@ export const canNotify = (a: Actor, branchId: string | null) => canManageAid(a, 
 /** D36: the printable family file holds everything, health included; high committee only. */
 export const canPrintFamilyFile = (a: Actor) => a.role === 'high_committee';
 /**
- * Who can issue a one-time login code for someone's new device (DESIGN D41).
- * High committee: anyone. Branch rep: members and heads of their own branch only, never another admin
- * (a code for an admin account would hand over that admin's powers).
+ * Who can allow a new device for an account without questions (DESIGN D42): for accounts with too little data, a lock,
+ * or an admin role. High committee: anyone. Branch rep: members and heads of their own branch only, never another admin
+ * (that would hand over the admin's powers).
  */
-export function canIssueLoginCode(a: Actor, target: { role: Role; branchId: string | null }): boolean {
+export function canGrantDevice(a: Actor, target: { role: Role; branchId: string | null }): boolean {
   if (a.role === 'high_committee') return true;
   return a.role === 'branch_rep' && !!a.branchId && target.branchId === a.branchId && (target.role === 'member' || target.role === 'head');
 }
-export const canOpenLoginCodes = (a: Actor) => a.role === 'high_committee' || (a.role === 'branch_rep' && !!a.branchId);
+export const canOpenDeviceGrants = (a: Actor) => a.role === 'high_committee' || (a.role === 'branch_rep' && !!a.branchId);

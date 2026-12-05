@@ -13,7 +13,7 @@ export default function AdminLayout() {
     <Stack.Screen name="requests" options={{ title: 'الطلبات' }} />
     <Stack.Screen name="users" options={{ title: 'المستخدمون والصلاحيات' }} />
     <Stack.Screen name="invite" options={{ title: 'رمز دعوة', presentation: 'modal' }} />
-    <Stack.Screen name="login-code" options={{ title: 'رمز دخول لجهاز جديد' }} />
+    <Stack.Screen name="device-grant" options={{ title: 'السماح بجهاز جديد' }} />
     <Stack.Screen name="branch-new" options={{ title: 'فرع جديد', presentation: 'modal' }} />
     <Stack.Screen name="household-new" options={{ title: 'أسرة جديدة', presentation: 'modal' }} />
     <Stack.Screen name="person-new" options={{ title: 'إضافة فرد', presentation: 'modal' }} />

@@ -27,18 +27,17 @@ export default function Phone() {
       await useSession.getState().setTokens(r.tokens);
       await queryClient.invalidateQueries({ queryKey: ['me'] });
     } catch (e) {
-      // The number already has an active account: this is a new device, so it needs a login code instead.
-      if (e instanceof ApiError && e.code === 'phone_registered') { router.push({ pathname: '/(auth)/code', params: { phone: p } }); return; }
+      // The number already has an active account: this is a new device, so it answers the registry questions (D42).
+      if (e instanceof ApiError && e.code === 'phone_registered') { router.push({ pathname: '/(auth)/questions', params: { phone: p } }); return; }
       const f = fieldErrors(e); if (f.phone) { setError(f.phone); ref.current?.focus(); } else setFormError(errorMessage(e));
     } finally { setBusy(false); }
   };
   return (
     <Screen footer={<>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}
-      <Button label="متابعة" onPress={submit} busy={busy} testID="phone-submit" />
-      <Button variant="text" label="لدي حساب، أدخل برمز دخول" icon="lock" onPress={() => router.push({ pathname: '/(auth)/code', params: { phone: normalizePhone(phone) ?? '' } })} testID="phone-have-code" /></>}>
+      <Button label="متابعة" onPress={submit} busy={busy} testID="phone-submit" /></>}>
       <Stack.Screen options={{ title: 'تسجيل الدخول' }} />
       <Text variant="title" accessibilityRole="header">رقم جوالك</Text>
-      <Text color="muted">لا نرسل رسائل نصية. بعد أن تكتب اسمك وفرعك، يتصل بك مندوب الفرع على هذا الرقم ليتأكد منك ثم يوافق على حسابك.</Text>
+      <Text color="muted">لا نرسل رسائل نصية. إن كان لك حساب فسنسألك أسئلة من سجل العائلة. وإن كنت جديدًا فاكتب اسمك وفرعك، ويتصل بك مندوب الفرع ليوافق.</Text>
       <Field ref={ref} label="رقم الجوال" value={phone} onChangeText={setPhone} error={error} placeholder="059xxxxxxx"
         keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" autoFocus returnKeyType="next" onSubmitEditing={submit}
         style={{ writingDirection: 'ltr' }} testID="phone-input" />

@@ -1,14 +1,13 @@
 appId: ps.abutair.family
 name: Committee member opens the census, the unsponsored list and an orphan file
-# Precondition (local seed only): ADMIN_PHONE was promoted with the command in apps/api/scripts/seed-local.sql
+# Precondition (local seed only): ADMIN_PHONE was promoted with the command in apps/api/scripts/seed-local.sql, and a new device
+# was allowed for it with the device_grants command there (admins never log in by questions, DESIGN D42).
 ---
 - launchApp: { clearState: true }
-- tapOn: { id: "welcome-code" }
-- tapOn: { id: "code-phone" }
+- tapOn: { id: "welcome-skip" }
+- tapOn: { id: "phone-input" }
 - inputText: ${ADMIN_PHONE}
-- tapOn: { id: "code-input" }
-- inputText: ${LOGIN_CODE}
-- tapOn: { id: "code-submit" }
+- tapOn: { id: "phone-submit" }
 - tapOn: "الإدارة"
 - assertVisible: "لوحة الحصر"
 - tapOn: ".*أيتام غير مكفولين.*"

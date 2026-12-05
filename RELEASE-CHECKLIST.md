@@ -12,7 +12,7 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 
 ## Policy items in the app
 - ✅ In-app account deletion: Account → حذف الحساب, explains what is deleted and what the family registry keeps (API test covers it)
-- ✅ No third-party social login, so Sign in with Apple is not required (phone number + rep approval + one-time login codes, DESIGN D41)
+- ✅ No third-party social login, so Sign in with Apple is not required (phone number + rep approval; new device by registry questions, DESIGN D41/D42)
 - ✅ No digital goods sold, so no IAP. Sponsorship amounts are records only; no money moves through the app
 - ✅ Permissions asked only when needed: notifications after the first announcement is opened; no location, contacts, camera, microphone or photos (blocked in app.json on Android)
 - ✅ Chat safety (Guideline 1.2): users report and block from a message; the high committee gets a push, reviews reports in Admin → بلاغات المحادثات, and can remove the message or block the sender (4 API tests)
@@ -23,9 +23,8 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 ## Backend (Cloudflare)
 - ⬜ Cloudflare account, Workers Paid plan (Durable Objects), D1 database, KV namespace: owner
 - ⬜ Secrets set with `wrangler secret put` (`JWT_SECRET`, `ID_ENC_KEY`). Never through chat
-- ⬜ Brief the branch reps: call each new number before approving; issue login codes only by call to the registered number (DESIGN D41)
-- ✅ `DEV_LOGIN_CODE` is refused when `APP_ENV=production` (API test)
-- ✅ HTTPS only in production; secure headers; rate limits on sign-up, login codes and join
+- ⬜ Brief the branch reps: call each new number before approving; use «السماح بجهاز جديد» only after a call to the registered number (DESIGN D42)
+- ✅ HTTPS only in production; secure headers; rate limits on sign-up, question login (24-hour lock) and join
 - ⬜ Back up the encryption key `ID_ENC_KEY` somewhere safe offline: losing it makes stored ID numbers unreadable
 
 ## Quality

@@ -206,6 +206,12 @@ describe('completeness, needs bands, export columns, family file, occupation', (
     expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { occupation: 'معلم' } })).status).toBe(200);
     expect((await api('/persons/p-f2', { token: hc.token })).json.occupation).toBe('معلم');
   });
+  it('a PATCH of one field leaves the other fields as they were', async () => {
+    const hc = await makeUser('high_committee');
+    expect((await api('/admin/persons/p-c4', { method: 'PATCH', token: hc.token, body: { notes: 'ملاحظة' } })).status).toBe(200);
+    const p = await env.DB.prepare('SELECT birth_date, father_id, gender, notes FROM persons WHERE id = ?').bind('p-c4').first();
+    expect(p).toEqual({ birth_date: '2016-01-01', father_id: 'p-f2', gender: 'm', notes: 'ملاحظة' });
+  });
   it('deleting an account removes its notifications', async () => {
     const u = await makeUser('member', { personId: 'p-c2', branchId: B1 });
     const hc = await makeUser('high_committee');

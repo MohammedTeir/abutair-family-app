@@ -20,7 +20,6 @@ export default function Welcome() {
       <View style={{ gap: space.sm }}>
         <Button label="ابدأ" onPress={() => router.push('/(auth)/privacy')} testID="welcome-start" />
         <Button label="تخطَّ إلى تسجيل الدخول" variant="text" onPress={() => router.push('/(auth)/phone')} testID="welcome-skip" />
-        <Button label="لدي حساب، أدخل برمز دخول" variant="text" onPress={() => router.push('/(auth)/code')} testID="welcome-code" />
       </View>
     </View>
   );

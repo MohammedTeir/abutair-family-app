@@ -4,5 +4,6 @@ declare namespace Cloudflare {
     CACHE: KVNamespace;
     CHAT: DurableObjectNamespace;
     TEST_MIGRATIONS: { name: string; queries: string[] }[];
+    ID_ENC_KEY: string;
   }
 }

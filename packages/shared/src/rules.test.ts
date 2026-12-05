@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone, normalizeFirstName, kbaMatch } from './rules';
+import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone, normalizeFirstName, kbaMatch, parseLooseDate, last4Digits } from './rules';
 import { canSeeHouseholdDetails, canReadOrphans, canPostAnnouncement, censusScope, type Actor } from './roles';
 
 const T = '2026-12-05';
@@ -97,5 +97,19 @@ describe('registry questions', () => {
     expect(kbaMatch('spouseName', ['زوجة أولى', 'سارة علي'], 'ساره')).toBe(true);
     expect(kbaMatch('motherName', ['مريم'], '')).toBe(false);
     expect(kbaMatch('motherName', [], 'مريم')).toBe(false);
+  });
+});
+
+describe('login question helpers', () => {
+  it('reads dates in either order and Arabic digits, and rejects impossible ones', () => {
+    expect(parseLooseDate('21/3/1985')).toBe('1985-03-21');
+    expect(parseLooseDate('1985-03-21')).toBe('1985-03-21');
+    expect(parseLooseDate('٢١/٠٣/١٩٨٥')).toBe('1985-03-21');
+    expect(parseLooseDate('31/2/1985')).toBeNull();
+    expect(parseLooseDate('1985')).toBeNull();
+  });
+  it('takes the last four digits', () => {
+    expect(last4Digits('٤٠٠١٢٣٤٥٦')).toBe('3456');
+    expect(last4Digits(' 400-123-456 ')).toBe('3456');
   });
 });

@@ -139,3 +139,29 @@ export function kbaMatch(key: KbaKey, expected: string[], answer: string | undef
   const a = normalizeFirstName(answer);
   return a !== '' && expected.some((e) => normalizeFirstName(e) === a);
 }
+
+/** Login questions (DESIGN D42). Always shown together; the national ID digits are the one fact relatives rarely know. */
+export const LOGIN_QUESTION_KEYS = ['nationalIdLast4', 'birthDate', 'motherName', 'spouseName'] as const;
+export type LoginQuestionKey = (typeof LOGIN_QUESTION_KEYS)[number];
+export const LOGIN_QUESTION_LABELS: Record<LoginQuestionKey, string> = {
+  nationalIdLast4: 'آخر ٤ أرقام من رقم هويتك',
+  birthDate: 'تاريخ ميلادك (يوم/شهر/سنة)',
+  motherName: 'الاسم الأول لوالدتك',
+  spouseName: 'الاسم الأول لزوجك أو زوجتك (اتركه فارغًا إن لم تتزوج)',
+};
+/** The fewest facts on record for question login to be allowed at all. */
+export const LOGIN_MIN_FACTS = 3;
+/** Reads "21/3/1985", "21-03-1985", "1985-03-21" or Arabic digits into YYYY-MM-DD; null if not a real date. */
+export function parseLooseDate(input: string): string | null {
+  const nums = toAsciiDigits(input).match(/\d+/g);
+  if (!nums || nums.length !== 3) return null;
+  let [a, b, c] = nums.map(Number) as [number, number, number];
+  let y: number, m: number, d: number;
+  if (nums[0]!.length === 4) { y = a; m = b; d = c; } else { d = a; m = b; y = c; }
+  if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const t = new Date(iso + 'T00:00:00Z');
+  return Number.isNaN(t.getTime()) || t.getUTCDate() !== d ? null : iso;
+}
+/** Last 4 digits of an ID, in Arabic or Latin digits. */
+export const last4Digits = (s: string) => toAsciiDigits(s).replace(/\D/g, '').slice(-4);

@@ -8,8 +8,10 @@ INSERT OR IGNORE INTO households (id, branch_id, head_person_id) VALUES ('demo-h
 INSERT OR IGNORE INTO houses (id, household_id, mother_person_id) VALUES ('demo-ho1', 'demo-h1', 'demo-w1'), ('demo-ho2', 'demo-h1', 'demo-w2');
 INSERT OR IGNORE INTO household_members (person_id, household_id, house_id, relation) VALUES ('demo-f1','demo-h1',NULL,'head'), ('demo-w1','demo-h1','demo-ho1','wife'), ('demo-w2','demo-h1','demo-ho2','wife'), ('demo-c1','demo-h1','demo-ho1','child'), ('demo-c2','demo-h1','demo-ho2','child');
 INSERT OR IGNORE INTO marriages (id, husband_id, wife_id, status) VALUES ('demo-m1','demo-f1','demo-w1','widowed'), ('demo-m2','demo-f1','demo-w2','widowed');
--- Make the first developer phone an admin after registering it once in the app (no SMS), then log in again with DEV_LOGIN_CODE:
+-- Make the first developer phone an admin after registering it once in the app (no SMS; that session stays open):
 -- npx wrangler d1 execute abutair --local --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970590000000'"
+-- To log in again on another device (admins never log in by questions, DESIGN D42), allow a new device locally:
+-- npx wrangler d1 execute abutair --local --command "INSERT INTO device_grants (id, user_id, created_by, expires_at) SELECT lower(hex(randomblob(16))), id, 'dev', '2999-01-01T00:00:00Z' FROM users WHERE phone='+970590000000'"
 -- Family features (local demo only): an achievement, a living status, and an anniversary that falls today.
 UPDATE persons SET quran_hafiz = 1, tawjihi_year = 2033, tawjihi_avg_x10 = 951 WHERE id = 'demo-c1';
 INSERT OR IGNORE INTO persons (id, full_name, gender, vital_status, death_date, father_id) VALUES ('demo-d1', 'اسم تجريبي (متوفى)', 'm', 'deceased', date('now', '-3 years'), NULL);

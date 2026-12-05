@@ -4,7 +4,7 @@
 import { createRequire } from 'module'; import fs from 'fs'; const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const OUT = '/home/user/abutair/design/screens'; const BASE = 'http://127.0.0.1:8081';
-const CODE = fs.readFileSync('/home/user/abutair/apps/api/.dev.vars', 'utf8').match(/^DEV_LOGIN_CODE=(.*)$/m)[1].trim(); // local only
+import { execSync } from 'child_process';
 const ANN = fs.readFileSync('ann_id.txt', 'utf8').trim();
 const report = []; const b = await chromium.launch();
 const settle = (p, ms = 1300) => p.waitForTimeout(ms);
@@ -21,7 +21,9 @@ async function check(page, name, errors) {
     const over = [...document.querySelectorAll('div')].filter((d) => { const r = d.getBoundingClientRect(); return r.width > 0 && r.right > vw + 1 && getComputedStyle(d).overflowX === 'visible' && !d.closest('[style*="overflow-x: auto"],[style*="overflow: auto"],[style*="overflow-x: scroll"]'); }).length;
     return { docDir: document.documentElement.dir, bad: [...new Set(bad)].slice(0, 5), over };
   });
-  report.push({ screen: name, ...r, errors: [...new Set(errors.splice(0))].slice(0, 3) });
+  // The 409 "this number has an account" is the expected signal that opens the login questions (DESIGN D42).
+  const errs = errors.splice(0).filter((e) => !(name === 'auth-4-questions' && e.includes('status of 409')));
+  report.push({ screen: name, ...r, errors: [...new Set(errs)].slice(0, 3) });
 }
 async function session(viewport, scheme) {
   const ctx = await b.newContext({ viewport, colorScheme: scheme, deviceScaleFactor: 2 }); const page = await ctx.newPage(); const errors = [];
@@ -29,10 +31,16 @@ async function session(viewport, scheme) {
   return { ctx, page, errors };
 }
 async function shot(page, errors, name) { await settle(page); await page.screenshot({ path: `${OUT}/${name}.png` }); await check(page, name, errors); }
-// Active local admin account: logs in with the local dev login code (DESIGN D41). Never a real account.
+// Active local admin account (admins never log in by questions, DESIGN D42): grant a new device in the LOCAL database,
+// then sign in with the number only, exactly as after a high-committee "allow new device". Never a real account.
+function grantLocal(phone) {
+  const e164 = '+970' + phone.replace(/^0/, '');
+  execSync(`npx wrangler d1 execute abutair --local --command "INSERT INTO device_grants (id, user_id, created_by, expires_at) SELECT lower(hex(randomblob(16))), id, 'check-screens', '2999-01-01T00:00:00Z' FROM users WHERE phone = '${e164}' AND status = 'active'"`, { cwd: '/home/user/abutair/apps/api', stdio: 'ignore' });
+}
 async function login(page, phone) {
-  await page.goto(BASE + '/code?phone=' + encodeURIComponent(phone)); await settle(page);
-  await page.getByTestId('code-input').fill(CODE); await page.getByTestId('code-submit').click(); await settle(page, 2500);
+  grantLocal(phone);
+  await page.goto(BASE + '/phone'); await settle(page);
+  await page.getByLabel('رقم الجوال', { exact: true }).fill(phone); await page.getByTestId('phone-submit').click(); await settle(page, 2500);
 }
 const go = (page, path) => page.evaluate((p) => { history.pushState({}, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
 
@@ -42,7 +50,8 @@ const go = (page, path) => page.evaluate((p) => { history.pushState({}, '', p); 
   await page.goto(BASE + '/'); await settle(page, 1800); await shot(page, errors, 'auth-1-welcome');
   await page.getByTestId('welcome-start').click(); await shot(page, errors, 'auth-2-privacy');
   await page.goto(BASE + '/phone'); await settle(page); await page.getByTestId('phone-submit').click(); await shot(page, errors, 'auth-3-phone-error');
-  await page.goto(BASE + '/code'); await settle(page); await page.getByTestId('code-submit').click(); await shot(page, errors, 'auth-4-code-error');
+  // An active number without a grant goes to the login questions.
+  await page.getByLabel('رقم الجوال', { exact: true }).fill('0590000000'); await page.getByTestId('phone-submit').click(); await settle(page, 2000); await shot(page, errors, 'auth-4-questions');
   await page.goto(BASE + '/phone'); await settle(page);
   const phone = '0593' + String(Date.now()).slice(-6);
   await page.getByLabel('رقم الجوال', { exact: true }).fill(phone); await page.getByTestId('phone-submit').click(); await settle(page, 2500); await shot(page, errors, 'onboard-1-join');
@@ -69,7 +78,7 @@ const routes = [
   ['admin-priority', '/admin/priority?id=demo-h1'], ['admin-health', '/admin/health?id=demo-w1&gender=f'], ['admin-aid-requests', '/admin/aid-requests'], ['admin-aid-request', '/admin/aid-request?id=demo-ar1'],
   ['admin-campaigns', '/admin/campaigns'], ['admin-campaign-new', '/admin/campaign-new'], ['admin-campaign', '/admin/campaign/demo-camp1'], ['admin-campaign-recipients', '/admin/campaign-recipients?id=demo-camp1'],
   ['admin-notify', '/admin/notify'], ['admin-completeness', '/admin/completeness'],
-  ['admin-login-code', '/admin/login-code'], ['account-device-code', '/account/device-code'],
+  ['admin-device-grant', '/admin/device-grant'],
 ];
 for (const [label, viewport, scheme, only] of [
   ['phone', { width: 360, height: 740 }, 'light', null],

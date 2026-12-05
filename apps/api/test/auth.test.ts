@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { env } from 'cloudflare:test';
 import { api, signIn, makeUser, seedRegistry, B1, B2 } from './helpers';
+import { encryptField } from '../src/lib/crypto';
 
 beforeAll(seedRegistry);
 
@@ -63,72 +64,78 @@ describe('auth (no SMS, DESIGN D41)', () => {
   });
 });
 
-describe('one-time login codes', () => {
-  it('a rep issues a code for a member of their branch; it works once', async () => {
-    const rep = await makeUser('branch_rep', { branchId: B1 });
-    const m = await makeUser('member', { branchId: B1 });
-    const r = await api(`/admin/users/${m.userId}/login-code`, { token: rep.token, body: {} });
-    expect(r.status).toBe(201); expect(r.json.code).toMatch(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/);
-    const row = await env.DB.prepare('SELECT code_hash FROM login_codes WHERE user_id = ?').bind(m.userId).first<{ code_hash: string }>();
-    expect(row!.code_hash).not.toContain(r.json.code.replace('-', '')); // only the hash is stored
-    const ok = await api('/auth/code/login', { body: { phone: m.phone, code: r.json.code.toLowerCase() } });
-    expect(ok.status).toBe(200); expect(ok.json.status).toBe('active');
-    expect((await api('/me', { token: ok.json.tokens.accessToken })).json.id).toBe(m.userId);
-    const again = await api('/auth/code/login', { body: { phone: m.phone, code: r.json.code } });
-    expect(again.status).toBe(400); expect(again.json.fields.code).toBeTruthy();
-    const audit = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action IN ('login_code.issue','login_code.use') AND entity_id = ?`).bind(m.userId).first<{ n: number }>();
-    expect(audit!.n).toBe(2);
+describe('login by registry questions (DESIGN D42)', () => {
+  // p-c3 «ابن كبير»: born 2002-01-01, mother «زوجة أولى», no spouse; national ID set below. Fake data, test DB only.
+  beforeAll(async () => {
+    await env.DB.prepare('UPDATE persons SET national_id_enc = ? WHERE id = ?').bind(await encryptField('400123456', env.ID_ENC_KEY), 'p-c3').run();
   });
-  it('a rep cannot issue codes for another branch or for an admin; a member cannot issue at all', async () => {
+  const right = { nationalIdLast4: '٣٤٥٦', birthDate: '1/1/2002', motherName: 'زوجه', spouseName: '' };
+  const qlogin = (phone: string, answers: Record<string, string>) => api('/auth/questions/login', { body: { phone, answers } });
+
+  it('right answers sign in, audit it and tell the account', async () => {
+    const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    const r = await qlogin(m.phone, right);
+    expect(r.status).toBe(200); expect(r.json.status).toBe('active');
+    expect((await api('/me', { token: r.json.tokens.accessToken })).json.id).toBe(m.userId);
+    const n = await env.DB.prepare(`SELECT title FROM notifications WHERE user_id = ? AND kind = 'security'`).bind(m.userId).first<{ title: string }>();
+    expect(n!.title).toBe('دخول من جهاز جديد');
+    const a = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'question_login.use' AND entity_id = ?`).bind(m.userId).first<{ n: number }>();
+    expect(a!.n).toBe(1);
+  });
+  it('one wrong answer fails with one generic message that names no field', async () => {
+    const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    const r = await qlogin(m.phone, { ...right, birthDate: '2/1/2002' });
+    expect(r.status).toBe(400); expect(r.json.error).toBe('not_verified'); expect(r.json.fields).toBeUndefined();
+    const unknown = await qlogin('0599000088', right);
+    expect(unknown.status).toBe(400); expect(unknown.json.message).toBe(r.json.message);
+  });
+  it('3 wrong submissions lock the number for 24 hours; a rep grant lifts it and lets the next sign-in in once', async () => {
+    const m = await makeUser('member', { branchId: B1, personId: 'p-c3' });
+    for (let i = 0; i < 3; i++) expect((await qlogin(m.phone, { ...right, motherName: 'خطأ' })).status).toBe(400);
+    expect((await qlogin(m.phone, right)).status).toBe(429);
+    expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(409);
     const rep = await makeUser('branch_rep', { branchId: B1 });
-    const other = await makeUser('member', { branchId: B2 });
-    const admin = await makeUser('high_committee', { branchId: B1 });
+    expect((await api(`/admin/users/${m.userId}/device-grant`, { token: rep.token, body: {} })).status).toBe(201);
+    const g = await api('/auth/register', { body: { phone: m.phone } });
+    expect(g.status).toBe(200); expect(g.json.status).toBe('active');
+    expect((await api('/me', { token: g.json.tokens.accessToken })).json.id).toBe(m.userId);
+    expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(409); // single use
+    expect((await qlogin(m.phone, right)).status).toBe(200); // lock lifted
+  });
+  it('fewer than 3 facts on record is not enough, even with right answers', async () => {
+    const m = await makeUser('member', { branchId: B1, personId: 'p-w2' }); // birth date + spouse only
+    expect((await qlogin(m.phone, { birthDate: '1/1/1990', spouseName: 'أب' })).status).toBe(400);
+    const none = await makeUser('member', { branchId: B1 }); // no registry person (joined by invite)
+    expect((await qlogin(none.phone, right)).status).toBe(400);
+  });
+  it('admin accounts never sign in by questions; only the high committee can allow their device', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1, personId: 'p-c3' });
+    expect((await qlogin(rep.phone, right)).status).toBe(400);
     const peer = await makeUser('branch_rep', { branchId: B1 });
+    const other = await makeUser('member', { branchId: B2 });
     const member = await makeUser('member', { branchId: B1 });
-    expect((await api(`/admin/users/${other.userId}/login-code`, { token: rep.token, body: {} })).status).toBe(403);
-    expect((await api(`/admin/users/${admin.userId}/login-code`, { token: rep.token, body: {} })).status).toBe(403);
-    expect((await api(`/admin/users/${peer.userId}/login-code`, { token: rep.token, body: {} })).status).toBe(403);
-    expect((await api(`/admin/users/${member.userId}/login-code`, { token: member.token, body: {} })).status).toBe(403);
-    const list = await api('/admin/login-codes/users', { token: rep.token });
+    expect((await api(`/admin/users/${rep.userId}/device-grant`, { token: peer.token, body: {} })).status).toBe(403);
+    expect((await api(`/admin/users/${other.userId}/device-grant`, { token: peer.token, body: {} })).status).toBe(403);
+    expect((await api(`/admin/users/${member.userId}/device-grant`, { token: member.token, body: {} })).status).toBe(403);
+    const list = await api('/admin/device-grants/users', { token: peer.token });
     expect(list.json.every((u: { role: string }) => u.role === 'member' || u.role === 'head')).toBe(true);
-    expect(list.json.some((u: { id: string }) => u.id === other.userId)).toBe(false);
-    expect((await api(`/admin/users/${peer.userId}/login-code`, { token: admin.token, body: {} })).status).toBe(201);
+    const admin = await makeUser('high_committee', { branchId: B1 });
+    expect((await api(`/admin/users/${rep.userId}/device-grant`, { token: admin.token, body: {} })).status).toBe(201);
+    expect((await api('/auth/register', { body: { phone: rep.phone } })).status).toBe(200);
   });
-  it('a signed-in user makes a code for their new device; a pending user cannot', async () => {
-    const m = await makeUser('member', { branchId: B1 });
-    const r = await api('/me/login-code', { token: m.token, body: {} });
-    expect(r.status).toBe(200);
-    expect((await api('/auth/code/login', { body: { phone: m.phone, code: r.json.code } })).status).toBe(200);
-    const p = await signIn();
-    expect((await api('/me/login-code', { token: p.token, body: {} })).status).toBe(403);
-  });
-  it('a new code replaces the old one; expired codes fail', async () => {
-    const m = await makeUser('member', { branchId: B1 });
-    const c1 = (await api('/me/login-code', { token: m.token, body: {} })).json.code;
-    const c2 = (await api('/me/login-code', { token: m.token, body: {} })).json.code;
-    expect((await api('/auth/code/login', { body: { phone: m.phone, code: c1 } })).status).toBe(400);
-    await env.DB.prepare(`UPDATE login_codes SET expires_at = '2000-01-01T00:00:00Z' WHERE user_id = ?`).bind(m.userId).run();
-    expect((await api('/auth/code/login', { body: { phone: m.phone, code: c2 } })).status).toBe(400);
-  });
-  it('an unknown number gets the same error as a wrong code, and 5 failures lock the number', async () => {
-    const unknown = await api('/auth/code/login', { body: { phone: '0599000077', code: 'ABCD-EFGH' } });
-    expect(unknown.status).toBe(400); expect(unknown.json.fields.code).toBe('الرمز غير صحيح أو انتهت صلاحيته');
-    const m = await makeUser('member', { branchId: B1 });
-    for (let i = 0; i < 5; i++) expect((await api('/auth/code/login', { body: { phone: m.phone, code: 'ZZZZZZZZ' } })).status).toBe(400);
-    const code = (await api('/me/login-code', { token: m.token, body: {} })).json.code;
-    expect((await api('/auth/code/login', { body: { phone: m.phone, code } })).status).toBe(429);
-  });
-  it('blocking a user deletes their codes', async () => {
+  it('a grant expires, and blocking a user deletes it', async () => {
     const admin = await makeUser('high_committee', { branchId: B1 });
     const m = await makeUser('member', { branchId: B1 });
-    const code = (await api('/me/login-code', { token: m.token, body: {} })).json.code;
+    await api(`/admin/users/${m.userId}/device-grant`, { token: admin.token, body: {} });
+    await env.DB.prepare(`UPDATE device_grants SET expires_at = '2000-01-01T00:00:00Z' WHERE user_id = ?`).bind(m.userId).run();
+    expect((await api('/auth/register', { body: { phone: m.phone } })).status).toBe(409);
+    await api(`/admin/users/${m.userId}/device-grant`, { token: admin.token, body: {} });
     expect((await api(`/admin/users/${m.userId}`, { method: 'PATCH', token: admin.token, body: { status: 'blocked' } })).status).toBe(200);
-    expect((await api('/auth/code/login', { body: { phone: m.phone, code } })).status).toBe(400);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM device_grants WHERE user_id = ?').bind(m.userId).first<{ n: number }>())!.n).toBe(0);
   });
   it('approving a request whose number already has an active account is refused', async () => {
     const rep = await makeUser('branch_rep', { branchId: B1 });
     const owner = await makeUser('member', { branchId: B1 });
-    // A pending account on the same number (created before the owner became active).
     const id = crypto.randomUUID();
     await env.DB.prepare('INSERT INTO users (id, phone) VALUES (?, (SELECT phone FROM users WHERE id = ?))').bind(id, owner.userId).run();
     await env.DB.prepare(`INSERT INTO join_requests (id, user_id, branch_id, full_name) VALUES ('jr-dup', ?, ?, 'منتحل')`).bind(id, B1).run();

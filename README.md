@@ -67,7 +67,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `messages` | id, conversation_id, sender_id, body, client_id (idempotency), created_at, deleted_at | |
 | `blocks`, `reports` | | UGC safety (Apple 1.2) |
 | `sessions` | id, user_id, refresh_hash, expires_at, revoked_at | |
-| `login_codes` | id, user_id, code_hash, created_by, expires_at, used_at | one-time login codes, hash only (DESIGN D41) |
+| `device_grants` | id, user_id, created_by, expires_at, used_at | «السماح بجهاز جديد»: one sign-in without questions (DESIGN D42) |
 | `push_tokens` | user_id, token, platform | |
 | `audit_log` | id, actor_id, action, entity, entity_id, meta, created_at | Append-only |
 
@@ -84,10 +84,9 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 
 | Method and path | Who |
 |---|---|
-| `POST /auth/register` `{phone}` → tokens (pending account, no SMS) | public, rate limited per phone and IP; 409 if the number has an active account |
-| `POST /auth/code/login` `{phone, code}` → tokens | public, rate limited, lockout after 5 failures, same error for unknown numbers |
-| `POST /me/login-code` → one-time code (15 min) for the user's new device | active |
-| `GET /admin/login-codes/users?q=`, `POST /admin/users/:id/login-code` → one-time code (60 min) | rep (members and heads of own branch), high committee (anyone) |
+| `POST /auth/register` `{phone}` → tokens (pending account, no SMS) | public, rate limited per phone and IP; 409 if the number has an active account (the app then shows the questions), or tokens if a device grant is waiting |
+| `POST /auth/questions/login` `{phone, answers}` → tokens (DESIGN D42) | public; all facts on record right, at least 3; members and heads only; 3 failures lock 24 h; one generic error |
+| `GET /admin/device-grants/users?q=`, `POST /admin/users/:id/device-grant` → next sign-in with the number gets in once (30 min) | rep (members and heads of own branch), high committee (anyone) |
 | `GET /join/questions?personId=` → question keys and labels, never answers | pending user |
 | `POST /auth/refresh`, `POST /auth/logout` | token holder |
 | `GET /me`, `DELETE /me` (account deletion) | any signed-in user |
@@ -140,7 +139,6 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `EXPO_ACCESS_TOKEN` | secret | Optional: Expo push security |
 | `SENTRY_DSN` | secret | Optional |
 | `APP_ENV` | var | `development` / `preview` / `production` |
-| `DEV_LOGIN_CODE` | var | **development only**: a login code accepted for any active local account. Rejected at startup when `APP_ENV=production` |
 | `ORPHAN_MAX_AGE` | var | 18 |
 
 Bindings (`apps/api/wrangler.jsonc`): `DB` (D1), `CHAT` (Durable Object), `CACHE` (KV), `RATE_LIMITER` (10 a minute per key), `IP_LIMITER` (60 a minute per IP: many phones in Gaza share one carrier IP).
@@ -179,13 +177,13 @@ npm test                          # Jest + React Native Testing Library
 npx tsc --noEmit && npx expo lint # types + lint
 ```
 
-**First local admin:** register once with `0590000000` (no SMS), run the command in `apps/api/scripts/seed-local.sql`, then log in with the number and `DEV_LOGIN_CODE`.
+**First local admin:** register once with `0590000000` (no SMS) and run the command in `apps/api/scripts/seed-local.sql`; that session stays open. To log in again, use the `device_grants` command there (admins never log in by questions).
 
 **End-to-end (Maestro), on a device or emulator with a development build pointed at the LOCAL API:**
 ```bash
-maestro test apps/mobile/.maestro -e LOGIN_CODE=<DEV_LOGIN_CODE> -e PHONE=0591111111 -e ADMIN_PHONE=0590000000
+maestro test apps/mobile/.maestro -e PHONE=0591111111 -e ADMIN_PHONE=0590000000
 ```
-Flows: register → join, wrong login code rejected, committee opens an orphan file, account deletion is reachable and guarded. They never run against production or real numbers.
+Flows: register → join, wrong login answers rejected, committee opens an orphan file, account deletion is reachable and guarded. They never run against production or real numbers.
 
 **Screens without a phone:** `EXPO_PUBLIC_API_URL=http://127.0.0.1:8787 npx expo export -p web` renders the app in a browser; screenshots in `design/screens/` were made this way, and `design/tools/check-screens.mjs` checks every screen (RTL, overflow, console errors). The web build is for review only (tokens stay in memory there) and is not shipped.
 
@@ -213,8 +211,8 @@ eas build --profile preview --platform android
 
 ## 10. Operations
 - **Audit:** Admin → سجل التدقيق, or `SELECT * FROM audit_log ORDER BY created_at DESC`.
-- **Revoke someone:** Admin → user → block. Their sessions are revoked and their login codes deleted immediately.
-- **Someone changed phone or logged out:** they open Account → «الدخول من جهاز جديد» on the old phone, or the branch rep opens Admin → «رمز دخول لجهاز جديد» and reads the code to them in a call to the registered number.
+- **Revoke someone:** Admin → user → block. Their sessions are revoked and any device grant deleted immediately.
+- **Someone changed phone or logged out:** they type their number and answer the registry questions. If they cannot (too little data, locked, or an admin), the branch rep (or the high committee for admins) calls them and taps Admin → «السماح بجهاز جديد»; they then type their number once more.
 - **Rotate `JWT_SECRET`:** everyone has to sign in again.
 - **Dependency audit (2026-12-05):** API runtime 0 vulnerabilities. Moderate advisories remain only in build tools (`glob`/`minimatch` inside the Expo CLI, `esbuild` inside `wrangler dev`); none are in the app bundle or the deployed Worker. Re-check with `npm audit --omit=dev` before each release.
 - **Backups:** D1 Time Travel (point-in-time restore, 30 days on paid plans). Verify current retention.

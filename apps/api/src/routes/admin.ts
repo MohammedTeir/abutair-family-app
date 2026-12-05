@@ -3,7 +3,7 @@ import {
   canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canIssueLoginCode, canOpenLoginCodes, type Role,
+  marriageCreateSchema, marriageUpdateSchema, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -13,9 +13,8 @@ import { computeCensus, listOrphans, invalidateCensus } from '../lib/registry';
 import { encryptField, randomToken, sha256 } from '../lib/crypto';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
-import { issueLoginCode, formatLoginCode } from '../lib/login-code';
 
-const REP_CODE_MINUTES = 60;
+const GRANT_MINUTES = 30;
 
 const maxAge = (env: Env) => Number(env.ORPHAN_MAX_AGE || 18);
 
@@ -244,7 +243,11 @@ export const admin = new Hono<AppEnv>()
     const a = c.get('actor'); const id = c.req.param('id');
     const branchId = await branchOfPerson(c.env, id);
     if (!branchId || !canEditRegistry(a, branchId)) throw forbidden();
-    const input = parse(personUpdateSchema, await body(c.req.raw));
+    const raw = (await body(c.req.raw)) as Record<string, unknown>;
+    const parsed = parse(personUpdateSchema, raw);
+    // Zod 4 applies `.default(null)` even inside `.partial()`, so keep only the keys the client sent:
+    // otherwise a PATCH of one field would null the birth date, parents and the rest.
+    const input = Object.fromEntries(Object.entries(parsed).filter(([k]) => raw && typeof raw === 'object' && k in raw)) as Partial<typeof parsed>;
     const map: Record<string, string> = { fullName: 'full_name', gender: 'gender', birthDate: 'birth_date', fatherId: 'father_id', motherId: 'mother_id', vitalStatus: 'vital_status', deathDate: 'death_date', notes: 'notes', isFamilyMember: 'is_family_member', occupation: 'occupation' };
     const sets: string[] = []; const vals: unknown[] = [];
     for (const [k, col] of Object.entries(map)) if (k in input && (input as Record<string, unknown>)[k] !== undefined) { sets.push(`${col} = ?`); const v = (input as Record<string, unknown>)[k]; vals.push(typeof v === 'boolean' ? (v ? 1 : 0) : v); }
@@ -317,7 +320,7 @@ export const admin = new Hono<AppEnv>()
         return c.json({ ok: true });
       }
       if (await first(c.env, `SELECT 1 FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'active' AND deleted_at IS NULL`, j.user_id, j.user_id)) {
-        throw new ApiError(409, 'phone_registered', 'هذا الرقم مرتبط بحساب فعّال آخر. إن كان الحساب القديم لصاحب الرقم فأصدر له رمز دخول بدل الموافقة');
+        throw new ApiError(409, 'phone_registered', 'هذا الرقم مرتبط بحساب فعّال آخر. إن كان الحساب القديم لصاحب الرقم فاستخدم «السماح بجهاز جديد» بدل الموافقة');
       }
       if (j.person_id && (await first(c.env, 'SELECT 1 FROM users WHERE person_id = ? AND id <> ? AND deleted_at IS NULL', j.person_id, j.user_id))) {
         throw new ApiError(409, 'person_taken', 'هذا الاسم مرتبط بحساب آخر');
@@ -381,16 +384,16 @@ export const admin = new Hono<AppEnv>()
       batch.push(stmt(c.env, 'UPDATE users SET status = ? WHERE id = ?', input.status, id));
       if (input.status === 'blocked') {
         batch.push(stmt(c.env, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', nowIso(), id));
-        batch.push(stmt(c.env, 'DELETE FROM login_codes WHERE user_id = ?', id));
+        batch.push(stmt(c.env, 'DELETE FROM device_grants WHERE user_id = ?', id));
       }
     }
     batch.push(auditStmt(c.env, a.userId, 'user.update', 'user', id, input));
     await c.env.DB.batch(batch);
     return c.json({ ok: true });
   })
-  // ---------- one-time login codes for a new device (DESIGN D41) ----------
-  .get('/login-codes/users', async (c) => {
-    const a = c.get('actor'); if (!canOpenLoginCodes(a)) throw forbidden();
+  // ---------- "allow a new device" without questions (DESIGN D42) ----------
+  .get('/device-grants/users', async (c) => {
+    const a = c.get('actor'); if (!canOpenDeviceGrants(a)) throw forbidden();
     const q = (c.req.query('q') ?? '').trim();
     const scoped = a.role !== 'high_committee';
     return c.json(await all(c.env, `SELECT u.id, u.role, u.phone, b.name AS branchName, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
@@ -398,14 +401,19 @@ export const admin = new Hono<AppEnv>()
       WHERE u.status = 'active' AND u.deleted_at IS NULL ${scoped ? `AND u.branch_id = ? AND u.role IN ('member','head')` : ''} AND (? = '' OR fullName LIKE ? OR u.phone LIKE ?)
       ORDER BY fullName LIMIT 50`, ...(scoped ? [a.branchId] : []), q, `%${q}%`, `%${q}%`));
   })
-  .post('/users/:id/login-code', async (c) => {
+  .post('/users/:id/device-grant', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');
-    const t = await first<{ role: Role; branch_id: string | null }>(c.env, `SELECT role, branch_id FROM users WHERE id = ? AND status = 'active' AND deleted_at IS NULL`, id);
+    const t = await first<{ role: Role; branch_id: string | null; phone: string }>(c.env, `SELECT role, branch_id, phone FROM users WHERE id = ? AND status = 'active' AND deleted_at IS NULL`, id);
     if (!t) throw notFound('الحساب غير موجود أو غير فعّال');
-    if (!canIssueLoginCode(a, { role: t.role, branchId: t.branch_id })) throw forbidden();
-    const r = await issueLoginCode(c.env, id, a.userId, REP_CODE_MINUTES);
-    await audit(c.env, a.userId, 'login_code.issue', 'user', id);
-    return c.json({ code: formatLoginCode(r.code), expiresAt: r.expiresAt }, 201); // shown once; only the hash is stored
+    if (!canGrantDevice(a, { role: t.role, branchId: t.branch_id })) throw forbidden();
+    const expiresAt = new Date(Date.now() + GRANT_MINUTES * 60_000).toISOString();
+    await c.env.DB.batch([
+      stmt(c.env, 'DELETE FROM device_grants WHERE user_id = ? AND used_at IS NULL', id),
+      stmt(c.env, 'INSERT INTO device_grants (id, user_id, created_by, expires_at) VALUES (?,?,?,?)', uid(), id, a.userId, expiresAt),
+      stmt(c.env, 'DELETE FROM otp_guard WHERE phone = ?', t.phone), // also lifts a 24-hour question lock
+      auditStmt(c.env, a.userId, 'device_grant.issue', 'user', id),
+    ]);
+    return c.json({ expiresAt }, 201);
   })
   // ---------- chat reports (App Store 1.2: act on objectionable content) ----------
   .get('/reports', async (c) => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ROLES } from './roles';
-import { KBA_KEYS } from './rules';
+import { KBA_KEYS, LOGIN_QUESTION_KEYS } from './rules';
 
 const id = z.string().min(1).max(64);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ غير صالح');
@@ -9,13 +9,13 @@ const name = z.string().trim().min(2, 'الاسم قصير جدًا').max(120, '
 export const phoneSchema = z.string().trim().min(8, 'رقم الجوال غير صالح').max(20, 'رقم الجوال غير صالح');
 /** Sign-up needs no SMS (DESIGN D41): the account stays pending until the branch rep approves it after calling the number. */
 export const registerSchema = z.object({ phone: phoneSchema });
-/** One-time login code: 8 characters from an alphabet without look-alikes (no 0, 1, O, I, L). Dashes and spaces are ignored. */
-export const LOGIN_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-export const LOGIN_CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/;
-export const normalizeLoginCode = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
-export const codeLoginSchema = z.object({
+/**
+ * Login on a new device by registry questions (DESIGN D42, owner decision). A fixed form, the same for every number:
+ * the server checks only the facts on record, all must be right, and it never says which answer was wrong.
+ */
+export const questionLoginSchema = z.object({
   phone: phoneSchema,
-  code: z.string().max(20).transform(normalizeLoginCode).pipe(z.string().regex(LOGIN_CODE_RE, 'الرمز ٨ أحرف وأرقام كما وصلك')),
+  answers: z.partialRecord(z.enum(LOGIN_QUESTION_KEYS), z.string().trim().max(40)),
 });
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 

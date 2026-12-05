@@ -11,8 +11,6 @@ export type Env = {
   ORPHAN_MAX_AGE: string;
   JWT_SECRET: string;
   ID_ENC_KEY: string;
-  /** Development and tests only: a login code accepted for any active account. Refused at startup in production. */
-  DEV_LOGIN_CODE?: string;
   EXPO_ACCESS_TOKEN?: string;
 };
 export type Vars = { actor: Actor; userStatus: 'pending' | 'active' | 'blocked' };

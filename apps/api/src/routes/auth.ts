@@ -1,16 +1,19 @@
 import { Hono } from 'hono';
-import { registerSchema, codeLoginSchema, refreshSchema, joinSchema, normalizePhone, pushTokenSchema, KBA_LABELS, KBA_MAX_QUESTIONS, kbaMatch, type KbaKey } from '@abutair/shared';
+import {
+  registerSchema, questionLoginSchema, refreshSchema, joinSchema, normalizePhone, pushTokenSchema, KBA_LABELS, KBA_MAX_QUESTIONS, kbaMatch, type KbaKey,
+  LOGIN_MIN_FACTS, parseLooseDate, last4Digits, type LoginQuestionKey, type Role,
+} from '@abutair/shared';
 import type { AppEnv } from '../env';
 import { ApiError, body, parse, uid, nowIso } from '../lib/http';
 import { first, run, all, audit, stmt } from '../lib/db';
 import { issueTokens, rotateRefresh, authed, active } from '../lib/auth';
-import { issueLoginCode, formatLoginCode } from '../lib/login-code';
-import { sha256 } from '../lib/crypto';
+import { sha256, decryptField } from '../lib/crypto';
+import { notifyUsers } from '../lib/notify';
 
 export const FAMILY_CHANNEL_ID = 'family-channel';
-const MAX_FAILURES = 5;
-const LOCK_MINUTES = 15;
-const SELF_CODE_MINUTES = 15;
+/** Question login (D42): 3 wrong submissions lock the number for 24 hours (a rep's "allow new device" still works). */
+const Q_MAX_FAILURES = 3;
+const Q_LOCK_HOURS = 24;
 /** Join requests per registry person per day that still get a score; more are accepted unscored (no lockout of the real person). */
 const KBA_DAILY = 3;
 
@@ -50,55 +53,87 @@ async function kbaFacts(env: AppEnv['Bindings'], personId: string): Promise<Part
 const unclaimedAlive = (env: AppEnv['Bindings'], personId: string) => first(env,
   `SELECT p.id FROM persons p WHERE p.id = ? AND p.vital_status = 'alive' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id = p.id AND u.deleted_at IS NULL)`, personId);
 
+/** Facts on record for the login questions (D42). Never sent to the client. */
+async function loginFacts(env: AppEnv['Bindings'], personId: string): Promise<Partial<Record<LoginQuestionKey, string[]>>> {
+  const p = await first<{ birth_date: string | null; mother: string | null; national_id_enc: string | null }>(env,
+    'SELECT p.birth_date, m.full_name AS mother, p.national_id_enc FROM persons p LEFT JOIN persons m ON m.id = p.mother_id WHERE p.id = ?', personId);
+  if (!p) return {};
+  const spouses = await all<{ full_name: string }>(env, `SELECT s.full_name FROM marriages mr JOIN persons s ON s.id = CASE WHEN mr.husband_id = ? THEN mr.wife_id ELSE mr.husband_id END
+     WHERE mr.husband_id = ? OR mr.wife_id = ?`, personId, personId, personId);
+  const facts: Partial<Record<LoginQuestionKey, string[]>> = {};
+  if (p.national_id_enc) {
+    const id = last4Digits(await decryptField(p.national_id_enc, env.ID_ENC_KEY).catch(() => ''));
+    if (id.length === 4) facts.nationalIdLast4 = [id];
+  }
+  if (p.birth_date && /^\d{4}-\d{2}-\d{2}$/.test(p.birth_date)) facts.birthDate = [p.birth_date];
+  if (p.mother) facts.motherName = [p.mother];
+  if (spouses.length) facts.spouseName = spouses.map((x) => x.full_name);
+  return facts;
+}
+function loginAnswerOk(key: LoginQuestionKey, expected: string[], answer: string | undefined): boolean {
+  if (!answer?.trim()) return false;
+  if (key === 'nationalIdLast4') return expected.includes(last4Digits(answer));
+  if (key === 'birthDate') return expected.includes(parseLooseDate(answer) ?? '');
+  return kbaMatch(key === 'motherName' ? 'motherName' : 'spouseName', expected, answer);
+}
+/** Every sign-in on a new device is audited and tells the account in its inbox (and by a generic push to its other devices). */
+async function signInNotice(c: { env: AppEnv["Bindings"]; executionCtx: { waitUntil(p: Promise<unknown>): void } }, userId: string, action: string) {
+  await audit(c.env, userId, action, 'user', userId);
+  await notifyUsers(c.env, (p) => c.executionCtx.waitUntil(p), { sql: 'SELECT ? AS id', params: [userId] },
+    { title: 'دخول من جهاز جديد', body: 'دخل أحدهم إلى حسابك من جهاز جديد. إن لم تكن أنت فتواصل مع مندوب فرعك فورًا ليوقف الدخول.', kind: 'security', refId: null });
+}
+
 export const auth = new Hono<AppEnv>()
   .post('/auth/register', async (c) => {
-    // No SMS (DESIGN D41). Creates a pending account that can see nothing; the branch rep calls the number before approving.
+    // No SMS (DESIGN D41). A new number creates a pending account that can see nothing; the branch rep calls it before approving.
+    // A number with an active account answers 409 phone_registered (the app then shows the login questions, D42),
+    // unless a rep allowed a new device for it a moment ago: then this sign-in gets in once, without questions.
     const { phone: raw } = parse(registerSchema, await body(c.req.raw));
     const phone = phoneOrThrow(raw);
     await ipLimit(c, 'register');
     await rateLimit(c, `register:${phone}`);
-    const existing = await all<{ status: string }>(c.env, `SELECT status FROM users WHERE phone = ? AND deleted_at IS NULL AND status IN ('active','blocked')`, phone);
+    const existing = await all<{ id: string; status: string }>(c.env, `SELECT id, status FROM users WHERE phone = ? AND deleted_at IS NULL AND status IN ('active','blocked')`, phone);
     if (existing.some((u) => u.status === 'blocked')) throw new ApiError(403, 'blocked', 'هذا الرقم موقوف، تواصل مع اللجنة');
-    if (existing.length) throw new ApiError(409, 'phone_registered', 'هذا الرقم له حساب فعّال. ادخل برمز دخول من جهازك القديم أو من مندوب فرعك');
+    const act = existing[0];
+    if (act) {
+      const grant = await first<{ id: string }>(c.env, 'SELECT id FROM device_grants WHERE user_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1', act.id, nowIso());
+      const used = grant ? await c.env.DB.prepare('UPDATE device_grants SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(nowIso(), grant.id).run() : null;
+      if (!used?.meta.changes) throw new ApiError(409, 'phone_registered', 'هذا الرقم له حساب. أجب عن الأسئلة لتدخل من هذا الجهاز');
+      await run(c.env, 'DELETE FROM otp_guard WHERE phone = ?', phone);
+      await signInNotice(c, act.id, 'device_grant.use');
+      return c.json({ tokens: await issueTokens(c.env, act.id), status: 'active' });
+    }
     const id = uid();
     await run(c.env, 'INSERT INTO users (id, phone) VALUES (?, ?)', id, phone);
     await audit(c.env, id, 'user.signup', 'user', id);
     return c.json({ tokens: await issueTokens(c.env, id), status: 'pending' });
   })
-  .post('/auth/code/login', async (c) => {
-    // Active account on a new device: one-time code from the rep or from the user's own signed-in device (DESIGN D41).
-    const { phone: raw, code } = parse(codeLoginSchema, await body(c.req.raw));
+  .post('/auth/questions/login', async (c) => {
+    // New device for an active account, by registry questions (DESIGN D42, owner decision). Fixed form for every number;
+    // every fact on record must be right; at least LOGIN_MIN_FACTS facts; admins never; one generic answer for every failure.
+    const { phone: raw, answers } = parse(questionLoginSchema, await body(c.req.raw));
     const phone = phoneOrThrow(raw);
-    await rateLimit(c, `code-login:${phone}`);
-    await ipLimit(c, 'code-login');
+    await rateLimit(c, `q-login:${phone}`);
+    await ipLimit(c, 'q-login');
     const g = await first<{ failures: number; locked_until: string | null }>(c.env, 'SELECT failures, locked_until FROM otp_guard WHERE phone = ?', phone);
-    if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'تم إيقاف المحاولات مؤقتًا، حاول بعد ١٥ دقيقة');
-    const user = await first<{ id: string }>(c.env, `SELECT id FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL`, phone);
-    const devOk = !!user && c.env.APP_ENV !== 'production' && !!c.env.DEV_LOGIN_CODE && code === c.env.DEV_LOGIN_CODE;
-    const row = user && !devOk ? await first<{ id: string }>(c.env, 'SELECT id FROM login_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL AND expires_at > ?', user.id, await sha256(code), nowIso()) : null;
-    if (!user || (!devOk && !row)) {
-      // Same answer whether or not the number has an account, so the endpoint does not reveal who is registered.
-      const failures = (g?.failures ?? 0) + 1;
-      const locked = failures >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() : null;
-      await run(c.env, `INSERT INTO otp_guard (phone, failures, locked_until) VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`, phone, locked ? 0 : failures, locked);
-      throw new ApiError(400, 'validation', 'الرمز غير صحيح أو انتهت صلاحيته', { code: 'الرمز غير صحيح أو انتهت صلاحيته' });
+    if (g?.locked_until && g.locked_until > nowIso()) throw new ApiError(429, 'locked', 'أُوقفت المحاولات لهذا الرقم ٢٤ ساعة. اطلب من مندوب فرعك «السماح بجهاز جديد»');
+    const user = await first<{ id: string; role: Role; person_id: string | null }>(c.env, `SELECT id, role, person_id FROM users WHERE phone = ? AND status = 'active' AND deleted_at IS NULL`, phone);
+    let ok = false;
+    if (user?.person_id && (user.role === 'member' || user.role === 'head')) {
+      const facts = await loginFacts(c.env, user.person_id);
+      const keys = Object.keys(facts) as LoginQuestionKey[];
+      ok = keys.length >= LOGIN_MIN_FACTS && keys.every((k) => loginAnswerOk(k, facts[k]!, answers[k]));
     }
-    // Single use: the UPDATE only succeeds once even if two requests race.
-    if (row) {
-      const used = await c.env.DB.prepare('UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(nowIso(), row.id).run();
-      if (!used.meta.changes) throw new ApiError(400, 'validation', 'الرمز غير صحيح أو انتهت صلاحيته', { code: 'الرمز غير صحيح أو انتهت صلاحيته' });
+    if (!ok) {
+      const failures = (g?.failures ?? 0) + 1;
+      const locked = failures >= Q_MAX_FAILURES ? new Date(Date.now() + Q_LOCK_HOURS * 3600_000).toISOString() : null;
+      await run(c.env, `INSERT INTO otp_guard (phone, failures, locked_until) VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`, phone, locked ? 0 : failures, locked);
+      if (user) await audit(c.env, null, 'question_login.fail', 'user', user.id);
+      throw new ApiError(400, 'not_verified', 'لم نتمكن من التحقق. راجع إجاباتك، أو اطلب من مندوب فرعك «السماح بجهاز جديد»');
     }
     await run(c.env, 'DELETE FROM otp_guard WHERE phone = ?', phone);
-    await audit(c.env, user.id, 'login_code.use', 'user', user.id);
-    return c.json({ tokens: await issueTokens(c.env, user.id), status: 'active' });
-  })
-  .post('/me/login-code', authed, active, async (c) => {
-    // "Move to a new phone": a signed-in user makes a short-lived code for their other device. No rep needed.
-    const a = c.get('actor');
-    await rateLimit(c, `self-code:${a.userId}`);
-    const r = await issueLoginCode(c.env, a.userId, a.userId, SELF_CODE_MINUTES);
-    await audit(c.env, a.userId, 'login_code.self', 'user', a.userId);
-    return c.json({ code: formatLoginCode(r.code), expiresAt: r.expiresAt });
+    await signInNotice(c, user!.id, 'question_login.use');
+    return c.json({ tokens: await issueTokens(c.env, user!.id), status: 'active' });
   })
   .post('/auth/refresh', async (c) => {
     const { refreshToken } = parse(refreshSchema, await body(c.req.raw));
@@ -195,7 +230,7 @@ export const auth = new Hono<AppEnv>()
       stmt(c.env, 'DELETE FROM push_tokens WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM notifications WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM sessions WHERE user_id = ?', id),
-      stmt(c.env, 'DELETE FROM login_codes WHERE user_id = ?', id),
+      stmt(c.env, 'DELETE FROM device_grants WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM join_requests WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM blocks WHERE blocker_id = ? OR blocked_id = ?', id, id),
       stmt(c.env, 'UPDATE messages SET sender_id = NULL WHERE sender_id = ?', id),
