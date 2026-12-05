@@ -1,12 +1,17 @@
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AID_KIND_LABELS, AID_REQUEST_STATUS_LABELS, AID_REQUEST_TYPE_LABELS, RECIPIENT_STATUS_LABELS, type MyAid } from '@abutair/shared';
 import { Card } from '@/components/ui';
 import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
 import { Button } from '@/components/button';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
+import { pickImage, uploadImage } from '@/lib/media';
+import { useMe } from '@/hooks/use-me';
+import { RemoteImage } from '@/components/remote-image';
+import { toast } from '@/components/toast';
 import { formatDate } from '@/lib/format';
 import { useTheme } from '@/hooks/use-theme';
 import { space } from '@/theme';
@@ -31,11 +36,43 @@ export function MyAidCard({ isHead }: { isHead: boolean }) {
             <View key={r.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: c.hairline, paddingTop: space.xs }}>
               <Text>{AID_REQUEST_TYPE_LABELS[r.type]} · {AID_REQUEST_STATUS_LABELS[r.status]}</Text>
               {r.response ? <Text variant="caption" color="muted">الرد: {r.response}</Text> : null}
+              <AidDocs requestId={r.id} docs={r.documents ?? []} editable={r.status === 'pending'} />
             </View>
           ))}
           <Button variant="secondary" icon="aid" label="طلب مساعدة" onPress={() => router.push('/household/aid-request')} />
         </>
       ) : null}
     </Card>
+  );
+}
+
+const MAX_DOCS = 3;
+/** D46: a pending request's document photos; the head can add (up to 3) or remove them until the rep answers. */
+function AidDocs({ requestId, docs, editable }: { requestId: string; docs: string[]; editable: boolean }) {
+  const { me } = useMe(); const qc = useQueryClient(); const [busy, setBusy] = useState(false);
+  if (!me?.photos || (!docs.length && !editable)) return null;
+  const add = async () => {
+    const uri = await pickImage('aid_doc'); if (!uri) return;
+    setBusy(true);
+    try { await uploadImage(`/aid-requests/${requestId}/documents`, uri, 'POST'); await qc.invalidateQueries({ queryKey: ['my-aid'] }); toast('أُرفقت الوثيقة'); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(false); }
+  };
+  const remove = (id: string) => Alert.alert('حذف الوثيقة؟', 'لن يراها المندوب بعد الحذف.', [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'حذف', style: 'destructive', onPress: async () => {
+      try { await api(`/aid-requests/${requestId}/documents/${id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['my-aid'] }); }
+      catch (e) { toast(errorMessage(e), { tone: 'error' }); }
+    } },
+  ]);
+  return (
+    <View style={{ gap: space.xs }}>
+      {docs.length ? (
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+          {docs.map((d, i) => <RemoteImage key={d} id={d} noCache label={`الوثيقة ${i + 1}`} style={{ width: 56, height: 56, borderRadius: 8 }} onPress={editable ? () => remove(d) : undefined} />)}
+        </View>
+      ) : null}
+      {editable && docs.length < MAX_DOCS ? <Button variant="text" compact icon="add" label={`إرفاق صورة وثيقة (${docs.length}/${MAX_DOCS})`} onPress={add} busy={busy} /> : null}
+      {editable && docs.length ? <Text variant="caption" color="muted">اضغط على وثيقة لحذفها.</Text> : null}
+    </View>
   );
 }

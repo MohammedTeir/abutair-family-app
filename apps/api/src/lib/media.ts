@@ -79,8 +79,12 @@ export async function putMedia(env: Env, req: Request, kind: MediaKind, refId: s
 export async function removeMedia(env: Env, ids: (string | null | undefined)[]) {
   const list = ids.filter((x): x is string => !!x);
   if (!list.length) return;
-  await run(env, `UPDATE media SET deleted_at = ? WHERE deleted_at IS NULL AND id IN (${list.map(() => '?').join(',')})`, nowIso(), ...list);
-  if (env.MEDIA) await env.MEDIA.delete(list).catch(() => {});
+  // D1 allows 100 bound parameters per query; R2 deletes up to 1000 keys per call.
+  for (let i = 0; i < list.length; i += 90) {
+    const part = list.slice(i, i + 90);
+    await run(env, `UPDATE media SET deleted_at = ? WHERE deleted_at IS NULL AND id IN (${part.map(() => '?').join(',')})`, nowIso(), ...part);
+    if (env.MEDIA) await env.MEDIA.delete(part).catch(() => {});
+  }
 }
 
 export async function mediaIdsWhere(env: Env, sql: string, ...params: unknown[]): Promise<string[]> {

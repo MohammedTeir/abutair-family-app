@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AID_REQUEST_STATUS_LABELS, AID_REQUEST_TYPE_LABELS, type AidRequest } from '@abutair/shared';
@@ -18,7 +18,7 @@ import { space } from '@/theme';
 export default function AidRequestDecide() {
   const { id, status } = useLocalSearchParams<{ id: string; status?: string }>(); const qc = useQueryClient(); const { me } = useMe();
   const q = useQuery({ queryKey: ['admin', 'aid-requests', status ?? 'open'], queryFn: () => api<AidRequest[]>(`/admin/aid-requests?status=${status ?? 'open'}`) });
-  const [response, setResponse] = useState(''); const [busy, setBusy] = useState<string>();
+  const [response, setResponse] = useState(''); const [busy, setBusy] = useState<string>(); const [open, setOpen] = useState<string | null>(null);
   const r = q.data?.find((x) => x.id === id);
   const decide = async (s: 'approved' | 'rejected' | 'done') => {
     setBusy(s);
@@ -42,11 +42,19 @@ export default function AidRequestDecide() {
         <Card style={{ gap: space.sm }}>
           <Text variant="label">الوثائق المرفقة ({r.documents.length})</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {r.documents.map((d, i) => <RemoteImage key={d} id={d} noCache contentFit="contain" label={`الوثيقة ${i + 1}`} style={{ width: 150, height: 200, borderRadius: 8 }} />)}
+            {r.documents.map((d, i) => <RemoteImage key={d} id={d} noCache contentFit="contain" label={`الوثيقة ${i + 1}`} style={{ width: 150, height: 200, borderRadius: 8 }} onPress={() => setOpen(d)} />)}
           </View>
-          <Text variant="caption" color="muted">يُسجَّل اطلاعك على الوثائق. لا تُحفظ على الجهاز ولا تُشارَك خارج التطبيق.</Text>
+          <Text variant="caption" color="muted">اضغط على الوثيقة لتكبيرها. يُسجَّل اطلاعك على الوثائق، ولا تُحفظ على الجهاز.</Text>
         </Card>
       ) : null}
+      <Modal visible={!!open} animationType="fade" onRequestClose={() => setOpen(null)} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          {open ? <RemoteImage id={open} noCache contentFit="contain" label="الوثيقة مكبّرة" style={{ flex: 1, width: '100%' }} /> : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setOpen(null)} style={{ position: 'absolute', top: 48, start: 16, minWidth: 48, minHeight: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text variant="heading" style={{ color: '#000' }}>✕</Text>
+          </Pressable>
+        </View>
+      </Modal>
       <Button variant="secondary" icon="household" label="عرض الأسرة" onPress={() => router.push(`/household/${r.householdId}`)} />
       {closed || !canDecide ? <Text color="muted">{closed ? 'هذا الطلب مغلق.' : 'لجنة الأيتام تطّلع على الطلبات ولا تبتّ فيها.'}</Text> : (
         <>

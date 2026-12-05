@@ -28,10 +28,12 @@ async function personScope(env: Env, personId: string) {
 }
 const DOCS_SQL = (ref: string) => `(SELECT group_concat(id) FROM (SELECT id FROM media WHERE kind = 'aid_doc' AND ref_id = ${ref} AND deleted_at IS NULL ORDER BY created_at))`;
 const withDocs = <T extends { docs: string | null }>(rows: T[]) => rows.map(({ docs, ...r }) => ({ ...r, documents: docs ? docs.split(',') : [] }));
-/** D46 retention: documents of requests closed (rejected or done) more than 90 days ago. Run daily by the scheduled job. */
+/** D46 retention, run daily by the scheduled job: documents of requests closed (rejected or done) more than 90 days ago,
+ *  and, as a backstop for requests never closed, any document older than 365 days. */
 export async function purgeOldAidDocs(env: Env) {
-  const ids = await all<{ id: string }>(env, `SELECT m.id FROM media m JOIN aid_requests r ON r.id = m.ref_id
-    WHERE m.kind = 'aid_doc' AND m.deleted_at IS NULL AND r.status IN ('rejected','done') AND r.decided_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days')`);
+  const ids = await all<{ id: string }>(env, `SELECT m.id FROM media m LEFT JOIN aid_requests r ON r.id = m.ref_id
+    WHERE m.kind = 'aid_doc' AND m.deleted_at IS NULL AND ((r.status IN ('rejected','done') AND r.decided_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days'))
+      OR m.created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-365 days'))`);
   await removeMedia(env, ids.map((x) => x.id));
   return ids.length;
 }

@@ -212,6 +212,27 @@ describe('aid request documents', () => {
     expect(await purgeOldAidDocs(env as any)).toBeGreaterThanOrEqual(1);
     expect((await fetchMedia(d.json.mediaId, head.token)).status).toBe(404);
   });
+  it('the backstop deletes documents older than a year even if the request was never closed', async () => {
+    const { purgeOldAidDocs } = await import('../src/routes/aid');
+    const head = await makeUser('head', { personId: 'p-f2' });
+    const id = (await api('/aid-requests', { token: head.token, body: { type: 'medical', description: 'طلب قديم لم يُغلق' } })).json.id;
+    const d = await upload(`/aid-requests/${id}/documents`, head.token, fixtureJpeg(), 'POST');
+    await env.DB.prepare(`UPDATE media SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`).bind(d.json.mediaId).run();
+    await purgeOldAidDocs(env as any);
+    expect(await env.MEDIA.get(d.json.mediaId)).toBeNull();
+  });
+  it('removes more than 100 files at once (D1 parameter limit)', async () => {
+    const { removeMedia } = await import('../src/lib/media');
+    const ids = Array.from({ length: 150 }, (_, i) => `bulk-${i}`);
+    for (const id of ids) {
+      await env.DB.prepare(`INSERT INTO media (id, kind, ref_id, uploader_id, bytes, encrypted) VALUES (?, 'chat', 'x', 'u', 1, 0)`).bind(id).run();
+      await env.MEDIA.put(id, 'x');
+    }
+    await removeMedia(env as any, ids);
+    const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM media WHERE id LIKE 'bulk-%' AND deleted_at IS NULL`).first<{ n: number }>();
+    expect(left?.n).toBe(0);
+    expect(await env.MEDIA.get('bulk-149')).toBeNull();
+  });
   it('deleting the account deletes the documents it sent', async () => {
     const head = await makeUser('head', { personId: 'p-f2' });
     const id = (await api('/aid-requests', { token: head.token, body: { type: 'medical', description: 'تقرير طبي للحالة' } })).json.id;

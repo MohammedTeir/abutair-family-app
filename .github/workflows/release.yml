@@ -144,7 +144,7 @@ jobs:
           fi
           grep -E 'Verified using|certificate DN' <<<"$OUT" || true
           DN=$(grep -E 'certificate DN' <<<"$OUT" || true)
-          [[ -n "$DN" ]] || { echo "::error::apksigner showed no signer"; exit 1; }
+          [[ -n "$DN" ]] || { grep -viE 'digest|sha-?1|sha-?256|md5' <<<"$OUT" | head -20; echo "::error::apksigner showed no signer"; exit 1; }
           [[ "$DN" != *"Android Debug"* ]] || { echo "::error::The APK is signed with the debug key"; exit 1; }
           mkdir -p "$RUNNER_TEMP/out"
           cp "$APK" "$RUNNER_TEMP/out/abutair-${VERSION#v}.apk"

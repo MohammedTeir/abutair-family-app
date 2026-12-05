@@ -48,4 +48,4 @@ Status on 2026-12-05, end of Phase 4. ✅ done and checked here · 🟡 done in 
 ## Data
 - ⬜ PostgreSQL import script: owner shares the **schema only** plus a few fake rows; the real import is run by the owner
 - ⬜ Remove nothing from production by hand; the seed file is local only
-- ⬜ Photos (D46): on a real phone, pick a photo from the system picker (no permission prompt on Android 13+; the photos prompt text on older Android and iOS), check the uploaded file has no GPS (download it from the bucket and run `exiftool`), check a woman's linked account has no photo button, report an announcement image and remove it
+- ⬜ Photos (D46): on a real phone, pick a photo from the system picker (no permission prompt on Android 13+; the photos prompt text on older Android and iOS), check the uploaded file has no GPS (download it from the bucket and run `exiftool`), check a woman's linked account has no photo button, report an announcement image and remove it; on an Android 12 (or older) phone, check whether picking a photo shows a storage permission prompt (expected: no)

@@ -146,7 +146,11 @@ export const social = new Hono<AppEnv>()
     }
     const id = uid();
     const members = [...new Set([a.userId, ...input.memberIds])];
-    const valid = await all<{ id: string }>(c.env, `SELECT id FROM users WHERE status = 'active' AND deleted_at IS NULL AND id IN (${members.map(() => '?').join(',')})`, ...members);
+    const valid: { id: string }[] = [];
+    for (let i = 0; i < members.length; i += 90) { // D1: at most 100 bound parameters
+      const part = members.slice(i, i + 90);
+      valid.push(...(await all<{ id: string }>(c.env, `SELECT id FROM users WHERE status = 'active' AND deleted_at IS NULL AND id IN (${part.map(() => '?').join(',')})`, ...part)));
+    }
     await c.env.DB.batch([
       stmt(c.env, `INSERT INTO conversations (id, kind, title, created_by) VALUES (?, 'group', ?, ?)`, id, input.title, a.userId),
       ...valid.map((u) => stmt(c.env, 'INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)', id, u.id)),

@@ -55,7 +55,7 @@ export default function AidRequest() {
             </View>
           ) : null}
           {docs.length < MAX_DOCS ? <Button variant="secondary" compact icon="add" label="إرفاق صورة وثيقة" testID="aid-doc-add" onPress={async () => { const u = await pickImage('aid_doc'); if (u) setDocs((d) => [...d, u].slice(0, MAX_DOCS)); }} /> : null}
-          <Notice icon="shield" text="تقرير طبي أو صورة الضرر فقط. تُحفظ مشفّرة، يراها مندوب فرعك واللجنة، ويُسجَّل كل اطلاع عليها، وتُحذف بعد ٩٠ يومًا من إغلاق الطلب." />
+          <Notice icon="shield" text="تقرير طبي أو صورة الضرر فقط. تُحفظ مشفّرة، يراها مندوب فرعك واللجنة، ويُسجَّل كل اطلاع عليها، وتُحذف بعد 90 يومًا من إغلاق الطلب." />
         </View>
       ) : null}
     </Screen>
