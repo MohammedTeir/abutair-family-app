@@ -74,6 +74,10 @@ export default function PersonScreen() {
             <SectionTitle>الوالدان</SectionTitle>
             <ParentRow child={f} role="father" canEdit={canEdit} />
             <ParentRow child={f} role="mother" canEdit={canEdit} />
+            {canEdit && f.gender === 'f' && f.vitalStatus === 'alive' && !f.marriages.some((m) => m.status === 'active') ? (
+              <Button variant="text" compact icon="widow" label="زوجها المتوفى غير مسجل؟ أضفه" testID="late-husband"
+                onPress={() => router.push({ pathname: '/admin/late-husband', params: { id: f.id, name: f.fullName, fam: f.isFamilyMember ? '1' : '0' } })} />
+            ) : null}
             {f.marriages.length ? <><SectionTitle>الزواج</SectionTitle>{f.marriages.map((m) => <MarriageRow key={m.id} m={m} canEdit={canEdit} />)}</> : null}
             {f.hasNationalId ? (
               <Card style={{ gap: space.sm }}>

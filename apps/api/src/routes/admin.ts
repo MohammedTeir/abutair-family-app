@@ -3,7 +3,7 @@ import {
   canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
+  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -338,6 +338,50 @@ export const admin = new Hono<AppEnv>()
     await c.env.DB.batch(batch);
     if (branchId) await invalidateCensus(c.env, branchId);
     return c.json({ ok: true });
+  })
+
+  // ---------- a widow's late husband (D49) ----------
+  .get('/persons/:id/late-husband', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    if (!canEditPerson(a, await branchOfPerson(c.env, id))) throw forbidden();
+    // Children of her household with no father recorded: the ones the form offers to link.
+    return c.json(await all(c.env, `SELECT p.id, p.full_name AS fullName, p.birth_date AS birthDate FROM persons p JOIN household_members hm ON hm.person_id = p.id
+      WHERE hm.household_id = (SELECT household_id FROM household_members WHERE person_id = ?) AND p.id <> ? AND p.father_id IS NULL AND hm.relation = 'child' ORDER BY p.birth_date`, id, id));
+  })
+  .post('/persons/:id/late-husband', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const input = parse(lateHusbandSchema, await body(c.req.raw));
+    const w = await first<{ gender: string; vital_status: string }>(c.env, 'SELECT gender, vital_status FROM persons WHERE id = ?', id);
+    if (!w) throw notFound('الشخص غير موجود');
+    const branchId = await branchOfPerson(c.env, id);
+    if (!canEditPerson(a, branchId)) throw forbidden();
+    if (w.gender !== 'f' || w.vital_status !== 'alive') throw new ApiError(400, 'validation', 'هذا للزوجة الأرملة فقط');
+    if (await first(c.env, `SELECT 1 FROM marriages mr JOIN persons h ON h.id = mr.husband_id WHERE mr.wife_id = ? AND mr.status = 'active' AND h.vital_status = 'alive'`, id)) {
+      throw new ApiError(409, 'has_husband', 'لها زوج حي مسجل. سجّل وفاته من صفحته بدل إضافة زوج جديد');
+    }
+    const hh = await first<{ household_id: string }>(c.env, 'SELECT household_id FROM household_members WHERE person_id = ?', id);
+    const kids: { id: string; birth_date: string | null; mother_id: string | null }[] = [];
+    for (const cid of new Set(input.childIds)) {
+      const k = await first<{ id: string; birth_date: string | null; mother_id: string | null; father_id: string | null; household_id: string | null }>(c.env,
+        'SELECT p.id, p.birth_date, p.mother_id, p.father_id, hm.household_id FROM persons p LEFT JOIN household_members hm ON hm.person_id = p.id WHERE p.id = ?', cid);
+      if (!k || !hh || k.household_id !== hh.household_id) throw new ApiError(400, 'validation', 'أحد الأبناء ليس من هذه الأسرة');
+      if (k.father_id) throw new ApiError(409, 'has_father', 'أحد الأبناء له أب مسجل. غيّره من صفحته');
+      if (input.deathDate && k.birth_date && input.deathDate < `${Number(k.birth_date.slice(0, 4)) - 1}${k.birth_date.slice(4)}`) throw new ApiError(400, 'parent_died', 'تاريخ الوفاة قبل ميلاد أحد الأبناء بأكثر من سنة');
+      kids.push(k);
+    }
+    const husbandId = uid();
+    await c.env.DB.batch([
+      stmt(c.env, 'INSERT INTO persons (id, full_name, gender, vital_status, death_date, is_family_member, branch_id) VALUES (?,?,?,?,?,?,?)',
+        husbandId, input.fullName, 'm', input.vitalStatus, input.deathDate, input.isFamilyMember ? 1 : 0, branchId),
+      stmt(c.env, `INSERT INTO marriages (id, husband_id, wife_id, status, end_date) VALUES (?,?,?,'widowed',?)`, uid(), husbandId, id, input.deathDate),
+      auditStmt(c.env, a.userId, 'person.create', 'person', husbandId, { lateHusbandOf: id }),
+      ...kids.flatMap((k) => [
+        stmt(c.env, 'UPDATE persons SET father_id = ?, mother_id = COALESCE(mother_id, ?), updated_at = ? WHERE id = ?', husbandId, id, nowIso(), k.id),
+        auditStmt(c.env, a.userId, 'person.link_parent', 'person', k.id, { role: 'father', from: null, to: husbandId }),
+      ]),
+    ]);
+    if (branchId) await invalidateCensus(c.env, branchId);
+    return c.json({ id: husbandId }, 201);
   })
 
   // ---------- parent links (D48) ----------

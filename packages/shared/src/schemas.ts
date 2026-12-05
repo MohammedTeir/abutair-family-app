@@ -103,6 +103,15 @@ export const sponsorshipSchema = z.object({
 }).refine((v) => !v.endDate || v.endDate >= v.startDate, { message: 'تاريخ النهاية قبل البداية', path: ['endDate'] });
 export const sponsorshipUpdateSchema = z.object({ status: z.enum(['active', 'ended']).optional(), endDate: isoDate.nullable().optional() });
 
+// D49: a widow whose late husband is not in the registry (imported families headed by a woman). Deceased or martyr only;
+// the household's children with no father recorded can be linked to him in the same step.
+export const lateHusbandSchema = z.object({
+  fullName: name,
+  vitalStatus: z.enum(['deceased', 'martyr'], { error: 'اختر الحالة' }),
+  deathDate: isoDate.nullable().default(null),
+  isFamilyMember: z.boolean(),
+  childIds: z.array(id).max(30).default([]),
+});
 export const householdMoveSchema = z.object({ branchId: id });
 
 export const CHANGE_KINDS = ['add_newborn', 'record_death', 'marriage', 'divorce', 'edit_person', 'achievement', 'link_parent'] as const;
