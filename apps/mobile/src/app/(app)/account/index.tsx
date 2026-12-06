@@ -16,6 +16,7 @@ import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
 import { pickImage, uploadImage } from '@/lib/media';
 import { usePrefs } from '@/lib/prefs';
+import { checkForUpdateNow, selfUpdateEnabled } from '@/lib/self-update';
 import { space } from '@/theme';
 
 // Owner to provide real URLs before release (store requirement). Placeholders point to the repo docs.
@@ -26,6 +27,17 @@ export default function Account() {
   const { me } = useMe(); const { c } = useTheme(); const [busy, setBusy] = useState(false);
   const qc = useQueryClient(); const [photoBusy, setPhotoBusy] = useState(false);
   const { dataSaver, setDataSaver } = usePrefs();
+  const [checking, setChecking] = useState(false);
+  async function checkUpdate() {
+    if (checking) return;
+    setChecking(true);
+    const r = await checkForUpdateNow().catch(() => 'offline' as const);
+    setChecking(false);
+    if (r === 'latest') toast('لديك أحدث إصدار');
+    else if (r === 'offline') toast('تعذر الفحص. تأكد من الاتصال وحاول مرة أخرى.');
+    else if (r === 'available') toast('يوجد تحديث جديد: تجده أسفل الشاشة');
+    else if (r === 'busy') toast('التحديث قيد التحميل');
+  }
   const refreshMe = () => qc.invalidateQueries({ queryKey: ['me'] });
   async function changePhoto() {
     const uri = await pickImage('avatar');
@@ -80,6 +92,9 @@ export default function Account() {
       <ListRow icon="bell" title="الإشعارات" subtitle="إعلانات العائلة والرسائل" onPress={async () => { const ok = await registerPush(true); toast(ok ? 'الإشعارات مفعّلة' : 'الإشعارات غير مفعّلة. يمكنك تفعيلها من إعدادات الجهاز.'); if (!ok) Linking.openSettings(); }} />
       <ListRow icon="inbox" title="صندوق الإشعارات" subtitle="مواعيد التوزيع وردود الطلبات" onPress={() => router.push('/notifications')} />
       <ListRow icon="audit" title="طلباتي" subtitle="طلبات التعديل وحالتها" onPress={() => router.push('/account/requests')} />
+      {selfUpdateEnabled ? (
+        <ListRow icon="retry" title="تحقق من التحديثات" subtitle={checking ? 'جارٍ الفحص...' : `الإصدار الحالي ${Application.nativeApplicationVersion ?? ''}`} onPress={checkUpdate} />
+      ) : null}
       <SectionTitle>الخصوصية والدعم</SectionTitle>
       <ListRow icon="lock" title="سياسة الخصوصية" subtitle={PRIVACY_URL ? undefined : 'سيُضاف الرابط قبل النشر'} onPress={PRIVACY_URL ? () => Linking.openURL(PRIVACY_URL) : undefined} />
       <ListRow icon="phone" title="الدعم والتواصل" subtitle={SUPPORT_URL ? undefined : 'سيُضاف الرابط قبل النشر'} onPress={SUPPORT_URL ? () => Linking.openURL(SUPPORT_URL) : undefined} />

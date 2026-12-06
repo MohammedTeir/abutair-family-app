@@ -47,23 +47,34 @@ function sweep() {
   for (const e of entries) if (doomed.has(e.name)) { try { e.delete(); } catch { /* next launch */ } }
 }
 
-export async function checkForUpdate(force = false) {
-  if (!selfUpdateEnabled || task) return;
+export type CheckResult = 'off' | 'busy' | 'skipped' | 'offline' | 'latest' | 'available';
+
+export async function checkForUpdate(force = false): Promise<CheckResult> {
+  if (!selfUpdateEnabled) return 'off';
+  if (task) return 'busy';
   const now = Date.now();
   const last = Number(await AsyncStorage.getItem(LAST_CHECK)) || null;
-  if (!force && !dueForCheck(last, now)) return;
+  if (!force && !dueForCheck(last, now)) return 'skipped';
   let raw: unknown;
   try {
     const r = await fetch(UPDATE_URL, { headers: { accept: 'application/json' }, cache: 'no-store' });
-    if (!r.ok) return;
+    if (!r.ok) return 'offline';
     raw = await r.json();
-  } catch { return; } // offline: try again next time
+  } catch { return 'offline'; } // offline: try again next time
   await AsyncStorage.setItem(LAST_CHECK, String(now));
   const offer = offerFor(parseManifest(raw), installedCode());
-  if (!offer) { set({ phase: 'idle', offer: null }); return; }
+  if (!offer) { set({ phase: 'idle', offer: null }); return 'latest'; }
   const m = offer.manifest;
   const ready = verified(new File(dir(), apkName(m.versionCode)), m.size, m.md5);
   set({ offer, phase: ready ? 'ready' : 'available', progress: ready ? 1 : 0, error: null });
+  return 'available';
+}
+
+/** The account screen's button: checks now and shows the update card again even after "لاحقًا". */
+export async function checkForUpdateNow(): Promise<CheckResult> {
+  const r = await checkForUpdate(true);
+  if (r === 'available' || r === 'busy') set({ dismissed: false });
+  return r;
 }
 
 export async function startDownload() {
@@ -154,6 +165,6 @@ export function initSelfUpdate() {
   if (!selfUpdateEnabled || started) return;
   started = true;
   try { sweep(); } catch { /* never block launch */ }
-  checkForUpdate().catch(() => {});
+  checkForUpdate(true).catch(() => {}); // every launch
   AppState.addEventListener('change', (s) => { if (s === 'active') checkForUpdate().catch(() => {}); });
 }

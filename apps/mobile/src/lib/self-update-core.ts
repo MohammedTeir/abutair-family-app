@@ -44,6 +44,7 @@ export function sweepNames(names: string[], installedCode: number | null): strin
 
 export const formatSize = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} م.ب`;
 
-// Check at most every 6 hours (launch and return to foreground both ask).
-export const CHECK_EVERY_MS = 6 * 3600_000;
+// Every launch checks (owner request 2026-12-06: a release was not seen for hours); a return to the
+// foreground checks at most once an hour. The file is a few hundred bytes.
+export const CHECK_EVERY_MS = 3600_000;
 export const dueForCheck = (lastCheck: number | null, now: number) => lastCheck === null || now - lastCheck >= CHECK_EVERY_MS || now < lastCheck;
