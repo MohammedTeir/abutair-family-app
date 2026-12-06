@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module
-import { transform, parsePayment, cleanPhone, cleanDate, hasFamilyName, canonicalFamilyName } from '../scripts/legacy-import/transform.mjs';
+import { transform, parsePayment, cleanPhone, cleanDate, hasFamilyName, canonicalFamilyName, placeholderName } from '../scripts/legacy-import/transform.mjs';
 // @ts-expect-error plain JS module
 import { toSql, expectedCounts, countSql } from '../scripts/legacy-import/sql.mjs';
 // @ts-expect-error plain JS module
@@ -108,7 +108,8 @@ describe('legacy import (D51)', () => {
     await runSql(sql);
     await runSql(toSql(await transform(SRC, await makeEnc(env.ID_ENC_KEY)), { auditMeta: { runId: 'test1' } }));
     const counts = await one(countSql());
-    expect(counts).toEqual(expectedCounts(result));
+    const { _slack, ...want } = expectedCounts(result);
+    expect(counts).toEqual(want);
 
     // Branches by name; families with no branch go to the holding branch.
     expect(await one(`SELECT is_holding FROM branches WHERE name = 'بلا فرع'`)).toEqual({ is_holding: 1 });
@@ -207,5 +208,52 @@ describe('legacy import (D51)', () => {
     await env.DB.prepare(`UPDATE household_profile SET war_damage = 'partial' WHERE household_id = 'lg-hh-50'`).run();
     await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap3' } }));
     expect(await one(`SELECT war_damage FROM household_profile WHERE household_id = 'lg-hh-50'`)).toEqual({ war_damage: 'partial' });
+  });
+
+  it('reads a word in place of a wife\'s name as no wife', () => {
+    for (const n of ['ارمل', 'ارمله  شهيد', 'ارمل الزوجه شهيده', 'زوجه شهيد', 'مطلقه', 'لا يوجد', 'أرملة']) expect(placeholderName(n)).not.toBeNull();
+    for (const n of ['هالة ارمله', 'سمر', 'ارملة سمير', '', 'كارمل']) expect(placeholderName(n)).toBeNull();
+  });
+
+  it('removes a wife imported from a word in place of her name and merges a late father imported twice, unless touched in the app', async () => {
+    const enc = await makeEnc(env.ID_ENC_KEY);
+    const orphan = (id: number, o: Record<string, unknown>) => ({ id, family_id: 80, orphan_name: `يتيم ${id}`, orphan_id: `7100000${id}`, orphan_birth_date: '2017-01-01', gender: 'male',
+      guardian_name: 'زوجة 80', guardian_id: '800000080', father_name: 'أب د', father_id: '610000080', martyrdom_date: '2024-02-02', martyrdom_type: 'war_2023',
+      bank_account_number: '', account_holder_name: '', current_address: '', original_address: '', mobile_number: '', backup_mobile_number: '', ...o });
+    const src = (names: Record<number, string>, secondFather: string) => ({
+      users: [{ id: 80, gender: 'male' }, { id: 81, gender: 'male' }, { id: 82, gender: 'male' }],
+      families: [fam(80, { wife_name: names[80] }), fam(81, { wife_name: names[81], social_status: 'widowed' }), fam(82, { wife_name: names[82], social_status: 'widowed' })],
+      members: [{ id: 85, family_id: 80, full_name: 'ابن د', member_id: '710000085', gender: 'male', relationship: 'son' }],
+      orphans: [orphan(90, {}), orphan(91, { father_name: secondFather, father_id: '610000091' })],
+    });
+    // The rows as the earlier import left them: real-looking wives, two fathers for the two siblings.
+    await runSql(toSql(await transform(src({ 80: 'زوجة 80', 81: 'زوجة 81', 82: 'زوجة 82' }, 'أب د ثان'), enc), { auditMeta: { runId: 'ph1' } }));
+    expect(await one(`SELECT mother_id FROM persons WHERE id = 'lg-m-85'`)).toEqual({ mother_id: 'lg-w-80' });
+    expect(await one(`SELECT provider_person_id FROM orphan_care WHERE person_id = 'lg-o-90'`)).toEqual({ provider_person_id: 'lg-w-80' });
+    expect(await one(`SELECT father_id FROM persons WHERE id = 'lg-o-91'`)).toEqual({ father_id: 'lg-of-91' });
+    await env.DB.batch(['lg-w-80', 'lg-w-81', 'lg-w-82'].map((id) => env.DB.prepare(`UPDATE persons SET full_name = 'ارمل' WHERE id = ?`).bind(id)));
+    await env.DB.prepare(`INSERT INTO audit_log (id, actor_id, action, entity, entity_id) VALUES ('t-ph', NULL, 'person.update', 'person', 'lg-w-82')`).run(); // touched in the app
+
+    const result = await transform(src({ 80: 'لا يوجد', 81: 'ارمل', 82: 'ارمله شهيد' }, 'أب د'), enc);
+    await runSql(toSql(result, { auditMeta: { runId: 'ph2' } }));
+    expect(await one(`SELECT id FROM persons WHERE id = 'lg-w-80'`)).toBeNull();
+    expect(await one(`SELECT id FROM persons WHERE id = 'lg-w-81'`)).toBeNull();
+    expect(await one(`SELECT id FROM marriages WHERE id = 'lg-mar-81'`)).toBeNull();
+    expect(await one(`SELECT id FROM houses WHERE id = 'lg-ho-80'`)).toBeNull();
+    expect(await one(`SELECT mother_id, father_id FROM persons WHERE id = 'lg-m-85'`)).toEqual({ mother_id: null, father_id: 'lg-h-80' });
+    expect(await one(`SELECT provider_person_id FROM orphan_care WHERE person_id = 'lg-o-90'`)).toEqual({ provider_person_id: null });
+    expect(await one(`SELECT id FROM persons WHERE id = 'lg-w-82'`)).toEqual({ id: 'lg-w-82' }); // kept: edited in the app
+    expect((await one<{ admin_notes: string }>(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-81'`))!.admin_notes).toContain('مكتوب في خانة الزوجة في النظام القديم: ارمل');
+    expect((await one<{ admin_notes: string }>(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-82'`))!.admin_notes).toContain('قد يكون الملف للمرأة نفسها');
+    expect(await one(`SELECT father_id FROM persons WHERE id = 'lg-o-91'`)).toEqual({ father_id: 'lg-of-90' });
+    expect(await one(`SELECT id FROM persons WHERE id = 'lg-of-91'`)).toBeNull();
+    expect(await one(`SELECT notes FROM persons WHERE id = 'lg-of-90'`)).toEqual({ notes: 'في سجل الأيتام القديم رقمان مختلفان لهوية هذا الأب: تحقق من رقم هويته' });
+
+    // A third run changes nothing more, and the note is not added twice.
+    await runSql(toSql(result, { auditMeta: { runId: 'ph3' } }));
+    const notes = (await one<{ admin_notes: string }>(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-81'`))!.admin_notes;
+    expect(notes.split('مكتوب في خانة الزوجة').length).toBe(2);
+    // A fresh import of the same rows makes neither record.
+    expect(result.rows.persons.some((p: { id: string }) => ['lg-w-80', 'lg-w-81', 'lg-w-82', 'lg-of-91'].includes(p.id))).toBe(false);
   });
 });

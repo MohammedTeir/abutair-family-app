@@ -124,6 +124,17 @@ const DAMAGE_LABEL = { total_destruction_uninhabitable: 'هدم كلي غير ق
 export const DAMAGE = { total_destruction_uninhabitable: 'total', partial_destruction_habitable: 'partial', minor_damage: 'minor' };
 /** The old member relations other than son and daughter (member-form.tsx), kept as a note on the person. */
 const RELATION_LABEL = { mother: 'أم', father: 'أب', brother: 'أخ', sister: 'أخت', grandfather: 'جد', grandmother: 'جدة', uncle: 'عم', aunt: 'عمة', other: 'أخرى' };
+/**
+ * Words that stood in the old name fields in place of a name (owner report 2026-12-06: "ارمل", "ارمله شهيد", "مطلقه", "لا يوجد").
+ * Returns the text as written (spaces collapsed) when every word of it is such a word, else null.
+ */
+const PLACEHOLDER_WORD = /^(?:[اأ]رمل[ةه]?|(?:ال)?زوج[ةه]?|شهيد[ةه]?|متوف(?:ي|ى|ية|يه|اة|اه)|مطلق[ةه]?|لا|يوجد|لايوجد)$/;
+export function placeholderName(name) {
+  const words = t(name).split(/[\s\-_.]+/).filter(Boolean);
+  return words.length && words.every((w) => PLACEHOLDER_WORD.test(w)) ? words.join(' ') : null;
+}
+/** A feminine placeholder ("ارمله", "زوجه شهيد", "مطلقه") in the wife's field of a man's file: the file may be the woman's own. */
+const feminine = (text) => /[اأ]رمل[ةه]|(^|\s)(ال)?زوج[ةه]|مطلق[ةه]/.test(text);
 const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', polygamous: 'متعدد الزوجات', vulnerable_family: 'أسرة هشة' };
 
 /**
@@ -132,10 +143,10 @@ const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', p
  */
 export async function transform(src, enc) {
   const encOrNull = async (v) => (t(v) ? enc(t(v)) : null);
-  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [], fills: [], noteFixes: [] };
+  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [], fills: [], noteFixes: [], noteAdds: [], removals: [], merges: [] };
   // Values that also fill an empty column of a row imported earlier, so the final run completes it (never overwrites).
   const fill = (table, key, id, col, value) => { if (value !== null && value !== undefined && value !== '') out.fills.push({ table, key, id, col, value }); };
-  const stats = { familyNameRewritten: 0, skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, droppedDates: 0, orphanImagesNotImported: 0 };
+  const stats = { familyNameRewritten: 0, skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, placeholderWives: 0, mergedOrphanFathers: 0, droppedDates: 0, orphanImagesNotImported: 0 };
 
   const female = new Set(src.users.filter((u) => t(u.gender) === 'female').map((u) => u.id));
   const persons = new Map(); // id -> person row (mutable until the end)
@@ -183,7 +194,19 @@ export async function transform(src, enc) {
     if (f.is_abroad) notes.push('مغترب في النظام القديم: حدد البلد');
 
     let wifeId = null; let houseId = null; let wifePerson = null;
-    const hasWife = !!t(f.wife_name);
+    // A word in place of the wife's name: no person (she was showing as a person named ارمل in the memorial), a note instead.
+    // An earlier import created that person: the final run removes it (sql.mjs, guarded) and adds the note.
+    const placeholder = placeholderName(f.wife_name);
+    if (placeholder) {
+      stats.placeholderWives++;
+      const note = headGender === 'm'
+        ? `مكتوب في خانة الزوجة في النظام القديم: ${placeholder}، بدل اسمها. إن عُرف اسمها فأضفها من صفحة رب الأسرة${feminine(placeholder) ? '. وتحقق من جنس رب الأسرة: قد يكون الملف للمرأة نفسها' : ''}`
+        : `مكتوب في خانة الزوج في النظام القديم: ${placeholder}، بدل اسمه. إن كان زوجها متوفى فأضفه من صفحتها`;
+      notes.push(note); out.noteAdds.push({ household_id: hh, text: note });
+      if (headGender === 'm') out.removals.push({ person_id: `lg-w-${f.id}` });
+      else out.noteFixes.push({ household_id: hh, text: `سجل ثانٍ في النظام القديم باسم: ${canonicalFamilyName(f.wife_name)}. إن كان زوجها المتوفى فأضفه من صفحتها` });
+    }
+    const hasWife = !!t(f.wife_name) && !placeholder;
     if (hasWife && headGender === 'm') {
       const status = SOCIAL[social] ?? 'active';
       const id = `lg-w-${f.id}`; wifePerson = id;
@@ -205,7 +228,7 @@ export async function transform(src, enc) {
     if (living.governorate) out.household_status.push({ household_id: hh, governorate: living.governorate, area: living.area, status: living.status, needs: '[]', note: living.text });
     else if (living.text) notes.push(living.text);
     out.household_profile.push({ household_id: hh, war_damage: damage, phone_primary: cleanPhone(f.primary_phone), phone_secondary: cleanPhone(f.secondary_phone), origin_area: orNull(f.original_residence), landmark: orNull(f.landmark_near), admin_notes: notes.length ? notes.join('\n') : null, needs_review: 1 });
-    famInfo.set(f.id, { hh, headId, headGender, wifeId, wifePerson, houseId, branch, headNid: digits(f.husband_id), wifeNid: digits(f.wife_id) });
+    famInfo.set(f.id, { hh, headId, headGender, wifeId, wifePerson, houseId, branch, headNid: digits(f.husband_id), wifeNid: placeholder ? '' : digits(f.wife_id) });
   }
 
   // Who is already a head or a wife, by national ID (a son who now heads a family, a daughter who is a wife elsewhere).
@@ -245,6 +268,7 @@ export async function transform(src, enc) {
 
   // 3. Orphans: the orphan, the late father (created without a household when missing), the guardian, the orphan file.
   const fathers = new Map(); // father national ID -> { id, name, death }
+  const fathersByName = new Map(); // family + name + death date -> father id: siblings whose father's ID was typed differently
   const seenOrphan = new Set();
   for (const o of [...src.orphans].sort((a, b) => a.id - b.id)) {
     const fi = famInfo.get(o.family_id); if (!fi) continue;
@@ -269,10 +293,19 @@ export async function transform(src, enc) {
       if (known) {
         fatherId = known.id;
         if (known.name !== t(o.father_name) || known.death !== death) stats.orphanFatherConflicts++;
+      } else if (fathersByName.has(`${o.family_id}|${canonicalFamilyName(o.father_name)}|${death}`)) {
+        // Same family, same father's name, same date: one father (the old file had a second ID for him on one sibling).
+        // An earlier import made two: the final run moves the children to the first and removes the second (sql.mjs, guarded).
+        fatherId = fathersByName.get(`${o.family_id}|${canonicalFamilyName(o.father_name)}|${death}`);
+        out.merges.push({ from: `lg-of-${o.id}`, to: fatherId });
+        const note = 'في سجل الأيتام القديم رقمان مختلفان لهوية هذا الأب: تحقق من رقم هويته';
+        persons.get(fatherId).notes = note; fill('persons', 'id', fatherId, 'notes', note);
+        stats.mergedOrphanFathers++;
       } else {
         fatherId = `lg-of-${o.id}`;
         await addPerson({ id: fatherId, full_name: o.father_name, gender: 'm', vital_status: t(o.martyrdom_type) === 'natural_death' ? 'deceased' : 'martyr', death_date: death, branch_name: fi.branch }, o.father_id);
         if (fnid) fathers.set(fnid, { id: fatherId, name: t(o.father_name), death });
+        fathersByName.set(`${o.family_id}|${canonicalFamilyName(o.father_name)}|${death}`, fatherId);
         stats.createdOrphanFathers++;
       }
     }

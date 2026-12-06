@@ -27,7 +27,9 @@ if (cmd === 'schema-sql') {
   console.log('schema: ready; production has no families of its own');
 } else if (cmd === 'counts') {
   const got = row(file)[0]; const want = JSON.parse(readFileSync(expectedFile, 'utf8'));
-  const bad = Object.keys(want).filter((k) => Number(got[k]) !== Number(want[k]));
+  // Exact, except that a record the import would remove but someone touched in the app stays (sql.mjs untouched): bounded by _slack.
+  const slack = want._slack ?? {};
+  const bad = Object.keys(want).filter((k) => k !== '_slack' && !(Number(got[k]) >= Number(want[k]) && Number(got[k]) <= Number(want[k]) + Number(slack[k] ?? 0)));
   if (bad.length) fail(`imported rows do not match in: ${bad.join(', ')}`);
   console.log('counts: match');
 } else if (cmd === 'branch-ids') {
