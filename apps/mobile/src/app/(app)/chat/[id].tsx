@@ -9,7 +9,8 @@ import { CHAT_EDIT_MINUTES, type ChatEvent, type Conversation, type Conversation
 import { Text } from '@/components/text';
 import type { InputRef } from '@/components/field';
 import { Icon } from '@/components/icon';
-import { Avatar, EmptyState, ErrorState, SkeletonList } from '@/components/ui';
+import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
+import { ConversationAvatar } from '@/components/chat/conv-avatar';
 import { KeyboardBox, OfflineBanner } from '@/components/screen';
 import { RemoteImage } from '@/components/remote-image';
 import { ImageViewer } from '@/components/image-viewer';
@@ -129,6 +130,17 @@ export default function ChatScreen() {
   // D63: away from the newest messages, a button brings you back and counts what arrived meanwhile.
   const [anchor, setAnchor] = useState<string | null>(null);
   const newer = anchor ? Math.max(0, rows.findIndex((r) => r.id === anchor)) : 0;
+  // D64: the group picture, changed by whoever created the group or the high committee.
+  const [photoSheet, setPhotoSheet] = useState(false);
+  const afterPhoto = () => { metaQ.refetch(); qc.invalidateQueries({ queryKey: ['conversations'] }); };
+  const changeGroupPhoto = async () => {
+    const ok = await new Promise<boolean>((resolve) => Alert.alert('صورة المجموعة', 'لا تضع صور النساء ولا الأطفال. يراها أعضاء المجموعة فقط، ويمكن الإبلاغ عنها.', [{ text: 'إلغاء', style: 'cancel', onPress: () => resolve(false) }, { text: 'اختيار صورة', onPress: () => resolve(true) }]));
+    if (!ok) return;
+    const uri = await pickImage('avatar'); if (!uri) return;
+    try { await uploadImage(`/conversations/${id}/photo`, uri); afterPhoto(); toast('تم تحديث صورة المجموعة', { tone: 'ok' }); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); }
+  };
+  const removeGroupPhoto = () => api(`/conversations/${id}/photo`, { method: 'DELETE' }).then(() => { afterPhoto(); toast('أُزيلت صورة المجموعة'); }).catch((e) => toast(errorMessage(e), { tone: 'error' }));
   const startReply = (m: Row) => { setMode({ kind: 'reply', msg: m }); inputRef.current?.focus(); };
   const startEdit = (m: Row) => { setMode({ kind: 'edit', msg: m }); setText(m.body); inputRef.current?.focus(); };
   const cancelMode = () => { if (mode?.kind === 'edit') setText(''); setMode(null); };
@@ -282,13 +294,15 @@ export default function ChatScreen() {
     <KeyboardBox>
       <Stack.Screen options={{ title: meta?.title || conv?.title || 'محادثة', headerTitle: () => (
         // D63: picture, name and a line under it. No "last seen": the app does not track when people are online.
-        <View style={styles.headerTitle} accessible accessibilityRole="header" accessibilityLabel={`${meta?.title || conv?.title || 'محادثة'}، ${subtitle}`}>
-          <Avatar name={meta?.title || conv?.title || 'م'} size={36} photoId={(meta?.photoId ?? (kindLabel === 'direct' ? conv?.photoId : null)) || null} />
+        <Pressable style={styles.headerTitle} disabled={!meta?.canEditPhoto || !me?.photos} onPress={() => setPhotoSheet(true)}
+          accessibilityRole={meta?.canEditPhoto && me?.photos ? 'button' : 'header'} accessibilityHint={meta?.canEditPhoto && me?.photos ? 'تغيير صورة المجموعة' : undefined}
+          accessibilityLabel={`${meta?.title || conv?.title || 'محادثة'}، ${subtitle}`}>
+          <ConversationAvatar kind={kindLabel} title={meta?.title || conv?.title || 'م'} photoId={meta ? meta.photoId : conv?.photoId} size={38} />
           <View style={{ flexShrink: 1 }}>
             <Text variant="heading" numberOfLines={1}>{meta?.title || conv?.title || 'محادثة'}</Text>
             {subtitle ? <Text variant="caption" color="muted" numberOfLines={1}>{subtitle}</Text> : null}
           </View>
-        </View>
+        </Pressable>
       ), headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
           <Pressable accessibilityRole="button" accessibilityLabel={searching ? 'إغلاق البحث' : 'البحث في المحادثة'} onPress={() => { setSearching((s) => !s); setQuery(''); }} hitSlop={8} style={styles.headerBtn}>
@@ -300,6 +314,9 @@ export default function ChatScreen() {
         </View>
       ) }} />
       <OfflineBanner />
+      <ActionSheet visible={photoSheet} title="صورة المجموعة" mine={null} onClose={() => setPhotoSheet(false)}
+        actions={[{ icon: 'image', label: meta?.photoId ? 'تغيير صورة المجموعة' : 'إضافة صورة للمجموعة', onPress: changeGroupPhoto },
+          ...(meta?.photoId ? [{ icon: 'delete' as const, label: 'إزالة الصورة', danger: true, onPress: removeGroupPhoto }] : [])]} />
       <ImageViewer id={viewing} label="صورة من المحادثة" onClose={() => setViewing(null)} />
       <ActionSheet visible={!!sheetFor} title={sheetFor ? `${sheetFor.senderName}: ${preview(sheetFor as Message)}` : undefined} mine={sheetFor?.reactions?.find((r) => r.mine)?.emoji ?? null}
         onReact={sheetFor && !sheetFor.pending && !sheetFor.failed ? (e) => react(sheetFor, e) : undefined} actions={sheet?.actions ?? []} onClose={() => setSheet(null)} />

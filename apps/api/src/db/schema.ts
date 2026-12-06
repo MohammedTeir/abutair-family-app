@@ -173,6 +173,8 @@ export const conversations = sqliteTable('conversations', {
   createdBy: text('created_by'), createdAt: createdAt(),
   /** D59: one pinned message. */
   pinnedMessageId: text('pinned_message_id'),
+  /** D64: group picture (media kind 'group'). */
+  photoId: text('photo_id'),
 }, (t) => [uniqueIndex('conv_direct').on(t.directKey)]);
 
 export const conversationMembers = sqliteTable('conversation_members', {
@@ -291,7 +293,7 @@ export const notifications = sqliteTable('notifications', {
  * (person, announcement, message, aid request); reads are authorised from that. Aid documents are AES-GCM encrypted. */
 export const media = sqliteTable('media', {
   id: id(),
-  kind: text('kind', { enum: ['avatar', 'memorial', 'announcement', 'chat', 'aid_doc', 'orphan'] }).notNull(),
+  kind: text('kind', { enum: ['avatar', 'memorial', 'announcement', 'chat', 'aid_doc', 'orphan', 'voice', 'group'] }).notNull(),
   refId: text('ref_id').notNull(),
   uploaderId: text('uploader_id'),
   bytes: integer('bytes').notNull(),

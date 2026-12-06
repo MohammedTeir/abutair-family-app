@@ -166,3 +166,35 @@ describe('chat upgrade (D59)', () => {
     expect(reports.find((r: any) => r.messageId === v.id)).toMatchObject({ messageVoiceId: v.voiceId, messageMediaId: null });
   });
 });
+
+describe('group picture (D64)', () => {
+  const jpeg = () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, ...[...'JFIF\0\x01\x01\0\0\x01\0\x01\0\0'].map((c) => c.charCodeAt(0)), 0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0, ...new Array(32).fill(0x55), 0xff, 0xd9]);
+  const put = (id: string, token: string) => SELF.fetch(`https://api.test/v1/conversations/${id}/photo`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'image/jpeg' }, body: jpeg() });
+  it('the creator or the high committee sets it; members see it in the list; others cannot read it', async () => {
+    const owner = await makeUser('member', { branchId: B1 });
+    const member = await makeUser('member', { branchId: B1 });
+    const outsider = await makeUser('member', { branchId: B1 });
+    const hc = await makeUser('high_committee');
+    const g = (await api('/conversations', { token: owner.token, body: { kind: 'group', title: 'مجموعة تجريبية', memberIds: [member.userId, hc.userId] } })).json.id;
+    expect((await put(g, member.token)).status).toBe(403);
+    expect((await put(g, outsider.token)).status).toBe(404);
+    const r = await put(g, owner.token); expect(r.status).toBe(200);
+    const { photoId } = await r.json<{ photoId: string }>();
+    expect((await api('/conversations', { token: member.token })).json.find((x: { id: string }) => x.id === g).photoId).toBe(photoId);
+    const meta = (await api(`/conversations/${g}/meta`, { token: member.token })).json;
+    expect(meta).toMatchObject({ photoId, canEditPhoto: false });
+    expect((await api(`/conversations/${g}/meta`, { token: owner.token })).json.canEditPhoto).toBe(true);
+    expect((await SELF.fetch(`https://api.test/v1/media/${photoId}`, { headers: { authorization: `Bearer ${member.token}` } })).status).toBe(200);
+    expect((await SELF.fetch(`https://api.test/v1/media/${photoId}`, { headers: { authorization: `Bearer ${outsider.token}` } })).status).toBe(404);
+    // Replacing it removes the old file; it can be reported by id; the high committee can remove it.
+    const r2 = await put(g, hc.token); expect(r2.status).toBe(200);
+    const second = (await r2.json<{ photoId: string }>()).photoId;
+    expect(await env.MEDIA.get(photoId)).toBeNull();
+    expect((await api('/reports', { token: member.token, body: { mediaId: second, reason: 'صورة مخالفة' } })).status).toBe(201);
+    expect((await api(`/admin/media/${second}`, { method: 'DELETE', token: hc.token })).status).toBe(200);
+    expect((await api(`/conversations/${g}/meta`, { token: member.token })).json.photoId).toBeNull();
+    expect(await env.DB.prepare(`SELECT 1 FROM audit_log WHERE action = 'group.photo.set' AND entity_id = ?`).bind(g).first()).not.toBeNull();
+    // Not for direct chats or the family channel.
+    expect((await put('family-channel', hc.token)).status).toBe(404);
+  });
+});

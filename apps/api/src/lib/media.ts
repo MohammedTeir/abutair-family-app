@@ -5,8 +5,8 @@ import { ApiError, uid, nowIso } from './http';
 import { all, run } from './db';
 import { decryptBytes, encryptBytes } from './crypto';
 
-export type MediaKind = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc' | 'orphan' | 'voice';
-export const MEDIA_LIMIT: Record<MediaKind, number> = { avatar: 400_000, memorial: 400_000, announcement: 900_000, chat: 900_000, aid_doc: 1_600_000, orphan: 400_000, voice: 1_200_000 };
+export type MediaKind = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc' | 'orphan' | 'voice' | 'group';
+export const MEDIA_LIMIT: Record<MediaKind, number> = { avatar: 400_000, memorial: 400_000, announcement: 900_000, chat: 900_000, aid_doc: 1_600_000, orphan: 400_000, voice: 1_200_000, group: 400_000 };
 export const AID_DOCS_MAX = 3;
 
 export function requirePhotos(env: Env): R2Bucket {

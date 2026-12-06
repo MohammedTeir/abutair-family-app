@@ -13,11 +13,19 @@ import { isMember } from './social';
 const seesAll = (a: Actor) => a.role === 'high_committee' || a.role === 'orphans_committee';
 const noWomen = () => new ApiError(403, 'photo_not_allowed', 'صور النساء غير مسموحة في التطبيق');
 
+async function groupForPhoto(env: Env, a: Actor, id: string) {
+  const g = await first<{ kind: string; created_by: string | null; photo_id: string | null }>(env, 'SELECT kind, created_by, photo_id FROM conversations WHERE id = ?', id);
+  if (!g || g.kind !== 'group' || !(await isMember(env, id, a.userId))) throw notFound('المجموعة غير موجودة');
+  if (g.created_by !== a.userId && a.role !== 'high_committee') throw new ApiError(403, 'forbidden', 'يغيّر صورة المجموعة من أنشأها أو اللجنة العليا');
+  return g;
+}
 type MediaRow = { id: string; kind: string; ref_id: string; uploader_id: string | null; encrypted: number };
 
 async function canRead(env: Env, a: Actor, m: MediaRow): Promise<boolean> {
   switch (m.kind) {
     case 'avatar': case 'memorial': return true; // every active member, like the names they sit next to
+    // D64: a group picture, for its members; the high committee too, to review a report.
+    case 'group': return canModerate(a) || (await isMember(env, m.ref_id, a.userId));
     case 'announcement': {
       const an = await first<{ branch_id: string | null }>(env, 'SELECT branch_id FROM announcements WHERE id = ? AND deleted_at IS NULL', m.ref_id);
       return !!an && (!an.branch_id || an.branch_id === a.branchId || seesAll(a));
@@ -73,6 +81,22 @@ export const media = new Hono<AppEnv>()
       // Ids are never reused, so a photo can be cached for good; documents are never kept on the phone.
       'cache-control': m.kind === 'aid_doc' || m.kind === 'orphan' ? 'no-store' : 'private, max-age=31536000, immutable',
     } });
+  })
+  // ---- D64: group picture, set by whoever created the group or the high committee ----
+  .put('/conversations/:id/photo', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const g = await groupForPhoto(c.env, a, id);
+    const mid = await putMedia(c.env, c.req.raw, 'group', id, a.userId);
+    await run(c.env, 'UPDATE conversations SET photo_id = ? WHERE id = ?', mid, id);
+    if (g.photo_id) await removeMedia(c.env, [g.photo_id]);
+    await audit(c.env, a.userId, 'group.photo.set', 'conversation', id);
+    return c.json({ photoId: mid });
+  })
+  .delete('/conversations/:id/photo', async (c) => {
+    const a = c.get('actor'); const id = c.req.param('id');
+    const g = await groupForPhoto(c.env, a, id);
+    if (g.photo_id) { await run(c.env, 'UPDATE conversations SET photo_id = NULL WHERE id = ?', id); await removeMedia(c.env, [g.photo_id]); await audit(c.env, a.userId, 'group.photo.remove', 'conversation', id); }
+    return c.json({ ok: true });
   })
   // ---- own account photo ----
   .put('/me/photo', async (c) => {
@@ -161,6 +185,7 @@ export const media = new Hono<AppEnv>()
     if (!m) throw notFound('الصورة غير موجودة');
     if (m.kind === 'avatar' || m.kind === 'memorial') await run(c.env, 'UPDATE persons SET photo_id = NULL WHERE photo_id = ?', m.id);
     if (m.kind === 'announcement') await run(c.env, 'UPDATE announcements SET image_key = NULL WHERE image_key = ?', m.id);
+    if (m.kind === 'group') await run(c.env, 'UPDATE conversations SET photo_id = NULL WHERE photo_id = ?', m.id);
     if (m.kind === 'chat' || m.kind === 'voice') await run(c.env, `UPDATE messages SET media_id = NULL, deleted_at = CASE WHEN body = '' THEN ? ELSE deleted_at END WHERE media_id = ?`, new Date().toISOString(), m.id);
     await removeMedia(c.env, [m.id]);
     await audit(c.env, a.userId, 'media.remove', m.kind, m.ref_id, { mediaId: m.id });

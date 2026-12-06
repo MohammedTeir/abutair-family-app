@@ -1,0 +1,1 @@
+ALTER TABLE `conversations` ADD `photo_id` text;

@@ -182,7 +182,7 @@ export const social = new Hono<AppEnv>()
     const a = c.get('actor');
     const rows = await all<Record<string, unknown>>(c.env, `SELECT cv.id, cv.kind,
         CASE WHEN cv.kind = 'direct' THEN (SELECT COALESCE(p.full_name, 'عضو') FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) ELSE cv.title END AS title,
-        CASE WHEN cv.kind = 'direct' THEN (SELECT p.photo_id FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) END AS photoId,
+        CASE WHEN cv.kind = 'direct' THEN (SELECT p.photo_id FROM conversation_members cm2 JOIN users u ON u.id = cm2.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm2.conversation_id = cv.id AND cm2.user_id != ?) WHEN cv.kind = 'group' THEN cv.photo_id END AS photoId,
         (SELECT CASE WHEN m.kind = 'voice' THEN 'رسالة صوتية' WHEN m.kind = 'image' OR m.media_id IS NOT NULL THEN CASE WHEN m.body = '' THEN 'صورة' ELSE 'صورة: ' || m.body END ELSE m.body END FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS lastMessage,
         (SELECT created_at FROM messages m WHERE m.conversation_id = cv.id ORDER BY m.created_at DESC LIMIT 1) AS lastAt,
         (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = cv.id AND m.deleted_at IS NULL AND m.sender_id != ? AND m.created_at > COALESCE(cm.last_read_at, '')) AS unread,
@@ -235,7 +235,7 @@ export const social = new Hono<AppEnv>()
   .get('/conversations/:id/meta', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');
     if (!(await isMember(c.env, id, a.userId))) throw forbidden();
-    const conv = await first<{ kind: 'channel' | 'group' | 'direct'; title: string | null; pinned_message_id: string | null }>(c.env, 'SELECT kind, title, pinned_message_id FROM conversations WHERE id = ?', id);
+    const conv = await first<{ kind: 'channel' | 'group' | 'direct'; title: string | null; pinned_message_id: string | null; photo_id: string | null; created_by: string | null }>(c.env, 'SELECT kind, title, pinned_message_id, photo_id, created_by FROM conversations WHERE id = ?', id);
     if (!conv) throw notFound();
     const mine = await first<{ muted: number; read_receipts: number }>(c.env, `SELECT COALESCE((SELECT muted FROM conversation_members WHERE conversation_id = ? AND user_id = ?), 0) AS muted, read_receipts FROM users WHERE id = ?`, id, a.userId, a.userId);
     const pinned = conv.pinned_message_id ? await first<MsgRow>(c.env, `SELECT ${MSG_COLS} ${MSG_FROM} WHERE m.id = ? AND m.deleted_at IS NULL AND ${NOT_BLOCKED}`, conv.pinned_message_id, a.userId) : null;
@@ -249,7 +249,8 @@ export const social = new Hono<AppEnv>()
     // D63: for the header line under the title.
     const members = await first<{ n: number }>(c.env, `SELECT COUNT(*) AS n FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? AND u.status = 'active' AND u.deleted_at IS NULL`, id);
     const meta: ConversationMeta = { id, kind: conv.kind, title, muted: !!mine?.muted, pinned: pinned ? (await shape(c.env, a.userId, [pinned]))[0]! : null,
-      canPin: conv.kind !== 'channel' || a.role === 'high_committee', receipts: !!mine?.read_receipts, readAt, memberCount: members?.n ?? 0, photoId: other?.photo ?? null };
+      canPin: conv.kind !== 'channel' || a.role === 'high_committee', receipts: !!mine?.read_receipts, readAt, memberCount: members?.n ?? 0, photoId: conv.kind === 'group' ? conv.photo_id : other?.photo ?? null,
+      canEditPhoto: conv.kind === 'group' && (conv.created_by === a.userId || a.role === 'high_committee') };
     return c.json(meta);
   })
   .get('/conversations/:id/search', async (c) => {
@@ -403,8 +404,8 @@ export const social = new Hono<AppEnv>()
   .post('/reports', async (c) => {
     const a = c.get('actor'); const input = parse(reportSchema, await body(c.req.raw));
     const id = uid();
-    // D46: only account and memorial photos are reported by id; chat and announcement images go through their message or announcement.
-    if (input.mediaId && !(await first(c.env, `SELECT 1 FROM media WHERE id = ? AND kind IN ('avatar','memorial') AND deleted_at IS NULL`, input.mediaId))) throw notFound('الصورة غير موجودة');
+    // D46: only account, memorial and (D64) group photos are reported by id; chat and announcement images go through their message or announcement.
+    if (input.mediaId && !(await first(c.env, `SELECT 1 FROM media WHERE id = ? AND kind IN ('avatar','memorial','group') AND deleted_at IS NULL`, input.mediaId))) throw notFound('الصورة غير موجودة');
     await run(c.env, 'INSERT INTO reports (id, reporter_id, message_id, user_id, announcement_id, media_id, reason) VALUES (?,?,?,?,?,?,?)', id, a.userId, input.messageId ?? null, input.userId ?? null, input.announcementId ?? null, input.mediaId ?? null, input.reason);
     await audit(c.env, a.userId, 'report.create', 'report', id);
     // Tell the high committee without putting the reported text on lock screens.
