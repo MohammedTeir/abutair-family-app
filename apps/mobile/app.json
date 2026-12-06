@@ -33,7 +33,6 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.READ_CONTACTS",
-        "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
@@ -85,13 +84,19 @@
         "expo-image-picker",
         {
           "cameraPermission": false,
-          "microphonePermission": false,
           "photosPermission": "يفتح التطبيق معرض الصور لتختار صورة واحدة بنفسك، ولا يقرأ باقي صورك."
         }
       ],
       "./plugins/with-release-signing",
       "./plugins/with-self-update",
-      "./plugins/with-small-apk"
+      "./plugins/with-small-apk",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "يحتاج التطبيق إلى الميكروفون لتسجيل الرسائل الصوتية التي ترسلها في المحادثات فقط.",
+          "enableBackgroundPlayback": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

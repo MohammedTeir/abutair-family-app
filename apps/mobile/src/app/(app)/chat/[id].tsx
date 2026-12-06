@@ -1,17 +1,21 @@
-import type { InputRef } from '@/components/field';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View, TextInput, Pressable, Platform, StyleSheet, Alert } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
-import type { Conversation, Message } from '@abutair/shared';
+import * as Clipboard from 'expo-clipboard';
+import { CHAT_EDIT_MINUTES, type ChatEvent, type Conversation, type ConversationMeta, type Message } from '@abutair/shared';
 import { Text } from '@/components/text';
+import type { InputRef } from '@/components/field';
 import { Icon } from '@/components/icon';
 import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
 import { KeyboardBox, OfflineBanner } from '@/components/screen';
 import { RemoteImage } from '@/components/remote-image';
 import { ImageViewer } from '@/components/image-viewer';
+import { ActionSheet, type SheetAction } from '@/components/chat/action-sheet';
+import { ChatPattern } from '@/components/chat/pattern';
+import { VOICE_SUPPORTED, VoiceBubble, clock, useVoiceRecorder } from '@/components/chat/voice';
 import { pickImage, uploadImage } from '@/lib/media';
 import { useOnline } from '@/lib/net';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -20,16 +24,26 @@ import { api, API_URL, errorMessage } from '@/lib/api';
 import { useShallow } from 'zustand/react/shallow';
 import { useOutbox, newClientId, flush } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
-import { formatTime } from '@/lib/format';
+import { formatDate, formatTime } from '@/lib/format';
 import { useTheme } from '@/hooks/use-theme';
 import { useMe } from '@/hooks/use-me';
-import { font, space, type as t, MIN_TOUCH } from '@/theme';
+import { font, radius, space, type as t, MIN_TOUCH } from '@/theme';
 
 type Row = Message & { pending?: boolean; failed?: string };
 const PHOTO_RULE_SEEN = 'abutair.chatPhotoRule.v1';
+const GROUP_MS = 5 * 60_000;
+const canStillEdit = (iso: string) => Date.now() - Date.parse(iso) < CHAT_EDIT_MINUTES * 60_000;
+const dayKey = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza' }).format(new Date(iso));
+function dayLabel(iso: string) {
+  const k = dayKey(iso); const now = Date.now();
+  if (k === dayKey(new Date(now).toISOString())) return 'اليوم';
+  if (k === dayKey(new Date(now - 86_400_000).toISOString())) return 'أمس';
+  return formatDate(iso);
+}
+const preview = (m: Pick<Message, 'kind' | 'body'>) => (m.kind === 'voice' ? 'رسالة صوتية' : m.kind === 'image' ? (m.body ? `صورة: ${m.body}` : 'صورة') : m.body);
 
 /** Live updates over a WebSocket to the conversation's Durable Object; falls back to polling when the socket drops. */
-function useLive(id: string, onMessage: (m: Message) => void) {
+function useLive(id: string, onEvent: (e: ChatEvent) => void) {
   const token = useSession((s) => s.tokens?.accessToken);
   const [live, setLive] = useState(false);
   useEffect(() => {
@@ -38,53 +52,83 @@ function useLive(id: string, onMessage: (m: Message) => void) {
     const connect = () => {
       ws = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/v1/conversations/${id}/live`, ['bearer', token]);
       ws.onopen = () => { setLive(true); ping = setInterval(() => ws?.send('ping'), 25_000); };
-      ws.onmessage = (e) => { try { const d = JSON.parse(String(e.data)); if (d.type === 'message') onMessage(d.message); } catch { /* pong */ } };
+      ws.onmessage = (e) => { try { onEvent(JSON.parse(String(e.data))); } catch { /* pong */ } };
       ws.onclose = () => { setLive(false); clearInterval(ping); if (!stop) retry = setTimeout(connect, 5000); };
       ws.onerror = () => ws?.close();
     };
     connect();
     return () => { stop = true; clearTimeout(retry); clearInterval(ping); ws?.close(); };
-  }, [id, token, onMessage]);
+  }, [id, token, onEvent]);
   return live;
 }
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { c } = useTheme(); const { me } = useMe(); const qc = useQueryClient(); const insets = useSafeAreaInsets();
   const [text, setText] = useState(''); const inputRef = useRef<InputRef>(null);
+  const [mode, setMode] = useState<{ kind: 'reply' | 'edit'; msg: Row } | null>(null);
+  const [sheet, setSheet] = useState<{ msg: Row; actions: SheetAction[] } | null>(null);
+  const sheetFor = sheet?.msg ?? null;
+  const [searching, setSearching] = useState(false); const [query, setQuery] = useState(''); const [debounced, setDebounced] = useState('');
+  useEffect(() => { const h = setTimeout(() => setDebounced(query.trim()), 400); return () => clearTimeout(h); }, [query]);
   const conv = qc.getQueryData<Conversation[]>(['conversations'])?.find((x) => x.id === id);
-  const key = ['messages', id];
+  const key = useMemo(() => ['messages', id], [id]);
+  const metaQ = useQuery({ queryKey: ['chat-meta', id], queryFn: () => api<ConversationMeta>(`/conversations/${id}/meta`) });
+  const meta = metaQ.data;
   const q = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam }) => api<Message[]>(`/conversations/${id}/messages${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: '', getNextPageParam: (last) => (last.length === 50 ? last[last.length - 1].createdAt : undefined),
   });
-  const onMessage = useMemo(() => (m: Message) => {
-    qc.setQueryData<InfiniteData<Message[]>>(key, (old) => {
-      if (!old || old.pages.some((p) => p.some((x) => x.id === m.id))) return old;
-      return { ...old, pages: [[m, ...old.pages[0]], ...old.pages.slice(1)] };
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-  const live = useLive(id, onMessage);
-  useQuery({ queryKey: ['poll', id], queryFn: async () => { await q.refetch(); return 1; }, refetchInterval: live ? false : 10_000, enabled: !live && !!q.data });
+  const results = useQuery({ queryKey: ['chat-search', id, debounced], queryFn: () => api<Message[]>(`/conversations/${id}/search?q=${encodeURIComponent(debounced)}`), enabled: searching && debounced.length >= 2 });
+
+  const add = useCallback((m: Message) => qc.setQueryData<InfiniteData<Message[]>>(key, (old) => {
+    if (!old || old.pages.some((p) => p.some((x) => x.id === m.id))) return old;
+    return { ...old, pages: [[m, ...old.pages[0]], ...old.pages.slice(1)] };
+  }), [qc, key]);
+  const replace = useCallback((m: Message, keepReactions = false) => qc.setQueryData<InfiniteData<Message[]>>(key, (old) => old && ({ ...old, pages: old.pages.map((p) => p.map((x) => (x.id === m.id ? { ...x, ...m, reactions: keepReactions ? x.reactions : m.reactions } : x))) })), [qc, key]);
+  const drop = useCallback((mid: string) => qc.setQueryData<InfiniteData<Message[]>>(key, (old) => old && ({ ...old, pages: old.pages.map((p) => p.filter((x) => x.id !== mid)) })), [qc, key]);
+  const onEvent = useCallback((e: ChatEvent) => {
+    if (e.type === 'message') add(e.message);
+    else if (e.type === 'edit') replace(e.message, true);
+    else if (e.type === 'delete') { drop(e.id); qc.invalidateQueries({ queryKey: ['chat-meta', id] }); }
+    else if (e.type === 'reactions') api<Message>(`/messages/${e.id}`).then((m) => replace(m)).catch(() => {});
+    else if (e.type === 'pin' || e.type === 'read') qc.invalidateQueries({ queryKey: ['chat-meta', id] });
+  }, [add, replace, drop, qc, id]);
+  const live = useLive(id, onEvent);
+  useQuery({ queryKey: ['poll', id], queryFn: async () => { await Promise.all([q.refetch(), metaQ.refetch()]); return 1; }, refetchInterval: live ? false : 10_000, enabled: !live && !!q.data });
   const latestId = q.data?.pages[0]?.[0]?.id;
   useEffect(() => { api(`/conversations/${id}/read`, { body: {} }).then(() => qc.invalidateQueries({ queryKey: ['conversations'] })).catch(() => {}); }, [id, latestId, qc]);
   const outbox = useOutbox(useShallow((s) => s.items.filter((i) => i.conversationId === id)));
   const rows: Row[] = useMemo(() => {
     const server = q.data?.pages.flat() ?? [];
     const sent = new Set(server.map((m) => m.clientId));
-    const pend: Row[] = outbox.filter((o) => !sent.has(String(o.body.clientId))).map((o) => ({ id: o.id, conversationId: id, senderId: me?.id ?? '', senderName: me?.fullName ?? '', body: String(o.body.body), createdAt: o.createdAt, clientId: String(o.body.clientId), pending: !o.failed, failed: o.failed }));
+    const byId = new Map(server.map((m) => [m.id, m]));
+    const pend: Row[] = outbox.filter((o) => !sent.has(String(o.body.clientId))).map((o) => {
+      const r = o.body.replyToId ? byId.get(String(o.body.replyToId)) : undefined;
+      return { id: o.id, conversationId: id, senderId: me?.id ?? '', senderName: me?.fullName ?? '', body: String(o.body.body), createdAt: o.createdAt, clientId: String(o.body.clientId), kind: 'text',
+        replyTo: r ? { id: r.id, senderName: r.senderName, body: preview(r), kind: r.kind ?? 'text' } : null, pending: !o.failed, failed: o.failed };
+    });
     return [...pend.reverse(), ...server];
   }, [q.data, outbox, id, me]);
 
-  const send = () => {
+  const startReply = (m: Row) => { setMode({ kind: 'reply', msg: m }); inputRef.current?.focus(); };
+  const startEdit = (m: Row) => { setMode({ kind: 'edit', msg: m }); setText(m.body); inputRef.current?.focus(); };
+  const cancelMode = () => { if (mode?.kind === 'edit') setText(''); setMode(null); };
+  const [editing, setEditing] = useState(false);
+  const send = async () => {
     const body = text.trim(); if (!body) return;
+    if (mode?.kind === 'edit') {
+      setEditing(true);
+      try { replace(await api<Message>(`/messages/${mode.msg.id}`, { method: 'PATCH', body: { body } }), true); setText(''); setMode(null); }
+      catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setEditing(false); }
+      return;
+    }
     const clientId = newClientId();
-    useOutbox.getState().add({ id: clientId, kind: 'message', path: `/conversations/${id}/messages`, body: { body, clientId }, conversationId: id, createdAt: new Date().toISOString() });
-    setText('');
+    useOutbox.getState().add({ id: clientId, kind: 'message', path: `/conversations/${id}/messages`, body: { body, clientId, ...(mode?.kind === 'reply' ? { replyToId: mode.msg.id } : {}) }, conversationId: id, createdAt: new Date().toISOString() });
+    setText(''); setMode(null); flush();
   };
   // D46: photos go straight to the server (the offline outbox carries text only), so they need a connection.
-  const online = useOnline(); const [sendingPhoto, setSendingPhoto] = useState(false); const [viewing, setViewing] = useState<string | null>(null);
+  const online = useOnline(); const [sendingFile, setSendingFile] = useState(false); const [viewing, setViewing] = useState<string | null>(null);
   const sendPhoto = async () => {
     // The rule is shown once, before the first photo (it cannot be checked by software).
     if (!(await AsyncStorage.getItem(PHOTO_RULE_SEEN))) {
@@ -93,86 +137,253 @@ export default function ChatScreen() {
       await AsyncStorage.setItem(PHOTO_RULE_SEEN, '1');
     }
     const uri = await pickImage('chat'); if (!uri) return;
-    setSendingPhoto(true);
+    setSendingFile(true);
     // What is typed in the box goes with the photo as its caption, and the box is cleared only once it is sent.
     const caption = text.trim().slice(0, 1000);
     try {
-      onMessage(await uploadImage<Message>(`/conversations/${id}/images?${new URLSearchParams({ clientId: newClientId(), ...(caption ? { caption } : {}) })}`, uri, 'POST'));
+      add(await uploadImage<Message>(`/conversations/${id}/images?${new URLSearchParams({ clientId: newClientId(), ...(caption ? { caption } : {}) })}`, uri, 'POST'));
       if (caption) setText('');
       qc.invalidateQueries({ queryKey: ['conversations'] });
     }
-    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setSendingPhoto(false); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setSendingFile(false); }
   };
-  const onLongPress = (m: Row) => {
-    if (m.senderId === me?.id || !m.senderId) return;
-    Alert.alert(m.senderName, undefined, [
-      { text: 'إبلاغ عن الرسالة', onPress: () => api('/reports', { body: { messageId: m.id, reason: 'إبلاغ من المستخدم' } }).then(() => toast('وصل البلاغ إلى اللجنة')).catch((e) => toast(errorMessage(e), { tone: 'error' })) },
-      { text: 'حظر المرسل', style: 'destructive', onPress: () => api('/blocks', { body: { userId: m.senderId } }).then(() => { qc.invalidateQueries({ queryKey: key }); toast('تم الحظر', { undo: () => { api(`/blocks/${m.senderId}`, { method: 'DELETE' }).then(() => qc.invalidateQueries({ queryKey: key })); } }); }).catch((e) => toast(errorMessage(e), { tone: 'error' })) },
-      { text: 'إلغاء', style: 'cancel' },
-    ]);
+  const voice = useVoiceRecorder();
+  const startVoice = async () => {
+    if (!online) return toast('الرسائل الصوتية تحتاج اتصالًا بالإنترنت', { tone: 'error' });
+    const ok = await voice.start().catch(() => false);
+    if (!ok) toast('اسمح للتطبيق باستخدام الميكروفون من إعدادات الجهاز لإرسال رسالة صوتية', { tone: 'error' });
   };
+  const sendVoice = async () => {
+    const rec = await voice.stop(); if (!rec) return;
+    if (rec.durationMs < 800) return toast('التسجيل قصير جدًا', { tone: 'error' });
+    setSendingFile(true);
+    try { add(await uploadImage<Message>(`/conversations/${id}/voice?${new URLSearchParams({ clientId: newClientId(), durationMs: String(rec.durationMs) })}`, rec.uri, 'POST', 'audio/mp4')); qc.invalidateQueries({ queryKey: ['conversations'] }); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setSendingFile(false); }
+  };
+
+  const react = (m: Row, emoji: string) => api<Message>(`/messages/${m.id}/reaction`, { method: 'PUT', body: { emoji } }).then((x) => replace(x)).catch((e) => toast(errorMessage(e), { tone: 'error' }));
+  const remove = (m: Row) => Alert.alert('حذف الرسالة للجميع؟', 'تختفي من المحادثة عند الجميع.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => api(`/messages/${m.id}`, { method: 'DELETE' }).then(() => { drop(m.id); metaQ.refetch(); qc.invalidateQueries({ queryKey: ['conversations'] }); }).catch((e) => toast(errorMessage(e), { tone: 'error' })) }]);
+  const pin = (mid: string | null) => api(`/conversations/${id}/pin`, { method: 'PUT', body: { messageId: mid } }).then(() => { metaQ.refetch(); toast(mid ? 'ثُبّتت الرسالة' : 'أُلغي التثبيت'); }).catch((e) => toast(errorMessage(e), { tone: 'error' }));
+  const actionsFor = (m: Row): SheetAction[] => {
+    const mine = m.senderId === me?.id; const out: SheetAction[] = [];
+    if (m.pending || m.failed) return out;
+    out.push({ icon: 'reply', label: 'رد', onPress: () => startReply(m) });
+    if (m.body && m.kind !== 'voice') out.push({ icon: 'copy', label: 'نسخ النص', onPress: () => { Clipboard.setStringAsync(m.body).then(() => toast('نُسخ النص')); } });
+    if (mine && (m.kind === 'text' || m.kind === 'image' || !m.kind) && canStillEdit(m.createdAt)) out.push({ icon: 'edit', label: 'تعديل', onPress: () => startEdit(m) });
+    if (meta?.canPin) out.push(meta.pinned?.id === m.id ? { icon: 'pin', label: 'إلغاء التثبيت', onPress: () => pin(null) } : { icon: 'pin', label: 'تثبيت في أعلى المحادثة', onPress: () => pin(m.id) });
+    if (mine && m.kind !== 'announcement') out.push({ icon: 'delete', label: 'حذف للجميع', danger: true, onPress: () => remove(m) });
+    if (!mine && m.senderId) {
+      out.push({ icon: 'report', label: 'إبلاغ عن الرسالة', onPress: () => api('/reports', { body: { messageId: m.id, reason: 'إبلاغ من المستخدم' } }).then(() => toast('وصل البلاغ إلى اللجنة')).catch((e) => toast(errorMessage(e), { tone: 'error' })) });
+      out.push({ icon: 'block', label: 'حظر المرسل', danger: true, onPress: () => api('/blocks', { body: { userId: m.senderId } }).then(() => { qc.invalidateQueries({ queryKey: key }); toast('تم الحظر', { undo: () => { api(`/blocks/${m.senderId}`, { method: 'DELETE' }).then(() => qc.invalidateQueries({ queryKey: key })); } }); }).catch((e) => toast(errorMessage(e), { tone: 'error' })) });
+    }
+    return out;
+  };
+  // Built when the sheet opens (an event), so the edit window is read then, not during render.
+  const openSheet = (m: Row) => setSheet({ msg: m, actions: actionsFor(m) });
   const mute = async () => {
-    await api(`/conversations/${id}/mute`, { body: { muted: !conv?.muted } }).catch(() => {});
-    qc.invalidateQueries({ queryKey: ['conversations'] }); toast(conv?.muted ? 'أُلغي الكتم' : 'كُتمت الإشعارات');
+    const muted = meta?.muted ?? conv?.muted;
+    await api(`/conversations/${id}/mute`, { body: { muted: !muted } }).catch(() => {});
+    metaQ.refetch(); qc.invalidateQueries({ queryKey: ['conversations'] }); toast(muted ? 'أُلغي الكتم' : 'كُتمت الإشعارات');
+  };
+  const readUpTo = (m: Row) => !!meta?.readAt?.length && meta.readAt.every((at) => at >= m.createdAt);
+  const kindLabel = meta?.kind ?? conv?.kind;
+
+  const renderBubble = (item: Row, index: number, list: Row[], inSearch = false) => {
+    const mine = item.senderId === me?.id;
+    const prev = list[index + 1]; // visually above (the list is inverted)
+    const newDay = !prev || dayKey(prev.createdAt) !== dayKey(item.createdAt);
+    const grouped = !inSearch && !!prev && !newDay && prev.senderId === item.senderId && prev.kind !== 'announcement' && Date.parse(item.createdAt) - Date.parse(prev.createdAt) < GROUP_MS;
+    const sep = newDay || inSearch ? (
+      <View style={styles.dayRow} accessibilityRole="header"><View style={[styles.dayChip, { backgroundColor: c.surface, borderColor: c.hairline }]}><Text variant="caption" color="muted">{dayLabel(item.createdAt)}</Text></View></View>
+    ) : null;
+    if (item.kind === 'announcement') {
+      return (
+        <View>
+          {sep}
+          <Pressable accessibilityRole="button" accessibilityLabel={`إعلان: ${item.body}`} accessibilityHint="عرض الإعلان" onPress={() => item.refId && router.push(`/announcement/${item.refId}`)} onLongPress={() => openSheet(item)}
+            style={[styles.card, { backgroundColor: c.primaryContainer, borderColor: c.primary }]}>
+            <View style={[styles.cardIcon, { backgroundColor: c.primary }]}><Icon name="announce" size={20} color={c.onPrimary} /></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="caption" style={{ color: c.onPrimaryContainer, fontFamily: font.medium }}>إعلان من العائلة · {item.senderName}</Text>
+              <Text variant="heading" style={{ color: c.onPrimaryContainer }}>{item.body}</Text>
+              <Text variant="caption" style={{ color: c.onPrimaryContainer }}>اضغط لعرض الإعلان · {formatTime(item.createdAt)}</Text>
+            </View>
+          </Pressable>
+          <Reactions item={item} onToggle={(e) => react(item, e)} mine={false} center />
+        </View>
+      );
+    }
+    const label = `${mine ? 'أنت' : item.senderName}: ${item.replyTo ? `ردًا على ${item.replyTo.senderName || 'رسالة'}، ` : ''}${preview(item as Message)}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}${item.editedAt ? '، معدّلة' : ''}`;
+    return (
+      <View>
+        {sep}
+        <Pressable onLongPress={() => openSheet(item)} delayLongPress={300} accessibilityHint="اضغط مطولًا للرد أو التفاعل أو المزيد" accessibilityLabel={label}
+          style={[styles.bubble, { marginTop: grouped ? 2 : space.sm },
+            mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer, borderTopStartRadius: grouped ? 18 : 6 }
+              : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: StyleSheet.hairlineWidth, borderTopEndRadius: grouped ? 18 : 6 }]}>
+          {!mine && kindLabel !== 'direct' && !grouped ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
+          {item.replyTo ? (
+            <View style={[styles.quote, { borderStartColor: c.primary, backgroundColor: mine ? 'rgba(0,0,0,0.05)' : c.bg }]}>
+              {item.replyTo.senderName ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }} numberOfLines={1}>{item.replyTo.senderName}</Text> : null}
+              <Text variant="caption" color="muted" numberOfLines={2}>{item.replyTo.body}</Text>
+            </View>
+          ) : null}
+          {item.kind === 'voice' && item.voiceId ? <VoiceBubble id={item.voiceId} durationMs={item.durationMs} mine={mine} /> : null}
+          {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 230, height: 230, borderRadius: 12 }} onPress={() => setViewing(item.mediaId!)} /> : null}
+          {item.body && item.kind !== 'voice' ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text> : null}
+          <View style={styles.meta}>
+            {item.editedAt ? <Text variant="caption" color="muted">معدّلة</Text> : null}
+            <Text variant="caption" color={item.failed ? 'danger' : 'muted'}>{item.failed ? `⚠ ${item.failed}` : item.pending ? 'بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
+            {mine && !item.failed ? (item.pending ? <Icon name="history" size={14} color={c.muted} /> : <Icon name={readUpTo(item) ? 'checks' : 'check'} size={16} color={readUpTo(item) ? c.primary : c.muted} />) : null}
+          </View>
+        </Pressable>
+        <Reactions item={item} onToggle={(e) => react(item, e)} mine={mine} />
+      </View>
+    );
   };
 
   return (
     <KeyboardBox>
-      <Stack.Screen options={{ title: conv?.title || 'محادثة', headerRight: () => (
-        <Pressable accessibilityRole="button" accessibilityLabel={conv?.muted ? 'إلغاء كتم المحادثة' : 'كتم المحادثة'} onPress={mute} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={conv?.muted ? 'bell' : 'mute'} color={c.primary} />
-        </Pressable>
+      <Stack.Screen options={{ title: meta?.title || conv?.title || 'محادثة', headerRight: () => (
+        <View style={{ flexDirection: 'row' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={searching ? 'إغلاق البحث' : 'البحث في المحادثة'} onPress={() => { setSearching((s) => !s); setQuery(''); }} hitSlop={8} style={styles.headerBtn}>
+            <Icon name={searching ? 'reject' : 'search'} color={c.primary} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={(meta?.muted ?? conv?.muted) ? 'إلغاء كتم المحادثة' : 'كتم المحادثة'} onPress={mute} hitSlop={8} style={styles.headerBtn}>
+            <Icon name={(meta?.muted ?? conv?.muted) ? 'bell' : 'mute'} color={c.primary} />
+          </Pressable>
+        </View>
       ) }} />
       <OfflineBanner />
       <ImageViewer id={viewing} label="صورة من المحادثة" onClose={() => setViewing(null)} />
-      {q.isLoading ? <View style={{ padding: space.lg }}><SkeletonList count={5} /></View>
-        : q.isError && !rows.length ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-        // Outside the inverted list: FlashList flips its empty component differently per platform (text showed upside down).
-        : !rows.length ? <View style={{ flex: 1, justifyContent: 'center' }}><EmptyState icon="chats" title="لا رسائل بعد" body="اكتب أول رسالة." /></View>
-        : (
-          <FlashList
-            data={rows} inverted keyExtractor={(m) => m.clientId || m.id}
-            contentContainerStyle={{ padding: space.md }}
-            onEndReached={() => q.hasNextPage && q.fetchNextPage()}
-            renderItem={({ item }) => {
-              const mine = item.senderId === me?.id;
-              return (
-                <Pressable onLongPress={() => onLongPress(item)} accessibilityHint={mine ? undefined : 'اضغط مطولًا للإبلاغ أو الحظر'}
-                  accessibilityLabel={`${mine ? 'أنت' : item.senderName}: ${item.mediaId ? (item.body ? `صورة: ${item.body}` : 'صورة') : item.body}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}`}
-                  style={[styles.bubble, mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer } : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: 1 }]}>
-                  {!mine && conv?.kind !== 'direct' ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
-                  {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 220, height: 220, borderRadius: 10 }} onPress={() => setViewing(item.mediaId!)} /> : null}
-                  {item.body ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text> : null}
-                  <Text variant="caption" color={item.failed ? 'danger' : 'muted'}>{item.failed ? `⚠ ${item.failed}` : item.pending ? '◷ بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
-                </Pressable>
-              );
-            }} />
-        )}
+      <ActionSheet visible={!!sheetFor} title={sheetFor ? `${sheetFor.senderName}: ${preview(sheetFor as Message)}` : undefined} mine={sheetFor?.reactions?.find((r) => r.mine)?.emoji ?? null}
+        onReact={sheetFor && !sheetFor.pending && !sheetFor.failed ? (e) => react(sheetFor, e) : undefined} actions={sheet?.actions ?? []} onClose={() => setSheet(null)} />
+      {searching ? (
+        <View style={[styles.searchBar, { backgroundColor: c.surface, borderBottomColor: c.hairline }]}>
+          <Icon name="search" size={20} color={c.muted} />
+          <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="ابحث في الرسائل…" placeholderTextColor={c.muted} accessibilityLabel="البحث في الرسائل" returnKeyType="search"
+            style={[t.body, { flex: 1, color: c.text, writingDirection: 'rtl', minHeight: MIN_TOUCH }]} testID="chat-search" />
+        </View>
+      ) : meta?.pinned ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`رسالة مثبتة: ${preview(meta.pinned)}`} accessibilityHint="عرض الرسالة كاملة"
+          onPress={() => Alert.alert(`مثبتة · ${meta.pinned!.senderName}`, preview(meta.pinned!), meta.canPin ? [{ text: 'إلغاء التثبيت', style: 'destructive', onPress: () => pin(null) }, { text: 'إغلاق', style: 'cancel' }] : [{ text: 'إغلاق' }])}
+          style={[styles.pinned, { backgroundColor: c.surface, borderBottomColor: c.hairline }]}>
+          <Icon name="pin" size={18} color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>رسالة مثبتة</Text>
+            <Text variant="caption" numberOfLines={1}>{preview(meta.pinned)}</Text>
+          </View>
+        </Pressable>
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <ChatPattern />
+        {searching ? (
+          debounced.length < 2 ? <View style={{ padding: space.lg }}><Text color="muted" align="center">اكتب كلمتين أو أكثر للبحث في هذه المحادثة.</Text></View>
+            : results.isLoading ? <View style={{ padding: space.lg }}><SkeletonList count={3} /></View>
+            : results.isError ? <ErrorState message={errorMessage(results.error)} onRetry={() => results.refetch()} />
+            : !results.data?.length ? <View style={{ padding: space.lg }}><EmptyState compact icon="search" title="لا نتائج" body="جرّب كلمة أخرى." /></View>
+            : <FlashList data={results.data as Row[]} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: space.md }} renderItem={({ item, index }) => renderBubble(item, index, results.data as Row[], true)} />
+        ) : q.isLoading ? <View style={{ padding: space.lg }}><SkeletonList count={5} /></View>
+          : q.isError && !rows.length ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+          // Outside the inverted list: FlashList flips its empty component differently per platform (text showed upside down).
+          : !rows.length ? <View style={{ flex: 1, justifyContent: 'center' }}><EmptyState icon="chats" title="لا رسائل بعد" body="اكتب أول رسالة." /></View>
+          : (
+            <FlashList
+              data={rows} inverted keyExtractor={(m) => m.clientId || m.id} extraData={{ meta, me: me?.id }}
+              contentContainerStyle={{ paddingHorizontal: space.md, paddingVertical: space.sm }}
+              onEndReached={() => q.hasNextPage && q.fetchNextPage()}
+              renderItem={({ item, index }) => renderBubble(item, index, rows)} />
+          )}
+      </View>
       {outbox.some((o) => o.failed) ? (
-        <Pressable accessibilityRole="button" onPress={() => { outbox.filter((o) => o.failed).forEach((o) => useOutbox.getState().remove(o.id)); }} style={{ padding: space.sm }}>
+        <Pressable accessibilityRole="button" onPress={() => { outbox.filter((o) => o.failed).forEach((o) => useOutbox.getState().remove(o.id)); }} style={{ padding: space.sm, backgroundColor: c.surface }}>
           <Text variant="caption" color="danger" align="center">بعض الرسائل لم تُرسل. اضغط لإزالتها.</Text>
         </Pressable>
       ) : null}
-      <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: c.hairline }]}>
-        {me?.photos ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={!online ? 'يحتاج اتصالًا بالإنترنت' : text.trim() ? 'يُرسل النص المكتوب تعليقًا على الصورة' : 'اكتب نصًا أولًا ليُرسل مع الصورة'} accessibilityState={{ disabled: !online || sendingPhoto, busy: sendingPhoto }}
-            disabled={!online || sendingPhoto} onPress={sendPhoto} style={[styles.send, { backgroundColor: c.primaryContainer, opacity: !online || sendingPhoto ? 0.5 : 1 }]} testID="chat-photo">
-            {sendingPhoto ? <ActivityIndicator color={c.onPrimaryContainer} accessibilityLabel="جارٍ إرسال الصورة" /> : <Icon name="image" color={c.onPrimaryContainer} />}
-          </Pressable>
-        ) : null}
-        <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder="اكتب رسالة…" placeholderTextColor={c.muted} multiline maxLength={4000}
-          accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.bg, writingDirection: 'rtl' }]} />
-        <Pressable accessibilityRole="button" accessibilityLabel="إرسال" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={() => { send(); flush(); }}
-          style={[styles.send, { backgroundColor: text.trim() ? c.primary : c.skeleton }]}>
-          <Icon name="send" color={text.trim() ? c.onPrimary : c.muted} />
-        </Pressable>
+      {mode ? (
+        <View style={[styles.modeBar, { backgroundColor: c.surface, borderTopColor: c.hairline }]}>
+          <View style={[styles.modeLine, { backgroundColor: c.primary }]} />
+          <Icon name={mode.kind === 'reply' ? 'reply' : 'edit'} size={18} color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{mode.kind === 'reply' ? `رد على ${mode.msg.senderId === me?.id ? 'نفسك' : mode.msg.senderName}` : 'تعديل الرسالة'}</Text>
+            <Text variant="caption" color="muted" numberOfLines={1}>{preview(mode.msg as Message)}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={mode.kind === 'reply' ? 'إلغاء الرد' : 'إلغاء التعديل'} onPress={cancelMode} hitSlop={8} style={styles.headerBtn}><Icon name="reject" size={20} color={c.muted} /></Pressable>
+        </View>
+      ) : null}
+      <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: mode ? 'transparent' : c.hairline }]}>
+        {voice.recording ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="إلغاء التسجيل" onPress={() => voice.cancel()} style={[styles.send, { backgroundColor: c.bg }]}><Icon name="delete" color={c.danger} /></Pressable>
+            <View style={[styles.input, styles.recording, { borderColor: c.danger, backgroundColor: c.bg }]} accessibilityLiveRegion="polite">
+              <View style={[styles.recDot, { backgroundColor: c.danger }]} />
+              <Text style={{ color: c.danger, fontFamily: font.medium }}>{clock(voice.seconds)}</Text>
+              <Text variant="caption" color="muted" style={{ flex: 1 }}>جارٍ التسجيل… الحد 3 دقائق</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="إرسال الرسالة الصوتية" onPress={sendVoice} style={[styles.send, { backgroundColor: c.primary }]} testID="voice-send"><Icon name="send" color={c.onPrimary} /></Pressable>
+          </>
+        ) : (
+          <>
+            {me?.photos && mode?.kind !== 'edit' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={!online ? 'يحتاج اتصالًا بالإنترنت' : text.trim() ? 'يُرسل النص المكتوب تعليقًا على الصورة' : 'اكتب نصًا أولًا ليُرسل مع الصورة'} accessibilityState={{ disabled: !online || sendingFile, busy: sendingFile }}
+                disabled={!online || sendingFile} onPress={sendPhoto} style={[styles.send, { backgroundColor: c.primaryContainer, opacity: !online || sendingFile ? 0.5 : 1 }]} testID="chat-photo">
+                {sendingFile ? <ActivityIndicator color={c.onPrimaryContainer} accessibilityLabel="جارٍ الإرسال" /> : <Icon name="image" color={c.onPrimaryContainer} />}
+              </Pressable>
+            ) : null}
+            <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder={mode?.kind === 'edit' ? 'عدّل الرسالة…' : 'اكتب رسالة…'} placeholderTextColor={c.muted} multiline maxLength={4000}
+              accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.bg, writingDirection: 'rtl' }]} />
+            {!text.trim() && me?.photos && VOICE_SUPPORTED && !mode ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="تسجيل رسالة صوتية" accessibilityHint="اضغط للبدء، ثم اضغط إرسال" disabled={sendingFile} onPress={startVoice}
+                style={[styles.send, { backgroundColor: c.primary, opacity: sendingFile ? 0.5 : 1 }]} testID="voice-record">
+                <Icon name="mic" color={c.onPrimary} />
+              </Pressable>
+            ) : (
+              <Pressable accessibilityRole="button" accessibilityLabel={mode?.kind === 'edit' ? 'حفظ التعديل' : 'إرسال'} accessibilityState={{ disabled: !text.trim() || editing }} disabled={!text.trim() || editing} onPress={send}
+                style={[styles.send, { backgroundColor: text.trim() ? c.primary : c.skeleton }]}>
+                {editing ? <ActivityIndicator color={c.onPrimary} /> : <Icon name={mode?.kind === 'edit' ? 'approve' : 'send'} color={text.trim() ? c.onPrimary : c.muted} />}
+              </Pressable>
+            )}
+          </>
+        )}
       </View>
     </KeyboardBox>
   );
 }
+
+function Reactions({ item, onToggle, mine, center }: { item: Row; onToggle: (emoji: string) => void; mine: boolean; center?: boolean }) {
+  const { c } = useTheme();
+  if (!item.reactions?.length) return null;
+  return (
+    <View style={[styles.reactions, { alignSelf: center ? 'center' : mine ? 'flex-start' : 'flex-end' }]}>
+      {item.reactions.map((r) => (
+        <Pressable key={r.emoji} accessibilityRole="button" accessibilityLabel={`${r.emoji} ${r.count}${r.mine ? '، تفاعلك' : ''}`} accessibilityHint={r.mine ? 'اضغط لإزالة تفاعلك' : 'اضغط للتفاعل بنفس الرمز'} onPress={() => onToggle(r.emoji)}
+          style={[styles.reaction, { backgroundColor: r.mine ? c.primaryContainer : c.surface, borderColor: r.mine ? c.primary : c.hairline }]}>
+          <Text style={{ fontSize: 15, lineHeight: 20 }}>{r.emoji}</Text>
+          {r.count > 1 ? <Text variant="caption" style={{ color: r.mine ? c.onPrimaryContainer : c.muted }}>{r.count}</Text> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  bubble: { maxWidth: '82%', borderRadius: 14, paddingHorizontal: space.md, paddingVertical: space.sm, marginVertical: 3, gap: 2 },
+  bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: space.md, paddingVertical: space.sm, gap: 4 },
+  quote: { borderStartWidth: 3, borderRadius: 8, paddingHorizontal: space.sm, paddingVertical: 4 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
+  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -4, marginHorizontal: space.sm, zIndex: 1 },
+  reaction: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 28, minWidth: 36, paddingHorizontal: 8, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
+  dayRow: { alignItems: 'center', marginVertical: space.md },
+  dayChip: { paddingHorizontal: space.md, paddingVertical: 3, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  card: { flexDirection: 'row', gap: space.md, alignItems: 'center', borderWidth: 1.5, borderRadius: radius.card, padding: space.md, marginVertical: space.sm, width: '100%' },
+  cardIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  pinned: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: MIN_TOUCH },
+  searchBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, borderBottomWidth: StyleSheet.hairlineWidth },
+  modeBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingStart: space.md, paddingEnd: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  modeLine: { width: 3, alignSelf: 'stretch', borderRadius: 2 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   input: { flex: 1, minHeight: MIN_TOUCH, maxHeight: 140, borderWidth: 1.5, borderRadius: 22, paddingHorizontal: space.md, paddingVertical: 10 },
+  recording: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  recDot: { width: 10, height: 10, borderRadius: 5 },
   send: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: MIN_TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
+  headerBtn: { minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
 });

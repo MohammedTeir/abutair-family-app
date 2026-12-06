@@ -34,6 +34,12 @@ export default function Account() {
     try { await uploadImage('/me/photo', uri); await refreshMe(); toast('تم تحديث صورتك', { tone: 'ok' }); }
     catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setPhotoBusy(false); }
   }
+  const [receiptsBusy, setReceiptsBusy] = useState(false);
+  async function setReceipts(on: boolean) {
+    setReceiptsBusy(true);
+    try { await api('/me/chat-settings', { method: 'PUT', body: { readReceipts: on } }); await refreshMe(); }
+    catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setReceiptsBusy(false); }
+  }
   async function removePhoto() {
     setPhotoBusy(true);
     try { await api('/me/photo', { method: 'DELETE' }); await refreshMe(); toast('أُزيلت صورتك'); }
@@ -63,6 +69,13 @@ export default function Account() {
           <Text variant="caption" color="muted">لا تُحمَّل الصور إلا عند الضغط عليها</Text>
         </View>
         <Switch value={dataSaver} onValueChange={setDataSaver} accessibilityLabel="توفير البيانات" trackColor={{ true: c.primary, false: c.border }} testID="data-saver" />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 }}>
+        <View style={{ flex: 1 }}>
+          <Text variant="body">إظهار قراءة الرسائل</Text>
+          <Text variant="caption" color="muted">في المحادثات الفردية والمجموعات. إذا أوقفتها لا ترى أنت أيضًا من قرأ رسائلك</Text>
+        </View>
+        <Switch value={!!me?.readReceipts} disabled={receiptsBusy} onValueChange={setReceipts} accessibilityLabel="إظهار قراءة الرسائل" trackColor={{ true: c.primary, false: c.border }} testID="read-receipts" />
       </View>
       <ListRow icon="bell" title="الإشعارات" subtitle="إعلانات العائلة والرسائل" onPress={async () => { const ok = await registerPush(true); toast(ok ? 'الإشعارات مفعّلة' : 'الإشعارات غير مفعّلة. يمكنك تفعيلها من إعدادات الجهاز.'); if (!ok) Linking.openSettings(); }} />
       <ListRow icon="inbox" title="صندوق الإشعارات" subtitle="مواعيد التوزيع وردود الطلبات" onPress={() => router.push('/notifications')} />

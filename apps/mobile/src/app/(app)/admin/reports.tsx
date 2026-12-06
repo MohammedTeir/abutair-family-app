@@ -7,6 +7,7 @@ import { Text } from '@/components/text';
 import { Button } from '@/components/button';
 import { Card, Chip, ChipRow, EmptyState, ErrorState, Notice, SkeletonList } from '@/components/ui';
 import { RemoteImage } from '@/components/remote-image';
+import { VoiceBubble } from '@/components/chat/voice';
 import { ImageViewer } from '@/components/image-viewer';
 import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
@@ -52,9 +53,11 @@ export default function Reports() {
               <Text variant="heading">{r.reportedName ? `عن: ${r.reportedName}` : 'عن مستخدم'}</Text>
               {r.messageId ? (
                 <View accessible accessibilityLabel={r.messageDeleted ? 'الرسالة محذوفة' : `نص الرسالة: ${r.messageBody ?? ''}`} style={{ backgroundColor: c.bg, borderRadius: 8, padding: space.sm }}>
-                  <Text color={r.messageDeleted ? 'muted' : 'text'}>{r.messageDeleted ? 'الرسالة محذوفة' : `"${r.messageBody}"`}</Text>
+                  <Text color={r.messageDeleted ? 'muted' : 'text'}>{r.messageDeleted ? 'الرسالة محذوفة' : r.messageVoiceId ? 'رسالة صوتية' : `"${r.messageBody}"`}</Text>
+                  {r.messageOriginal ? <Text variant="caption" color="muted">{`النص قبل التعديل: "${r.messageOriginal}"`}</Text> : null}
                 </View>
               ) : null}
+              {r.messageVoiceId && !r.messageDeleted ? <VoiceBubble id={r.messageVoiceId} durationMs={null} mine={false} /> : null}
               {r.announcementId ? <Text>{`إعلان: "${r.announcementTitle ?? 'محذوف'}"`}</Text> : null}
               {/* D46: the moderator must see the image to judge «صورة امرأة أو طفل». Tap to enlarge. */}
               {(() => { const img = r.messageMediaId ?? r.announcementImageId ?? r.mediaId; return img ? (

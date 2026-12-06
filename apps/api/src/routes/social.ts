@@ -309,6 +309,11 @@ export const social = new Hono<AppEnv>()
     if (!r.meta.changes) await removeMedia(c.env, [mediaId]);
     return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, msgId), 201);
   })
+  // D59: one message, for a client refreshing it after a live 'reactions' or 'edit' event.
+  .get('/messages/:id', async (c) => {
+    const a = c.get('actor'); const m = await visibleMessage(c.env, a.userId, c.req.param('id'));
+    return c.json(await messageFor(c.env, a.userId, m.id));
+  })
   // D59: edit own text (or photo caption) within 15 minutes. The first text is kept for the committee's review of reports.
   .patch('/messages/:id', async (c) => {
     const a = c.get('actor'); const { body: text } = parse(messageEditSchema, await body(c.req.raw));

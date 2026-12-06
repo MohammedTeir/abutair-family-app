@@ -27,28 +27,28 @@ export async function pickImage(use: ImageUse): Promise<string | null> {
   return out.uri;
 }
 
-async function send(path: string, uri: string, method: 'PUT' | 'POST'): Promise<{ status: number; body: string }> {
-  const headers = { authorization: `Bearer ${useSession.getState().tokens?.accessToken ?? ''}`, 'content-type': 'image/jpeg' };
+async function send(path: string, uri: string, method: 'PUT' | 'POST', mime = 'image/jpeg'): Promise<{ status: number; body: string }> {
+  const headers = { authorization: `Bearer ${useSession.getState().tokens?.accessToken ?? ''}`, 'content-type': mime };
   const url = `${API_URL}/v1${path}`;
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob();
     const r = await fetch(url, { method, headers, body: blob });
     return { status: r.status, body: await r.text() };
   }
-  const task = new File(uri).createUploadTask(url, { httpMethod: method, uploadType: UploadType.BINARY_CONTENT, headers, mimeType: 'image/jpeg' });
+  const task = new File(uri).createUploadTask(url, { httpMethod: method, uploadType: UploadType.BINARY_CONTENT, headers, mimeType: mime });
   const r = await task.uploadAsync();
   return { status: r.status, body: r.body };
 }
 
 /** Uploads a prepared JPEG; refreshes the session once on 401; deletes the temporary file afterwards. */
-export async function uploadImage<T>(path: string, uri: string, method: 'PUT' | 'POST' = 'PUT'): Promise<T> {
+export async function uploadImage<T>(path: string, uri: string, method: 'PUT' | 'POST' = 'PUT', mime = 'image/jpeg'): Promise<T> {
   try {
     let r: { status: number; body: string };
-    try { r = await send(path, uri, method); } catch { throw new ApiError(0, 'offline', 'لا يوجد اتصال بالإنترنت'); }
-    if (r.status === 401 && (await refresh())) r = await send(path, uri, method);
+    try { r = await send(path, uri, method, mime); } catch { throw new ApiError(0, 'offline', 'لا يوجد اتصال بالإنترنت'); }
+    if (r.status === 401 && (await refresh())) r = await send(path, uri, method, mime);
     let j: { error?: string; message?: string } & Record<string, unknown> = {};
     try { j = JSON.parse(r.body); } catch { /* not JSON */ }
-    if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, j.error ?? 'error', j.message ?? 'تعذر رفع الصورة، حاول مرة أخرى');
+    if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, j.error ?? 'error', j.message ?? (mime.startsWith('audio') ? 'تعذر إرسال التسجيل، حاول مرة أخرى' : 'تعذر رفع الصورة، حاول مرة أخرى'));
     return j as T;
   } finally {
     if (Platform.OS !== 'web') { try { const f = new File(uri); if (f.exists) f.delete(); } catch { /* cache is cleared by the system */ } }

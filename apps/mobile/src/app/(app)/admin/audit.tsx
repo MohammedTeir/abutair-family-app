@@ -13,7 +13,7 @@ const ACTION: Record<string, string> = {
   'household.create': 'إضافة أسرة', 'branch.create': 'إضافة فرع', 'marriage.create': 'تسجيل زواج', 'marriage.update': 'تعديل زواج', 'sponsorship.create': 'إضافة كفالة', 'sponsorship.update': 'تعديل كفالة',
   'sponsor.create': 'إضافة كافل', 'orphan.care.update': 'تعديل المعيل', 'join.approve': 'قبول انضمام', 'join.reject': 'رفض انضمام', 'join.request': 'طلب انضمام', 'join.invite': 'انضمام برمز',
   'change.approve': 'قبول طلب تعديل', 'change.reject': 'رفض طلب تعديل', 'change_request.create': 'طلب تعديل', 'user.update': 'تغيير صلاحية/حالة', 'user.signup': 'تسجيل جديد', 'user.deleted': 'حذف حساب',
-  'announcement.create': 'نشر إعلان', 'announcement.delete': 'حذف إعلان', 'invite.create': 'إنشاء رمز دعوة', 'report.create': 'بلاغ', 'report.dismiss': 'إغلاق بلاغ', 'report.remove_message': 'حذف رسالة مُبلّغ عنها', 'report.block_user': 'إيقاف حساب بسبب بلاغ',
+  'announcement.create': 'نشر إعلان', 'announcement.delete': 'حذف إعلان', 'invite.create': 'إنشاء رمز دعوة', 'report.create': 'بلاغ', 'chat.pin': 'تثبيت رسالة في القناة', 'chat.unpin': 'إلغاء تثبيت رسالة', 'report.dismiss': 'إغلاق بلاغ', 'report.remove_message': 'حذف رسالة مُبلّغ عنها', 'report.block_user': 'إيقاف حساب بسبب بلاغ',
 };
 export default function Audit() {
   const { c } = useTheme();

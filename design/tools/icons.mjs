@@ -72,6 +72,17 @@ export const icons={
   calendar:  {ar:'التاريخ', ctx:'نموذج', d:`<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17"/><path d="M8 3v4M16 3v4"/><path d="M12 13.3l1.5 1.7-1.5 1.7-1.5-1.7z"/>`},
   retry:     {ar:'إعادة المحاولة', ctx:'حالة الخطأ', d:`<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4h-4"/>`},
   logout:    {ar:'تسجيل الخروج', ctx:'حساب', d:`<path d="M10 4.5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4"/><path d="M18 12H9"/>`},
+  // ---- chat (D59) ----
+  mic:       {ar:'رسالة صوتية', ctx:'محادثة', d:`<rect x="9" y="2.8" width="6" height="11" rx="3" data-fill/><path d="M5.8 11a6.2 6.2 0 0 0 12.4 0"/><path d="M12 17.2v3.8M8.8 21h6.4"/>`},
+  play:      {ar:'تشغيل', ctx:'محادثة', d:`<path d="M7.5 4.8v14.4L19 12z" data-fill/>`},
+  pause:     {ar:'إيقاف مؤقت', ctx:'محادثة', d:`<rect x="6.5" y="4.8" width="3.6" height="14.4" rx="1.2" data-fill/><rect x="13.9" y="4.8" width="3.6" height="14.4" rx="1.2" data-fill/>`},
+  stop:      {ar:'إيقاف', ctx:'محادثة', d:`<rect x="5.5" y="5.5" width="13" height="13" rx="2.5" data-fill/>`},
+  pin:       {ar:'تثبيت', ctx:'محادثة — دبوس', d:`<path d="M9 3.5h6l-1 5.5 3.5 3.5h-11L10 9z" data-fill/><path d="M12 12.5V21"/>`},
+  reply:     {ar:'رد', ctx:'محادثة — يُعكس في RTL', d:`<path d="M9.5 6L4 11.5 9.5 17"/><path d="M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v1"/>`},
+  copy:      {ar:'نسخ', ctx:'محادثة', d:`<rect x="8.5" y="8.5" width="11.5" height="12" rx="2" data-fill/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h2.5"/>`},
+  smile:     {ar:'تفاعل', ctx:'محادثة', d:`<circle cx="12" cy="12" r="8.5" data-fill/><path d="M8.6 14.2a4.4 4.4 0 0 0 6.8 0"/>${dot(9.2,9.8,1)}${dot(14.8,9.8,1)}`},
+  check:     {ar:'أُرسلت', ctx:'محادثة — علامة', d:`<path d="M5 12.5l4.2 4.2L19 7"/>`},
+  checks:    {ar:'قُرئت', ctx:'محادثة — علامتان', d:`<path d="M2.5 12.8l4 4L15 8"/><path d="M11.5 16.3l.5.5L21.5 7.3"/>`},
 };
 const svg=(d,fill=false)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${fill?d.replaceAll('data-fill','fill="currentColor" fill-opacity="0.22"'):d.replaceAll(' data-fill','')}</svg>`;
 for(const [k,v] of Object.entries(icons)){
