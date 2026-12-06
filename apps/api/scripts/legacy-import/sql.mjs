@@ -23,7 +23,7 @@ export function toSql({ rows }, { auditMeta }) {
     out.push(`INSERT INTO branches (id, name, is_holding) SELECT ${lit(`lg-b-${i}-${Date.now().toString(36)}`)}, ${lit(b.name)}, ${b.is_holding} WHERE NOT EXISTS (SELECT 1 FROM branches WHERE name = ${lit(b.name)});`);
     if (b.is_holding) out.push(`UPDATE branches SET is_holding = 1 WHERE name = ${lit(b.name)};`);
   });
-  out.push(...insert('persons', ['id', 'full_name', 'gender', 'birth_date', 'father_id', 'mother_id', 'is_family_member', 'vital_status', 'death_date', 'national_id_enc', 'occupation', 'branch_id'], rows.persons,
+  out.push(...insert('persons', ['id', 'full_name', 'gender', 'birth_date', 'father_id', 'mother_id', 'is_family_member', 'vital_status', 'death_date', 'national_id_enc', 'occupation', 'notes', 'branch_id'], rows.persons,
     (r, c) => (c === 'branch_id' ? branchId(r.branch_name) : lit(r[c]))));
   // A wife imported earlier as from outside the family, whose name now shows she is from it: set her right on a re-run,
   // unless someone has edited that person in the app since (their choice wins).
@@ -37,10 +37,12 @@ export function toSql({ rows }, { auditMeta }) {
   out.push(...insert('household_members', ['person_id', 'household_id', 'house_id', 'relation'], rows.household_members));
   out.push(...insert('marriages', ['id', 'husband_id', 'wife_id', 'status'], rows.marriages));
   out.push(...insert('person_health', ['person_id', 'chronic_illness', 'disability', 'war_injury', 'pregnant', 'needs_review'], rows.person_health));
-  out.push(...insert('household_profile', ['household_id', 'phone_primary', 'phone_secondary', 'origin_area', 'landmark', 'admin_notes', 'needs_review'], rows.household_profile));
+  out.push(...insert('household_profile', ['household_id', 'war_damage', 'phone_primary', 'phone_secondary', 'origin_area', 'landmark', 'admin_notes', 'needs_review'], rows.household_profile));
   out.push(...insert('household_status', ['household_id', 'governorate', 'area', 'status', 'needs', 'note'], rows.household_status));
   out.push(...insert('orphan_care', ['person_id', 'provider_person_id', 'provider_name', 'provider_relation', 'notes'], rows.orphan_care));
   out.push(...insert('orphan_file', ['person_id', 'pay_method', 'pay_institution', 'account_enc', 'account_holder', 'guardian_phone', 'guardian_phone2', 'guardian_national_id_enc', 'address_current_enc', 'address_origin_enc', 'needs_review'], rows.orphan_file));
+  // Fill empty columns of rows imported earlier (see `fill` in transform.mjs). Only identifiers from the code go in as names.
+  out.push(...(rows.fills ?? []).map((f) => `UPDATE ${f.table} SET ${f.col} = ${lit(f.value)} WHERE ${f.key} = ${lit(f.id)} AND (${f.col} IS NULL OR ${f.col} = '' OR ${f.col} = 0);`));
   out.push(`INSERT OR IGNORE INTO audit_log (id, actor_id, action, entity, entity_id, meta) VALUES (${lit(`lg-import-${auditMeta.runId}`)}, NULL, 'legacy.import', 'system', NULL, ${lit(JSON.stringify(auditMeta))});`);
   return out.join('\n') + '\n';
 }

@@ -118,6 +118,10 @@ const SOCIAL = {
   married: 'active', 'متزوج/ة': 'active', polygamous: 'active', vulnerable_family: 'active', '': 'active',
   widowed: 'widowed', 'ارمل/ة': 'widowed', divorced: 'divorced', 'مطلقه': 'divorced', 'مطلق': 'divorced',
 };
+/** The old damage choices (family-data.tsx) to household_profile.war_damage. */
+export const DAMAGE = { total_destruction_uninhabitable: 'total', partial_destruction_habitable: 'partial', minor_damage: 'minor' };
+/** The old member relations other than son and daughter (member-form.tsx), kept as a note on the person. */
+const RELATION_LABEL = { mother: 'أم', father: 'أب', brother: 'أخ', sister: 'أخت', grandfather: 'جد', grandmother: 'جدة', uncle: 'عم', aunt: 'عمة', other: 'أخرى' };
 const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', polygamous: 'متعدد الزوجات', vulnerable_family: 'أسرة هشة' };
 
 /**
@@ -126,7 +130,9 @@ const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', p
  */
 export async function transform(src, enc) {
   const encOrNull = async (v) => (t(v) ? enc(t(v)) : null);
-  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [] };
+  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [], fills: [] };
+  // Values that also fill an empty column of a row imported earlier, so the final run completes it (never overwrites).
+  const fill = (table, key, id, col, value) => { if (value !== null && value !== undefined && value !== '') out.fills.push({ table, key, id, col, value }); };
   const stats = { familyNameRewritten: 0, skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, droppedDates: 0, orphanImagesNotImported: 0 };
 
   const female = new Set(src.users.filter((u) => t(u.gender) === 'female').map((u) => u.id));
@@ -141,7 +147,7 @@ export async function transform(src, enc) {
     const nid = digits(nationalId);
     const name = canonicalFamilyName(p.full_name);
     if (name !== t(p.full_name)) stats.familyNameRewritten++;
-    const row = { id: p.id, full_name: name || 'غير معروف', renamed: name !== t(p.full_name), gender: p.gender, birth_date: p.birth_date ?? null, father_id: null, mother_id: null, is_family_member: p.is_family_member ?? 1, vital_status: p.vital_status ?? 'alive', death_date: p.death_date ?? null, national_id_enc: nid ? await enc(nid) : null, occupation: orNull(p.occupation), branch_name: p.branch_name ?? null };
+    const row = { id: p.id, full_name: name || 'غير معروف', renamed: name !== t(p.full_name), notes: p.notes ?? null, gender: p.gender, birth_date: p.birth_date ?? null, father_id: null, mother_id: null, is_family_member: p.is_family_member ?? 1, vital_status: p.vital_status ?? 'alive', death_date: p.death_date ?? null, national_id_enc: nid ? await enc(nid) : null, occupation: orNull(p.occupation), branch_name: p.branch_name ?? null };
     persons.set(row.id, row);
     if (nid && !byNationalId.has(nid)) byNationalId.set(nid, row.id);
     return row;
@@ -157,14 +163,17 @@ export async function transform(src, enc) {
     out.households.push({ id: hh, branch_name: branch, head_person_id: headId });
     await addPerson({ id: headId, full_name: f.husband_name, gender: headGender, birth_date: date(f.husband_birth_date), occupation: f.husband_job }, f.husband_id);
     out.household_members.push({ person_id: headId, household_id: hh, house_id: null, relation: 'head' });
-    setHealth(headId, health({ chronic: f.has_chronic_illness, chronicType: f.chronic_illness_type, disability: f.has_disability, disabilityType: f.disability_type, war: f.has_war_injury, warType: f.war_injury_type }));
+    setHealth(headId, health({ chronic: f.has_chronic_illness, chronicType: f.chronic_illness_type, disability: f.has_disability, disabilityType: f.disability_type, war: f.has_war_injury, warType: f.war_injury_type, pregnant: headGender === 'f' && f.wife_pregnant }));
+    if (headGender === 'f' && f.wife_pregnant) fill('person_health', 'person_id', headId, 'pregnant', 1);
 
     const social = t(f.social_status);
     const notes = [];
     if (orNull(f.admin_notes)) notes.push(t(f.admin_notes));
     if (social && !(social in SOCIAL)) notes.push(`الحالة الاجتماعية في النظام القديم: ${SOCIAL_LABEL[social] ?? social}`);
     if (social === 'polygamous') notes.push('متعدد الزوجات في النظام القديم: سُجلت زوجة واحدة، أضف الباقيات وحدد أم كل ابن');
-    if (f.war_damage_2023) notes.push(`متضرر من الحرب في النظام القديم${orNull(f.war_damage_description) ? `: ${t(f.war_damage_description)}` : ''}. حدد درجة الضرر`);
+    const damage = DAMAGE[t(f.war_damage_description)] ?? null;
+    if (f.war_damage_2023 && !damage) notes.push(`متضرر من الحرب في النظام القديم${orNull(f.war_damage_description) ? `: ${t(f.war_damage_description)}` : ''}. حدد درجة الضرر`);
+    fill('household_profile', 'household_id', hh, 'war_damage', damage);
     if (f.is_abroad) notes.push('مغترب في النظام القديم: حدد البلد');
 
     let wifeId = null; let houseId = null; let wifePerson = null;
@@ -189,7 +198,7 @@ export async function transform(src, enc) {
     const living = livingStatus(f);
     if (living.governorate) out.household_status.push({ household_id: hh, governorate: living.governorate, area: living.area, status: living.status, needs: '[]', note: living.text });
     else if (living.text) notes.push(living.text);
-    out.household_profile.push({ household_id: hh, phone_primary: cleanPhone(f.primary_phone), phone_secondary: cleanPhone(f.secondary_phone), origin_area: orNull(f.original_residence), landmark: orNull(f.landmark_near), admin_notes: notes.length ? notes.join('\n') : null, needs_review: 1 });
+    out.household_profile.push({ household_id: hh, war_damage: damage, phone_primary: cleanPhone(f.primary_phone), phone_secondary: cleanPhone(f.secondary_phone), origin_area: orNull(f.original_residence), landmark: orNull(f.landmark_near), admin_notes: notes.length ? notes.join('\n') : null, needs_review: 1 });
     famInfo.set(f.id, { hh, headId, headGender, wifeId, wifePerson, houseId, branch, headNid: digits(f.husband_id), wifeNid: digits(f.wife_id) });
   }
 
@@ -220,7 +229,9 @@ export async function transform(src, enc) {
     const gender = t(m.gender) === 'female' ? 'f' : 'm';
     if ((rel === 'son' && gender === 'f') || (rel === 'daughter' && gender === 'm') || (rel === 'mother' && gender === 'm')) stats.genderConflicts++;
     const id = `lg-m-${m.id}`;
-    await addPerson({ id, full_name: m.full_name, gender, birth_date: date(m.birth_date) }, m.member_id);
+    const relNote = !isChild && rel ? `صلته بالأسرة في النظام القديم: ${RELATION_LABEL[rel] ?? rel}` : null;
+    await addPerson({ id, full_name: m.full_name, gender, birth_date: date(m.birth_date), notes: relNote }, m.member_id);
+    fill('persons', 'id', id, 'notes', relNote);
     if (isChild) linkToParents(id, fi);
     out.household_members.push({ person_id: id, household_id: fi.hh, house_id: isChild && fi.headGender === 'm' && fi.wifeId ? fi.houseId : null, relation: isChild ? 'child' : 'other' });
     setHealth(id, health({ chronic: m.has_chronic_illness, chronicType: m.chronic_illness_type, disability: m.is_disabled, disabilityType: m.disability_type, war: m.has_war_injury, warType: m.war_injury_type }));
@@ -266,7 +277,12 @@ export async function transform(src, enc) {
     if (child.mother_id === null) out.household_members.find((r) => r.person_id === orphanId).house_id = null;
     // Guardian and file.
     const guardianId = gnid ? byNationalId.get(gnid) ?? null : null;
-    out.orphan_care.push({ person_id: orphanId, provider_person_id: guardianId, provider_name: guardianId ? null : orNull(o.guardian_name), provider_relation: null, notes: null });
+    // The guardian's birth date: on the guardian's own record when known and empty there, else a note on the care row.
+    const gbd = date(o.guardian_birth_date); const guardian = guardianId ? persons.get(guardianId) : null;
+    if (guardian && gbd && !guardian.birth_date) { guardian.birth_date = gbd; fill('persons', 'id', guardianId, 'birth_date', gbd); }
+    const careNote = !guardianId && gbd ? `تاريخ ميلاد الوصي في النظام القديم: ${gbd}` : null;
+    out.orphan_care.push({ person_id: orphanId, provider_person_id: guardianId, provider_name: guardianId ? null : orNull(o.guardian_name), provider_relation: null, notes: careNote });
+    fill('orphan_care', 'person_id', orphanId, 'notes', careNote);
     const pay = parsePayment(o.bank_account_number);
     out.orphan_file.push({
       person_id: orphanId, pay_method: pay.payMethod, pay_institution: pay.payInstitution, account_enc: await encOrNull(pay.account), account_holder: orNull(o.account_holder_name),

@@ -20,7 +20,7 @@ const QUERIES = {
     wife_has_war_injury, wife_war_injury_type, primary_phone, secondary_phone, original_residence, current_housing, is_displaced, displaced_location, landmark_near, is_abroad, war_damage_2023, war_damage_description,
     branch, social_status, admin_notes FROM families`,
   members: `SELECT id, family_id, full_name, member_id, birth_date, gender, relationship, is_disabled, disability_type, ${HEALTH} FROM members`,
-  orphans: `SELECT id, family_id, orphan_name, orphan_id, orphan_birth_date, gender, guardian_name, guardian_id, father_name, father_id, martyrdom_date, martyrdom_type,
+  orphans: `SELECT id, family_id, orphan_name, orphan_id, orphan_birth_date, gender, guardian_name, guardian_id, guardian_birth_date, father_name, father_id, martyrdom_date, martyrdom_type,
     bank_account_number, account_holder_name, current_address, original_address, mobile_number, backup_mobile_number, (image IS NOT NULL AND image <> '') AS has_image,
     is_disabled, disability_type, ${HEALTH} FROM orphans`,
 };

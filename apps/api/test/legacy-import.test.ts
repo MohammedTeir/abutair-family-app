@@ -160,4 +160,44 @@ describe('legacy import (D51)', () => {
     expect((await one<{ admin_notes: string }>(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-3'`))!.admin_notes).toContain('مكان النزوح: مكان لا يُعرف');
     expect(await one(`SELECT action FROM audit_log WHERE id = 'lg-import-test1'`)).toEqual({ action: 'legacy.import' });
   });
+
+  it('imports war damage, a woman head\'s pregnancy, other relations and the guardian\'s birth date, and fills them on a re-run', async () => {
+    const enc = await makeEnc(env.ID_ENC_KEY);
+    const orphan = (id: number, o: Record<string, unknown>) => ({ id, family_id: 50, orphan_name: `يتيم ${id}`, orphan_id: `7000000${id}`, orphan_birth_date: '2017-01-01', gender: 'male',
+      father_name: 'أب ب', father_id: '600000050', martyrdom_date: '2024-01-01', martyrdom_type: 'war_2023', bank_account_number: '', account_holder_name: '', current_address: '', original_address: '',
+      mobile_number: '', backup_mobile_number: '', ...o });
+    const src = {
+      users: [{ id: 50, gender: 'male' }, { id: 51, gender: 'female' }],
+      families: [
+        fam(50, { war_damage_2023: true, war_damage_description: 'total_destruction_uninhabitable', wife_birth_date: null }),
+        fam(51, { wife_name: '', wife_id: '', wife_pregnant: true, social_status: 'widowed' }),
+      ],
+      members: [{ id: 60, family_id: 50, full_name: 'جدة ب', member_id: '700000060', gender: 'female', relationship: 'grandmother' }],
+      orphans: [
+        orphan(70, { guardian_name: 'وصي ب', guardian_id: '500000070', guardian_birth_date: '1980-01-01' }), // not in the registry: a note
+        orphan(71, { guardian_name: 'زوجة 50', guardian_id: '800000050', guardian_birth_date: '1976-03-03' }), // the wife: her empty birth date is filled
+      ],
+    };
+    const check = async () => {
+      expect(await one(`SELECT war_damage FROM household_profile WHERE household_id = 'lg-hh-50'`)).toEqual({ war_damage: 'total' });
+      expect(await one(`SELECT pregnant FROM person_health WHERE person_id = 'lg-h-51'`)).toEqual({ pregnant: 1 });
+      expect(await one(`SELECT notes FROM persons WHERE id = 'lg-m-60'`)).toEqual({ notes: 'صلته بالأسرة في النظام القديم: جدة' });
+      expect(await one(`SELECT notes FROM orphan_care WHERE person_id = 'lg-o-70'`)).toEqual({ notes: 'تاريخ ميلاد الوصي في النظام القديم: 1980-01-01' });
+      expect(await one(`SELECT birth_date FROM persons WHERE id = 'lg-w-50'`)).toEqual({ birth_date: '1976-03-03' });
+    };
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap1' } }));
+    await check();
+    // The same rows as an earlier import left them, without these values: the next run fills them.
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE household_profile SET war_damage = NULL WHERE household_id = 'lg-hh-50'`), env.DB.prepare(`UPDATE person_health SET pregnant = 0 WHERE person_id = 'lg-h-51'`),
+      env.DB.prepare(`UPDATE persons SET notes = NULL WHERE id = 'lg-m-60'`), env.DB.prepare(`UPDATE orphan_care SET notes = NULL WHERE person_id = 'lg-o-70'`),
+      env.DB.prepare(`UPDATE persons SET birth_date = NULL WHERE id = 'lg-w-50'`),
+    ]);
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap2' } }));
+    await check();
+    // A value set in the app is never overwritten.
+    await env.DB.prepare(`UPDATE household_profile SET war_damage = 'partial' WHERE household_id = 'lg-hh-50'`).run();
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap3' } }));
+    expect(await one(`SELECT war_damage FROM household_profile WHERE household_id = 'lg-hh-50'`)).toEqual({ war_damage: 'partial' });
+  });
 });
