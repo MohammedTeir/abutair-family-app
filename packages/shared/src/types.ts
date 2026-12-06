@@ -21,7 +21,7 @@ export type Message = { id: string; conversationId: string; senderId: string; se
   kind?: MessageKind; voiceId?: string | null; durationMs?: number | null; waveform?: string | null; refId?: string | null; editedAt?: string | null;
   replyTo?: { id: string; senderName: string; body: string; kind: MessageKind } | null; reactions?: Reaction[] };
 /** D59: what a conversation screen needs besides its messages. readAt: other members' last read time, only when both sides have receipts on (never the family channel). */
-export type ConversationMeta = { id: string; kind: 'channel' | 'group' | 'direct'; title: string; muted: boolean; pinned: Message | null; canPin: boolean; receipts: boolean; readAt: string[] | null };
+export type ConversationMeta = { memberCount?: number; photoId?: string | null; id: string; kind: 'channel' | 'group' | 'direct'; title: string; muted: boolean; pinned: Message | null; canPin: boolean; receipts: boolean; readAt: string[] | null };
 /** Live events from the conversation's Durable Object. No per-viewer data: clients refetch what depends on them. */
 export type ChatEvent = { type: 'message'; message: Message } | { type: 'edit'; message: Message } | { type: 'delete'; id: string } | { type: 'reactions'; id: string } | { type: 'pin' } | { type: 'read' };
 export type Census = { scope: 'all' | 'branch'; branches: { id: string; name: string; households: number; people: number; widows: number; orphans: number; unsponsored: number; endingSoon: number }[]; totals: { households: number; people: number; widows: number; orphans: number; unsponsored: number; endingSoon: number } };

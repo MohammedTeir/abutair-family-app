@@ -244,9 +244,12 @@ export const social = new Hono<AppEnv>()
       ? (await all<{ at: string }>(c.env, `SELECT COALESCE(cm.last_read_at, '') AS at FROM conversation_members cm JOIN users u ON u.id = cm.user_id
           WHERE cm.conversation_id = ? AND cm.user_id != ? AND u.read_receipts = 1 AND u.status = 'active'`, id, a.userId)).map((r) => r.at)
       : null;
-    const title = conv.kind === 'direct' ? (await first<{ n: string }>(c.env, `SELECT COALESCE(p.full_name, 'عضو') AS n FROM conversation_members cm JOIN users u ON u.id = cm.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm.conversation_id = ? AND cm.user_id != ?`, id, a.userId))?.n ?? 'محادثة' : conv.title ?? 'محادثة';
+    const other = conv.kind === 'direct' ? await first<{ n: string; photo: string | null }>(c.env, `SELECT COALESCE(p.full_name, 'عضو') AS n, p.photo_id AS photo FROM conversation_members cm JOIN users u ON u.id = cm.user_id LEFT JOIN persons p ON p.id = u.person_id WHERE cm.conversation_id = ? AND cm.user_id != ?`, id, a.userId) : null;
+    const title = conv.kind === 'direct' ? other?.n ?? 'محادثة' : conv.title ?? 'محادثة';
+    // D63: for the header line under the title.
+    const members = await first<{ n: number }>(c.env, `SELECT COUNT(*) AS n FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? AND u.status = 'active' AND u.deleted_at IS NULL`, id);
     const meta: ConversationMeta = { id, kind: conv.kind, title, muted: !!mine?.muted, pinned: pinned ? (await shape(c.env, a.userId, [pinned]))[0]! : null,
-      canPin: conv.kind !== 'channel' || a.role === 'high_committee', receipts: !!mine?.read_receipts, readAt };
+      canPin: conv.kind !== 'channel' || a.role === 'high_committee', receipts: !!mine?.read_receipts, readAt, memberCount: members?.n ?? 0, photoId: other?.photo ?? null };
     return c.json(meta);
   })
   .get('/conversations/:id/search', async (c) => {

@@ -105,6 +105,7 @@ describe('chat upgrade (D59)', () => {
     await send(id, a.token, 'هل قرأت؟');
     await api(`/conversations/${id}/read`, { token: b.token, body: {} });
     expect((await api(`/conversations/${id}/meta`, { token: a.token })).json.readAt).toBeNull(); // a has receipts off
+    expect((await api(`/conversations/${id}/meta`, { token: a.token })).json.memberCount).toBe(2); // D63: header line
     await api('/me/chat-settings', { method: 'PUT', token: a.token, body: { readReceipts: true } });
     expect((await api('/me', { token: a.token })).json.readReceipts).toBe(true);
     expect((await api(`/conversations/${id}/meta`, { token: a.token })).json.readAt).toEqual([]); // b has them off

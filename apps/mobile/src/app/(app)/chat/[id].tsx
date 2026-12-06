@@ -9,7 +9,7 @@ import { CHAT_EDIT_MINUTES, type ChatEvent, type Conversation, type Conversation
 import { Text } from '@/components/text';
 import type { InputRef } from '@/components/field';
 import { Icon } from '@/components/icon';
-import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
+import { Avatar, EmptyState, ErrorState, SkeletonList } from '@/components/ui';
 import { KeyboardBox, OfflineBanner } from '@/components/screen';
 import { RemoteImage } from '@/components/remote-image';
 import { ImageViewer } from '@/components/image-viewer';
@@ -126,6 +126,9 @@ export default function ChatScreen() {
     requestAnimationFrame(() => listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }));
     setLit(target); setTimeout(() => setLit((x) => (x === target ? null : x)), 1600);
   };
+  // D63: away from the newest messages, a button brings you back and counts what arrived meanwhile.
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const newer = anchor ? Math.max(0, rows.findIndex((r) => r.id === anchor)) : 0;
   const startReply = (m: Row) => { setMode({ kind: 'reply', msg: m }); inputRef.current?.focus(); };
   const startEdit = (m: Row) => { setMode({ kind: 'edit', msg: m }); setText(m.body); inputRef.current?.focus(); };
   const cancelMode = () => { if (mode?.kind === 'edit') setText(''); setMode(null); };
@@ -202,6 +205,9 @@ export default function ChatScreen() {
   };
   const readUpTo = (m: Row) => !!meta?.readAt?.length && meta.readAt.every((at) => at >= m.createdAt);
   const kindLabel = meta?.kind ?? conv?.kind;
+  const muted = meta?.muted ?? conv?.muted;
+  const subtitle = [kindLabel === 'channel' ? 'كل أفراد العائلة' : kindLabel === 'direct' ? 'محادثة خاصة' : 'مجموعة',
+    kindLabel !== 'direct' && meta?.memberCount ? `عدد الأعضاء: ${meta.memberCount}` : null, muted ? 'مكتومة' : null].filter(Boolean).join(' · ');
 
   const renderBubble = (item: Row, index: number, list: Row[], inSearch = false) => {
     const mine = item.senderId === me?.id;
@@ -231,6 +237,7 @@ export default function ChatScreen() {
     // D62: a photo with no caption or quote shows without the bubble around it, the time laid over its corner.
     const photoOnly = !!item.mediaId && !item.body && !item.replyTo;
     const showName = !mine && kindLabel !== 'direct' && !grouped;
+    const inlineMeta = !!item.body && item.kind !== 'voice' && !photoOnly;
     const label = `${mine ? 'أنت' : item.senderName}: ${item.replyTo ? `ردًا على ${item.replyTo.senderName || 'رسالة'}، ` : ''}${preview(item as Message)}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}${item.editedAt ? '، معدّلة' : ''}`;
     return (
       <View>
@@ -255,11 +262,14 @@ export default function ChatScreen() {
           ) : null}
           {item.kind === 'voice' && item.voiceId ? <VoiceBubble id={item.voiceId} durationMs={item.durationMs} waveform={item.waveform} mine={mine} /> : null}
           {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: photoOnly ? 250 : 230, height: photoOnly ? 250 : 230, borderRadius: photoOnly ? 18 : 12 }} onPress={() => setViewing(item.mediaId!)} /> : null}
-          {item.body && item.kind !== 'voice' ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text> : null}
-          <View style={[styles.meta, photoOnly && styles.metaOnPhoto]}>
+          {/* D63: short text keeps the time on the same line; longer text fills the width and the time drops under it. */}
+          <View style={inlineMeta ? styles.textRow : undefined}>
+          {item.body && item.kind !== 'voice' ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text, maxWidth: '100%' }}>{item.body}</Text> : null}
+          <View style={[styles.meta, photoOnly && styles.metaOnPhoto, inlineMeta && { marginStart: 'auto' }]}>
             {item.editedAt ? <Text variant="caption" style={photoOnly ? { color: '#fff' } : undefined} color={photoOnly ? undefined : 'muted'}>معدّلة</Text> : null}
             <Text variant="caption" color={item.failed ? 'danger' : photoOnly ? undefined : 'muted'} style={photoOnly && !item.failed ? { color: '#fff' } : undefined}>{item.failed ? `⚠ ${item.failed}` : item.pending ? 'بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
             {mine && !item.failed ? (item.pending ? <Icon name="history" size={14} color={c.muted} /> : <Icon name={readUpTo(item) ? 'checks' : 'check'} size={16} color={photoOnly ? '#fff' : readUpTo(item) ? c.primary : c.muted} />) : null}
+          </View>
           </View>
         </Pressable>
         </SwipeToReply>
@@ -270,7 +280,16 @@ export default function ChatScreen() {
 
   return (
     <KeyboardBox>
-      <Stack.Screen options={{ title: meta?.title || conv?.title || 'محادثة', headerRight: () => (
+      <Stack.Screen options={{ title: meta?.title || conv?.title || 'محادثة', headerTitle: () => (
+        // D63: picture, name and a line under it. No "last seen": the app does not track when people are online.
+        <View style={styles.headerTitle} accessible accessibilityRole="header" accessibilityLabel={`${meta?.title || conv?.title || 'محادثة'}، ${subtitle}`}>
+          <Avatar name={meta?.title || conv?.title || 'م'} size={36} photoId={(meta?.photoId ?? (kindLabel === 'direct' ? conv?.photoId : null)) || null} />
+          <View style={{ flexShrink: 1 }}>
+            <Text variant="heading" numberOfLines={1}>{meta?.title || conv?.title || 'محادثة'}</Text>
+            {subtitle ? <Text variant="caption" color="muted" numberOfLines={1}>{subtitle}</Text> : null}
+          </View>
+        </View>
+      ), headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
           <Pressable accessibilityRole="button" accessibilityLabel={searching ? 'إغلاق البحث' : 'البحث في المحادثة'} onPress={() => { setSearching((s) => !s); setQuery(''); }} hitSlop={8} style={styles.headerBtn}>
             <Icon name={searching ? 'close' : 'search'} color={c.primary} />
@@ -318,8 +337,16 @@ export default function ChatScreen() {
               ref={listRef} data={rows} inverted keyExtractor={(m) => m.clientId || m.id} extraData={{ meta, me: me?.id }}
               contentContainerStyle={{ paddingHorizontal: space.md, paddingVertical: space.sm }}
               onEndReached={() => q.hasNextPage && q.fetchNextPage()}
+              onScroll={(e) => { const away = e.nativeEvent.contentOffset.y > 320; if (away !== !!anchor) setAnchor(away ? rows[0]?.id ?? null : null); }} scrollEventThrottle={100}
               renderItem={({ item, index }) => renderBubble(item, index, rows)} />
           )}
+        {anchor && !searching ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={newer > 0 ? `الانتقال إلى آخر الرسائل، ${newer} جديدة` : 'الانتقال إلى آخر الرسائل'} onPress={() => { listRef.current?.scrollToOffset({ offset: 0, animated: true }); setAnchor(null); }}
+            style={[styles.toBottom, { backgroundColor: c.surface, borderColor: c.hairline }]} testID="chat-to-bottom">
+            <Icon name="down" size={22} color={c.text} />
+            {newer > 0 ? <View style={[styles.newBadge, { backgroundColor: c.primary }]}><Text variant="caption" style={{ color: c.onPrimary, fontFamily: font.medium }}>{newer > 99 ? '99+' : newer}</Text></View> : null}
+          </Pressable>
+        ) : null}
       </View>
       {outbox.some((o) => o.failed) ? (
         <Pressable accessibilityRole="button" onPress={() => { outbox.filter((o) => o.failed).forEach((o) => useOutbox.getState().remove(o.id)); }} style={{ padding: space.sm, backgroundColor: c.surface }}>
@@ -337,11 +364,11 @@ export default function ChatScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel={mode.kind === 'reply' ? 'إلغاء الرد' : 'إلغاء التعديل'} onPress={cancelMode} hitSlop={8} style={styles.headerBtn}><Icon name="close" size={20} color={c.muted} /></Pressable>
         </View>
       ) : null}
-      <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: mode ? 'transparent' : c.hairline }]}>
+      <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.bg }]}>
         {voice.recording ? (
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel="إلغاء التسجيل" onPress={() => voice.cancel()} style={[styles.send, { backgroundColor: c.bg }]}><Icon name="delete" color={c.danger} /></Pressable>
-            <View style={[styles.input, styles.recording, { borderColor: c.danger, backgroundColor: c.bg }]} accessibilityLiveRegion="polite">
+            <Pressable accessibilityRole="button" accessibilityLabel="إلغاء التسجيل" onPress={() => voice.cancel()} style={[styles.send, { backgroundColor: c.surface }]}><Icon name="delete" color={c.danger} /></Pressable>
+            <View style={[styles.pill, styles.recording, { borderColor: c.danger, backgroundColor: c.surface }]} accessibilityLiveRegion="polite">
               <View style={[styles.recDot, { backgroundColor: c.danger }]} />
               <Text style={{ color: c.danger, fontFamily: font.medium }}>{clock(voice.seconds)}</Text>
               <Text variant="caption" color="muted" style={{ flex: 1 }}>{voice.atLimit ? 'بلغت 3 دقائق، اضغط إرسال' : 'جارٍ التسجيل… الحد 3 دقائق'}</Text>
@@ -350,14 +377,17 @@ export default function ChatScreen() {
           </>
         ) : (
           <>
-            {me?.photos && mode?.kind !== 'edit' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={!online ? 'يحتاج اتصالًا بالإنترنت' : text.trim() ? 'يُرسل النص المكتوب تعليقًا على الصورة' : 'اكتب نصًا أولًا ليُرسل مع الصورة'} accessibilityState={{ disabled: !online || sendingFile, busy: sendingFile }}
-                disabled={!online || sendingFile} onPress={sendPhoto} style={[styles.send, { backgroundColor: c.primaryContainer, opacity: !online || sendingFile ? 0.5 : 1 }]} testID="chat-photo">
-                {sendingFile ? <ActivityIndicator color={c.onPrimaryContainer} accessibilityLabel="جارٍ الإرسال" /> : <Icon name="image" color={c.onPrimaryContainer} />}
-              </Pressable>
-            ) : null}
-            <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder={mode?.kind === 'edit' ? 'عدّل الرسالة…' : 'اكتب رسالة…'} placeholderTextColor={c.muted} multiline maxLength={4000}
-              accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.bg, writingDirection: 'rtl' }]} />
+            {/* D63: one rounded bar holds the text and the photo button; the round send or record button sits beside it. */}
+            <View style={[styles.pill, { backgroundColor: c.surface, borderColor: c.hairline }]}>
+              <TextInput ref={inputRef} value={text} onChangeText={setText} placeholder={mode?.kind === 'edit' ? 'عدّل الرسالة…' : 'اكتب رسالة…'} placeholderTextColor={c.muted} multiline maxLength={4000}
+                accessibilityLabel="نص الرسالة" style={[t.body, styles.input, { color: c.text, writingDirection: 'rtl' }]} />
+              {me?.photos && mode?.kind !== 'edit' ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="إرسال صورة" accessibilityHint={!online ? 'يحتاج اتصالًا بالإنترنت' : text.trim() ? 'يُرسل النص المكتوب تعليقًا على الصورة' : 'اكتب نصًا أولًا ليُرسل مع الصورة'} accessibilityState={{ disabled: !online || sendingFile, busy: sendingFile }}
+                  disabled={!online || sendingFile} onPress={sendPhoto} style={[styles.pillBtn, { opacity: !online || sendingFile ? 0.5 : 1 }]} testID="chat-photo">
+                  {sendingFile ? <ActivityIndicator color={c.primary} accessibilityLabel="جارٍ الإرسال" /> : <Icon name="image" color={c.muted} />}
+                </Pressable>
+              ) : null}
+            </View>
             {!text.trim() && me?.photos && VOICE_SUPPORTED && !mode ? (
               <Pressable accessibilityRole="button" accessibilityLabel="تسجيل رسالة صوتية" accessibilityHint="اضغط للبدء، ثم اضغط إرسال" disabled={sendingFile} onPress={startVoice}
                 style={[styles.send, { backgroundColor: c.primary, opacity: sendingFile ? 0.5 : 1 }]} testID="voice-record">
@@ -365,7 +395,7 @@ export default function ChatScreen() {
               </Pressable>
             ) : (
               <Pressable accessibilityRole="button" accessibilityLabel={mode?.kind === 'edit' ? 'حفظ التعديل' : 'إرسال'} accessibilityState={{ disabled: !text.trim() || editing }} disabled={!text.trim() || editing} onPress={send}
-                style={[styles.send, { backgroundColor: text.trim() ? c.primary : c.skeleton }]}>
+                style={[styles.send, { backgroundColor: text.trim() || editing ? c.primary : c.skeleton }]}>
                 {editing ? <ActivityIndicator color={c.onPrimary} /> : <Icon name={mode?.kind === 'edit' ? 'approve' : 'send'} color={text.trim() ? c.onPrimary : c.muted} />}
               </Pressable>
             )}
@@ -396,6 +426,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: space.md, paddingVertical: space.sm, gap: 4 },
   quote: { borderStartWidth: 3, borderRadius: 8, paddingHorizontal: space.sm, paddingVertical: 4 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
+  textRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: space.sm },
   photoOnly: { padding: 0, backgroundColor: 'transparent', overflow: 'hidden', borderRadius: 18 },
   metaOnPhoto: { position: 'absolute', bottom: 8, end: 8, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -4, marginHorizontal: space.sm, zIndex: 1 },
@@ -408,10 +439,15 @@ const styles = StyleSheet.create({
   searchBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, borderBottomWidth: StyleSheet.hairlineWidth },
   modeBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingStart: space.md, paddingEnd: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   modeLine: { width: 3, alignSelf: 'stretch', borderRadius: 2 },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, minHeight: MIN_TOUCH, maxHeight: 140, borderWidth: 1.5, borderRadius: 22, paddingHorizontal: space.md, paddingVertical: 10 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, paddingHorizontal: space.sm, paddingTop: space.sm },
+  pill: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 50, borderRadius: 25, borderWidth: StyleSheet.hairlineWidth, paddingStart: space.md, paddingEnd: 4 },
+  pillBtn: { width: MIN_TOUCH, height: 48, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: 240 },
+  toBottom: { position: 'absolute', bottom: space.md, end: space.md, width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  newBadge: { position: 'absolute', top: -8, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minHeight: 48, maxHeight: 140, paddingVertical: 12 },
   recording: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   recDot: { width: 10, height: 10, borderRadius: 5 },
-  send: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: MIN_TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   headerBtn: { minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
 });
