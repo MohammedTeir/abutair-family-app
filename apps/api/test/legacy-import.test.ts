@@ -61,7 +61,7 @@ describe('legacy import (D51)', () => {
   });
 
   it('recognises the family name however it was typed', () => {
-    for (const n of ['أبو طير', 'ابوطير', 'أبوطير', 'ابو تير', 'أبو تير', 'تبوتير', 'إبو طير', 'أبـو طـير', 'أَبُو طَير']) expect(hasFamilyName(`سارة محمد ${n}`)).toBe(true);
+    for (const n of ['أبو طير', 'ابوطير', 'أبوطير', 'ابو تير', 'أبو تير', 'تبوتير', 'إبو طير', 'أبـو طـير', 'أَبُو طَير', 'الو طير']) expect(hasFamilyName(`سارة محمد ${n}`)).toBe(true);
     for (const n of ['سارة أبو شلبية', 'سارة الطيراوي', 'سارة أبو طه', '']) expect(hasFamilyName(n)).toBe(false);
   });
 

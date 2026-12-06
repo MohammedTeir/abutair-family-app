@@ -12,12 +12,12 @@ const orNull = (v) => (t(v) ? t(v) : null);
 
 /**
  * Does a name carry the family name, however it was typed in the old system? (owner, 2026-12-06)
- * Covers أبو طير, ابوطير, أبوطير, ابو تير, أبوتير and typos such as تبوتير: hamza forms, spaces, tatweel and
- * diacritics are dropped, then the name must hold بوطير or بوتير.
+ * Covers أبو طير, ابوطير, أبوطير, ابو تير, أبوتير and typos such as تبوتير and الو طير (seen once in the old records):
+ * hamza forms, spaces, tatweel and diacritics are dropped, then the name must hold بوطير, بوتير, الوطير or الوتير.
  */
 export function hasFamilyName(name) {
   const n = t(name).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[\s\-_.]+/g, '');
-  return /بو[طت]ير/.test(n);
+  return /بو[طت]ير|الو[طت]ير/.test(n);
 }
 
 /** YYYY-MM-DD with a plausible year, else null. */
