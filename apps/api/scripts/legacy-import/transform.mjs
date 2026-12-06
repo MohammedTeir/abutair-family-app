@@ -20,6 +20,24 @@ export function hasFamilyName(name) {
   return /بو[طت]ير|الو[طت]ير/.test(n);
 }
 
+/**
+ * Writes the family name one way, أبو طير, in place of the many spellings in the old records (owner, 2026-12-06):
+ * ابو طير, ابوطير, أبوطير, ابو تير, تبوطير, الو طير, and أبو طير glued to the word before it. Other words are untouched;
+ * a bare بو only counts at the start of a word, so a name ending in alef before it is never cut.
+ */
+const DI = '[\\u064B-\\u065F\\u0670\\u0640]*'; const SP = '[\\s\\-_.]*';
+const TAIL = `و${DI}${SP}[طت]${DI}${SP}ي${DI}${SP}ر${DI}(?=$|[\\s\\-_.,،])`;
+const FAMILY_RE = new RegExp([
+  `(?<=^|\\s)[اأإآٱت]${DI}${SP}[بل]${DI}${SP}${TAIL}`, // at a word start, with any alef, or ت by typo, and بو or لو
+  `[أإآ]${DI}${SP}ب${DI}${SP}${TAIL}`,                 // glued to the word before it: القادرأبو طير
+  `(?<=[\u0621-\u064A])ا${DI}ب${DI}${SP}${TAIL}`,      // glued, plain alef: شحدةابو طير, احمدابوطير
+  `(?<=^|\\s)ب${DI}${SP}${TAIL}`,                      // بو طير with no alef
+].join('|'), 'g');
+export function canonicalFamilyName(name) {
+  const n = t(name);
+  return n ? n.replace(FAMILY_RE, ' أبو طير ').replace(/\s+/g, ' ').trim() : n;
+}
+
 /** YYYY-MM-DD with a plausible year, else null. */
 export function cleanDate(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t(v));
@@ -102,7 +120,7 @@ const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', p
 export async function transform(src, enc) {
   const encOrNull = async (v) => (t(v) ? enc(t(v)) : null);
   const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [] };
-  const stats = { skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, droppedDates: 0, orphanImagesNotImported: 0 };
+  const stats = { familyNameRewritten: 0, skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, droppedDates: 0, orphanImagesNotImported: 0 };
 
   const female = new Set(src.users.filter((u) => t(u.gender) === 'female').map((u) => u.id));
   const persons = new Map(); // id -> person row (mutable until the end)
@@ -114,7 +132,9 @@ export async function transform(src, enc) {
   const date = (v) => { const d = cleanDate(v); if (!d && t(v)) stats.droppedDates++; return d; };
   const addPerson = async (p, nationalId) => {
     const nid = digits(nationalId);
-    const row = { id: p.id, full_name: t(p.full_name) || 'غير معروف', gender: p.gender, birth_date: p.birth_date ?? null, father_id: null, mother_id: null, is_family_member: p.is_family_member ?? 1, vital_status: p.vital_status ?? 'alive', death_date: p.death_date ?? null, national_id_enc: nid ? await enc(nid) : null, occupation: orNull(p.occupation), branch_name: p.branch_name ?? null };
+    const name = canonicalFamilyName(p.full_name);
+    if (name !== t(p.full_name)) stats.familyNameRewritten++;
+    const row = { id: p.id, full_name: name || 'غير معروف', renamed: name !== t(p.full_name), gender: p.gender, birth_date: p.birth_date ?? null, father_id: null, mother_id: null, is_family_member: p.is_family_member ?? 1, vital_status: p.vital_status ?? 'alive', death_date: p.death_date ?? null, national_id_enc: nid ? await enc(nid) : null, occupation: orNull(p.occupation), branch_name: p.branch_name ?? null };
     persons.set(row.id, row);
     if (nid && !byNationalId.has(nid)) byNationalId.set(nid, row.id);
     return row;
@@ -156,7 +176,7 @@ export async function transform(src, enc) {
       }
     } else if (hasWife && headGender === 'f') {
       // A woman heads the family; the second record is either herself again or an unclear person: kept as a note for the rep.
-      if (digits(f.wife_id) !== digits(f.husband_id)) { stats.femaleHeadSecondRecord++; notes.push(`سجل ثانٍ في النظام القديم باسم: ${t(f.wife_name)}. إن كان زوجها المتوفى فأضفه من صفحتها`); }
+      if (digits(f.wife_id) !== digits(f.husband_id)) { stats.femaleHeadSecondRecord++; notes.push(`سجل ثانٍ في النظام القديم باسم: ${canonicalFamilyName(f.wife_name)}. إن كان زوجها المتوفى فأضفه من صفحتها`); }
     }
 
     const living = livingStatus(f);

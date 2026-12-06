@@ -29,6 +29,9 @@ export function toSql({ rows }, { auditMeta }) {
   // unless someone has edited that person in the app since (their choice wins).
   out.push(...rows.persons.filter((r) => r.id.startsWith('lg-w-') && r.is_family_member === 1).map((r) =>
     `UPDATE persons SET is_family_member = 1 WHERE id = ${lit(r.id)} AND is_family_member = 0 AND NOT EXISTS (SELECT 1 FROM audit_log WHERE action = 'person.update' AND entity_id = ${lit(r.id)});`));
+  // Names imported earlier with another spelling of the family name: write it as أبو طير on a re-run, with the same rule.
+  out.push(...rows.persons.filter((r) => r.renamed).map((r) =>
+    `UPDATE persons SET full_name = ${lit(r.full_name)} WHERE id = ${lit(r.id)} AND full_name <> ${lit(r.full_name)} AND NOT EXISTS (SELECT 1 FROM audit_log WHERE action = 'person.update' AND entity_id = ${lit(r.id)});`));
   out.push(...insert('households', ['id', 'branch_id', 'head_person_id'], rows.households, (r, c) => (c === 'branch_id' ? branchId(r.branch_name) : lit(r[c]))));
   out.push(...insert('houses', ['id', 'household_id', 'mother_person_id'], rows.houses));
   out.push(...insert('household_members', ['person_id', 'household_id', 'house_id', 'relation'], rows.household_members));

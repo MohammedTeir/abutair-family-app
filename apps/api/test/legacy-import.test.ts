@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module
-import { transform, parsePayment, cleanPhone, cleanDate, hasFamilyName } from '../scripts/legacy-import/transform.mjs';
+import { transform, parsePayment, cleanPhone, cleanDate, hasFamilyName, canonicalFamilyName } from '../scripts/legacy-import/transform.mjs';
 // @ts-expect-error plain JS module
 import { toSql, expectedCounts, countSql } from '../scripts/legacy-import/sql.mjs';
 // @ts-expect-error plain JS module
@@ -63,6 +63,28 @@ describe('legacy import (D51)', () => {
   it('recognises the family name however it was typed', () => {
     for (const n of ['أبو طير', 'ابوطير', 'أبوطير', 'ابو تير', 'أبو تير', 'تبوتير', 'إبو طير', 'أبـو طـير', 'أَبُو طَير', 'الو طير']) expect(hasFamilyName(`سارة محمد ${n}`)).toBe(true);
     for (const n of ['سارة أبو شلبية', 'سارة الطيراوي', 'سارة أبو طه', '']) expect(hasFamilyName(n)).toBe(false);
+  });
+
+  it('writes the family name one way', () => {
+    const cases: Record<string, string> = {
+      'سارة ابوطير': 'سارة أبو طير', 'هدى ابو تير': 'هدى أبو طير', 'رنا تبوطير': 'رنا أبو طير', 'ليلى الو طير': 'ليلى أبو طير',
+      'عبد القادرأبو طير': 'عبد القادر أبو طير', 'شحدةابو طير': 'شحدة أبو طير', 'سعاد أبـو طـيـر': 'سعاد أبو طير', 'مريم أَبُو طَير': 'مريم أبو طير',
+      'مصطفا بوطير': 'مصطفا أبو طير', 'محمد ابو طير الصغير': 'محمد أبو طير الصغير',
+      'فاطمة أبو شلبية': 'فاطمة أبو شلبية', 'نور الطيراوي': 'نور الطيراوي', 'محمد أبو طير': 'محمد أبو طير',
+    };
+    for (const [from, to] of Object.entries(cases)) expect(canonicalFamilyName(from)).toBe(to);
+  });
+
+  it('rewrites the spelling of names imported earlier, unless they were edited in the app', async () => {
+    const enc = await makeEnc(env.ID_ENC_KEY);
+    const src = { ...SRC, families: SRC.families.map((f) => (f.id <= 2 ? { ...f, husband_name: 'رب ابوطير' } : f)) };
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'nm1' } }));
+    // As an older import left them: the old spelling. Head 2 was then edited in the app.
+    await env.DB.prepare(`UPDATE persons SET full_name = 'رب ابوطير' WHERE id IN ('lg-h-1', 'lg-h-2')`).run();
+    await env.DB.prepare(`INSERT INTO audit_log (id, actor_id, action, entity, entity_id) VALUES ('a-name-2', NULL, 'person.update', 'person', 'lg-h-2')`).run();
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'nm2' } }));
+    expect(await one(`SELECT full_name FROM persons WHERE id = 'lg-h-1'`)).toEqual({ full_name: 'رب أبو طير' });
+    expect(await one(`SELECT full_name FROM persons WHERE id = 'lg-h-2'`)).toEqual({ full_name: 'رب ابوطير' });
   });
 
   it('marks a wife with the family name as from the family, and corrects an earlier import unless she was edited in the app', async () => {
