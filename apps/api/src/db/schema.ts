@@ -114,6 +114,8 @@ export const users = sqliteTable('users', {
   status: text('status', { enum: ['pending', 'active', 'blocked'] }).notNull().default('pending'),
   /** The login question drawn for this account (D43); kept until a successful login so it cannot be re-rolled. */
   loginQuestion: text('login_question'),
+  /** D59: read receipts, off by default; reciprocal (you see others' only while yours is on). */
+  readReceipts: integer('read_receipts', { mode: 'boolean' }).notNull().default(false),
   createdAt: createdAt(),
   deletedAt: text('deleted_at'),
   // Unique among active accounts only (DESIGN D41): sign-up is not phone-verified, so a pending squatter must not block the real owner.
@@ -169,6 +171,8 @@ export const announcementReactions = sqliteTable('announcement_reactions', {
 export const conversations = sqliteTable('conversations', {
   id: id(), kind: text('kind', { enum: ['channel', 'group', 'direct'] }).notNull(), title: text('title'), directKey: text('direct_key'),
   createdBy: text('created_by'), createdAt: createdAt(),
+  /** D59: one pinned message. */
+  pinnedMessageId: text('pinned_message_id'),
 }, (t) => [uniqueIndex('conv_direct').on(t.directKey)]);
 
 export const conversationMembers = sqliteTable('conversation_members', {
@@ -182,8 +186,18 @@ export const messages = sqliteTable('messages', {
   senderId: text('sender_id').references(() => users.id, { onDelete: 'set null' }), body: text('body').notNull(), clientId: text('client_id').notNull(),
   /** D46: an image message (body may be empty). */
   mediaId: text('media_id'),
+  /** D59: text, image, voice or announcement (a family-wide announcement shown as a card in the family channel). */
+  kind: text('kind').notNull().default('text'),
+  replyToId: text('reply_to_id'), refId: text('ref_id'), durationMs: integer('duration_ms'),
+  /** D59: edits keep the first text for the committee's review of reports. */
+  editedAt: text('edited_at'), originalBody: text('original_body'),
   createdAt: createdAt(), deletedAt: text('deleted_at'),
 }, (t) => [index('msg_conv_created').on(t.conversationId, t.createdAt), uniqueIndex('msg_client').on(t.senderId, t.clientId)]);
+
+export const messageReactions = sqliteTable('message_reactions', {
+  messageId: text('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), emoji: text('emoji').notNull(), createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.messageId, t.userId] })]);
 
 export const blocks = sqliteTable('blocks', {
   blockerId: text('blocker_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

@@ -703,9 +703,9 @@ export const admin = new Hono<AppEnv>()
     if (!canModerate(c.get('actor'))) throw forbidden();
     const status = c.req.query('status') === 'closed' ? 'closed' : 'open';
     const rows = await all<Record<string, string | number | null>>(c.env, `SELECT r.id, r.reason, r.status, r.created_at AS createdAt, r.message_id AS messageId,
-        m.body AS messageBody, m.deleted_at IS NOT NULL AS messageDeleted, COALESCE(m.sender_id, an.author_id, r.user_id, md.uploader_id) AS reportedUserId,
+        m.body AS messageBody, m.original_body AS messageOriginal, m.deleted_at IS NOT NULL AS messageDeleted, COALESCE(m.sender_id, an.author_id, r.user_id, md.uploader_id) AS reportedUserId,
         CASE WHEN md.deleted_at IS NULL THEN r.media_id END AS mediaId, md.kind AS mediaKind,
-        m.media_id AS messageMediaId, r.announcement_id AS announcementId, an.title AS announcementTitle, an.image_key AS announcementImageId,
+        CASE WHEN m.kind = 'voice' THEN NULL ELSE m.media_id END AS messageMediaId, CASE WHEN m.kind = 'voice' THEN m.media_id END AS messageVoiceId, r.announcement_id AS announcementId, an.title AS announcementTitle, an.image_key AS announcementImageId,
         COALESCE(rp.full_name, 'مستخدم') AS reporterName, tp.full_name AS reportedName
       FROM reports r LEFT JOIN messages m ON m.id = r.message_id LEFT JOIN announcements an ON an.id = r.announcement_id LEFT JOIN media md ON md.id = r.media_id
       LEFT JOIN users ru ON ru.id = r.reporter_id LEFT JOIN persons rp ON rp.id = ru.person_id

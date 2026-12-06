@@ -181,14 +181,14 @@ export const auth = new Hono<AppEnv>()
   .get('/me', authed, async (c) => {
     const a = c.get('actor');
     const u = await first<Record<string, string | null>>(c.env,
-      `SELECT u.id, u.phone, u.role, u.status, u.branch_id, u.person_id, hm.household_id, p.full_name, b.name AS branch_name, p.photo_id, p.gender, p.vital_status, p.birth_date,
+      `SELECT u.id, u.phone, u.role, u.status, u.branch_id, u.person_id, hm.household_id, p.full_name, b.name AS branch_name, p.photo_id, p.gender, p.vital_status, p.birth_date, u.read_receipts,
         (SELECT full_name FROM join_requests WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1) AS requested_name,
         (SELECT status FROM join_requests WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1) AS join_status
        FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN household_members hm ON hm.person_id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.id = ?`, a.userId);
     return c.json({ id: u!.id, phone: u!.phone, role: u!.role, status: u!.status, branchId: u!.branch_id, personId: u!.person_id, householdId: u!.household_id, fullName: u!.full_name ?? u!.requested_name, branchName: u!.branch_name, joinStatus: u!.join_status,
       // D46: photos exist once the owner enabled R2; only an adult man with a registry record may add his own.
       photos: !!c.env.MEDIA, photoId: u!.photo_id ?? null,
-      canHavePhoto: u!.gender === 'm' && u!.vital_status === 'alive' && (!u!.birth_date || ageOn(u!.birth_date, today()) >= 18) });
+      canHavePhoto: u!.gender === 'm' && u!.vital_status === 'alive' && (!u!.birth_date || ageOn(u!.birth_date, today()) >= 18), readReceipts: !!u!.read_receipts });
   })
   .post('/join', authed, async (c) => {
     const a = c.get('actor');
@@ -255,9 +255,10 @@ export const auth = new Hono<AppEnv>()
     // D46: their own photo and the photos they sent in chats go too (announcement images stay with the announcement).
     const photos = await mediaIdsWhere(c.env, `uploader_id = ? AND kind IN ('chat','avatar','aid_doc')`, id);
     await c.env.DB.batch([
-      stmt(c.env, `UPDATE messages SET body = '', media_id = NULL, deleted_at = ? WHERE sender_id = ?`, nowIso(), id),
+      stmt(c.env, `UPDATE messages SET body = '', original_body = NULL, media_id = NULL, deleted_at = ? WHERE sender_id = ?`, nowIso(), id),
       stmt(c.env, `UPDATE persons SET photo_id = NULL WHERE id = ? AND photo_id IN (SELECT id FROM media WHERE kind = 'avatar')`, personId),
       stmt(c.env, 'DELETE FROM announcement_reactions WHERE user_id = ?', id),
+      stmt(c.env, 'DELETE FROM message_reactions WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM conversation_members WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM push_tokens WHERE user_id = ?', id),
       stmt(c.env, 'DELETE FROM notifications WHERE user_id = ?', id),

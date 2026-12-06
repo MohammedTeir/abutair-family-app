@@ -3,7 +3,9 @@ import type { OrphanKind, VitalStatus } from './rules';
 
 export type Me = { id: string; phone: string; role: Role; status: 'pending' | 'active' | 'blocked'; branchId: string | null; personId: string | null; householdId: string | null; fullName: string | null; branchName: string | null; joinStatus: 'pending' | 'approved' | 'rejected' | null;
   /** D46: photos are on (R2 enabled); this account's photo; whether it may have one (adult man with a registry record). */
-  photos?: boolean; photoId?: string | null; canHavePhoto?: boolean };
+  photos?: boolean; photoId?: string | null; canHavePhoto?: boolean;
+  /** D59: read receipts on for this account. */
+  readReceipts?: boolean };
 export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
 export type Branch = { id: string; name: string; households: number; isHolding?: boolean };
 export type Announcement = { id: string; kind: 'death' | 'wedding' | 'meeting' | 'alert' | 'general' | 'birth' | 'engagement' | 'graduation'; title: string; body: string; branchId: string | null; branchName: string | null; authorName: string | null; createdAt: string; reactions: { condolence: number; congrats: number }; myReaction: string | null; imageId?: string | null; authorId?: string | null };
@@ -12,7 +14,16 @@ export type House = { id: string; motherId: string | null; motherName: string | 
 export type HouseholdDetail = { id: string; branchId: string; branchName: string; head: PersonCard | null; houses: House[]; others: PersonCard[]; detailLevel: 'full' | 'names' };
 export type HouseholdRow = { id: string; headName: string; members: number; orphans: number | null };
 export type Conversation = { id: string; kind: 'channel' | 'group' | 'direct'; title: string; lastMessage: string | null; lastAt: string | null; unread: number; muted: boolean; photoId?: string | null };
-export type Message = { id: string; conversationId: string; senderId: string; senderName: string; body: string; createdAt: string; clientId: string; mediaId?: string | null; senderPhotoId?: string | null };
+export type MessageKind = 'text' | 'image' | 'voice' | 'announcement';
+export type Reaction = { emoji: string; count: number; mine: boolean };
+/** D59. For voice and announcement messages `body` is a readable fallback for older app versions; `mediaId` is for images only. */
+export type Message = { id: string; conversationId: string; senderId: string; senderName: string; body: string; createdAt: string; clientId: string; mediaId?: string | null; senderPhotoId?: string | null;
+  kind?: MessageKind; voiceId?: string | null; durationMs?: number | null; refId?: string | null; editedAt?: string | null;
+  replyTo?: { id: string; senderName: string; body: string; kind: MessageKind } | null; reactions?: Reaction[] };
+/** D59: what a conversation screen needs besides its messages. readAt: other members' last read time, only when both sides have receipts on (never the family channel). */
+export type ConversationMeta = { id: string; kind: 'channel' | 'group' | 'direct'; title: string; muted: boolean; pinned: Message | null; canPin: boolean; receipts: boolean; readAt: string[] | null };
+/** Live events from the conversation's Durable Object. No per-viewer data: clients refetch what depends on them. */
+export type ChatEvent = { type: 'message'; message: Message } | { type: 'edit'; message: Message } | { type: 'delete'; id: string } | { type: 'reactions'; id: string } | { type: 'pin' } | { type: 'read' };
 export type Census = { scope: 'all' | 'branch'; branches: { id: string; name: string; households: number; people: number; widows: number; orphans: number; unsponsored: number; endingSoon: number }[]; totals: { households: number; people: number; widows: number; orphans: number; unsponsored: number; endingSoon: number } };
 export type OrphanRow = { id: string; fullName: string; age: number; branchName: string; kind: OrphanKind; sponsored: boolean; providerName: string | null };
 export type Sponsorship = { id: string; sponsorId: string; sponsorName: string; sponsorKind: 'person' | 'org'; amountMinor: number; currency: string; frequency: string; startDate: string; endDate: string | null; status: 'active' | 'ended' };
@@ -24,7 +35,9 @@ export type RequestRow = { id: string; type: 'join' | 'change'; kind: string; ti
 export type AuditRow = { id: string; actorName: string; action: string; entity: string; entityId: string | null; createdAt: string };
 export type ReportRow = { id: string; reason: string; status: 'open' | 'closed'; createdAt: string; reporterName: string; messageId: string | null; messageBody: string | null; messageDeleted: boolean; reportedUserId: string | null; reportedName: string | null;
   /** D46: a reported image (chat photo or announcement image) and the announcement it belongs to. */
-  messageMediaId?: string | null; announcementId?: string | null; announcementTitle?: string | null; announcementImageId?: string | null;
+  messageMediaId?: string | null; announcementId?: string | null;
+  /** D59: a reported voice message, and the first text of an edited message. */
+  messageVoiceId?: string | null; messageOriginal?: string | null; announcementTitle?: string | null; announcementImageId?: string | null;
   /** D46: a reported account or memorial photo. */
   mediaId?: string | null; mediaKind?: string | null };
 export type DirectoryRow = { personId: string; fullName: string; branchName: string; householdId: string | null; userId: string | null };

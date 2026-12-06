@@ -5,8 +5,8 @@ import { ApiError, uid, nowIso } from './http';
 import { all, run } from './db';
 import { decryptBytes, encryptBytes } from './crypto';
 
-export type MediaKind = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc' | 'orphan';
-export const MEDIA_LIMIT: Record<MediaKind, number> = { avatar: 400_000, memorial: 400_000, announcement: 900_000, chat: 900_000, aid_doc: 1_600_000, orphan: 400_000 };
+export type MediaKind = 'avatar' | 'memorial' | 'announcement' | 'chat' | 'aid_doc' | 'orphan' | 'voice';
+export const MEDIA_LIMIT: Record<MediaKind, number> = { avatar: 400_000, memorial: 400_000, announcement: 900_000, chat: 900_000, aid_doc: 1_600_000, orphan: 400_000, voice: 1_200_000 };
 export const AID_DOCS_MAX = 3;
 
 export function requirePhotos(env: Env): R2Bucket {
@@ -31,7 +31,7 @@ export async function readCapped(req: Request, max: number): Promise<Uint8Array>
   for (const p of parts) { out.set(p, o); o += p.byteLength; }
   return out;
 }
-const tooBig = (max: number) => new ApiError(413, 'too_large', `الصورة أكبر من ${Math.round(max / 1000)} كيلوبايت`);
+const tooBig = (max: number) => new ApiError(413, 'too_large', `الملف أكبر من ${Math.round(max / 1000)} كيلوبايت`);
 
 /** Keeps only what decoding needs: drops APP1 (EXIF, XMP), APP2–APP13 and APP15 (ICC, IPTC, vendor data) and comments.
  * APP0 (JFIF) and APP14 (Adobe colour transform) stay. Throws on anything that is not a well-formed baseline/progressive JPEG. */
@@ -73,6 +73,25 @@ export async function putMedia(env: Env, req: Request, kind: MediaKind, refId: s
   try {
     await run(env, 'INSERT INTO media (id, kind, ref_id, uploader_id, bytes, encrypted) VALUES (?,?,?,?,?,?)', id, kind, refId, uploaderId, clean.byteLength, encrypted ? 1 : 0);
   } catch (e) { await bucket.delete(id).catch(() => {}); throw e; }
+  return id;
+}
+
+/** D59: a voice message, AAC in an MP4 container (.m4a), as the app records it. Only the container type is checked:
+ * the box header must say `ftyp` with an MP4/M4A brand. 3 minutes at the app's 32 kbit/s is about 0.75 MB; the cap is 1.2 MB. */
+export function checkM4a(src: Uint8Array) {
+  const bad = () => new ApiError(415, 'not_audio', 'الملف ليس تسجيلًا صوتيًا صالحًا');
+  if (src.length < 64) throw bad();
+  const box = String.fromCharCode(...src.subarray(4, 8)); const brand = String.fromCharCode(...src.subarray(8, 12));
+  if (box !== 'ftyp' || !['M4A ', 'mp42', 'isom', 'mp41', 'iso2', 'dash', '3gp4', '3gp5', 'MSNV'].includes(brand)) throw bad();
+}
+export async function putVoice(env: Env, req: Request, refId: string, uploaderId: string): Promise<string> {
+  const bucket = requirePhotos(env);
+  const bytes = await readCapped(req, MEDIA_LIMIT.voice);
+  checkM4a(bytes);
+  const id = uid();
+  await bucket.put(id, bytes, { httpMetadata: { contentType: 'audio/mp4' } });
+  try { await run(env, `INSERT INTO media (id, kind, ref_id, uploader_id, bytes, encrypted) VALUES (?, 'voice', ?, ?, ?, 0)`, id, refId, uploaderId, bytes.byteLength); }
+  catch (e) { await bucket.delete(id).catch(() => {}); throw e; }
   return id;
 }
 

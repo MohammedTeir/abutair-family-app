@@ -22,7 +22,9 @@ async function canRead(env: Env, a: Actor, m: MediaRow): Promise<boolean> {
       const an = await first<{ branch_id: string | null }>(env, 'SELECT branch_id FROM announcements WHERE id = ? AND deleted_at IS NULL', m.ref_id);
       return !!an && (!an.branch_id || an.branch_id === a.branchId || seesAll(a));
     }
-    case 'chat': {
+    case 'chat': case 'voice': {
+      // The high committee reviews a reported photo or voice message even in a chat it is not part of (D59).
+      if (canModerate(a) && (await first(env, 'SELECT 1 FROM reports WHERE message_id = ?', m.ref_id))) return true;
       const msg = await first<{ conversation_id: string }>(env, 'SELECT conversation_id FROM messages WHERE id = ? AND deleted_at IS NULL', m.ref_id);
       if (!msg || !(await isMember(env, msg.conversation_id, a.userId))) return false;
       // Blocked senders stay hidden, as their text does.
@@ -67,7 +69,7 @@ export const media = new Hono<AppEnv>()
     if (m.kind === 'aid_doc' && m.uploader_id !== a.userId) await audit(c.env, a.userId, 'aid_doc.view', 'aid_request', m.ref_id, { mediaId: m.id });
     if (m.kind === 'orphan') await audit(c.env, a.userId, 'orphan.photo.view', 'person', m.ref_id, { mediaId: m.id });
     return new Response(bytes, { headers: {
-      'content-type': 'image/jpeg',
+      'content-type': m.kind === 'voice' ? 'audio/mp4' : 'image/jpeg',
       // Ids are never reused, so a photo can be cached for good; documents are never kept on the phone.
       'cache-control': m.kind === 'aid_doc' || m.kind === 'orphan' ? 'no-store' : 'private, max-age=31536000, immutable',
     } });
@@ -159,7 +161,7 @@ export const media = new Hono<AppEnv>()
     if (!m) throw notFound('الصورة غير موجودة');
     if (m.kind === 'avatar' || m.kind === 'memorial') await run(c.env, 'UPDATE persons SET photo_id = NULL WHERE photo_id = ?', m.id);
     if (m.kind === 'announcement') await run(c.env, 'UPDATE announcements SET image_key = NULL WHERE image_key = ?', m.id);
-    if (m.kind === 'chat') await run(c.env, `UPDATE messages SET media_id = NULL, deleted_at = CASE WHEN body = '' THEN ? ELSE deleted_at END WHERE media_id = ?`, new Date().toISOString(), m.id);
+    if (m.kind === 'chat' || m.kind === 'voice') await run(c.env, `UPDATE messages SET media_id = NULL, deleted_at = CASE WHEN body = '' THEN ? ELSE deleted_at END WHERE media_id = ?`, new Date().toISOString(), m.id);
     await removeMedia(c.env, [m.id]);
     await audit(c.env, a.userId, 'media.remove', m.kind, m.ref_id, { mediaId: m.id });
     return c.json({ ok: true });
