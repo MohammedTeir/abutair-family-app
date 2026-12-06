@@ -206,6 +206,15 @@ describe('completeness, needs bands, export columns, family file, occupation', (
     expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { occupation: 'معلم' } })).status).toBe(200);
     expect((await api('/persons/p-f2', { token: hc.token })).json.occupation).toBe('معلم');
   });
+  it('D71: a person\'s notes reach only those who edit the person', async () => {
+    const hc = await makeUser('high_committee');
+    expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { notes: 'صلته بالأسرة في النظام القديم: جدة' } })).status).toBe(200);
+    expect((await api('/persons/p-f2', { token: hc.token })).json.notes).toBe('صلته بالأسرة في النظام القديم: جدة');
+    const head = await makeUser('head', { personId: 'p-f2' }); // sees his own household in full, but does not edit the registry
+    const seen = await api('/persons/p-f2', { token: head.token });
+    expect(seen.json.detailLevel).toBe('full');
+    expect(seen.json.notes).toBeUndefined();
+  });
   it('corrects whether a person is from the family', async () => {
     const hc = await makeUser('high_committee');
     expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { isFamilyMember: false } })).status).toBe(200);

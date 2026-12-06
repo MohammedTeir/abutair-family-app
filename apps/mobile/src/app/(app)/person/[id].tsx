@@ -21,7 +21,7 @@ import { useMe, toActor } from '@/hooks/use-me';
 import { useTheme } from '@/hooks/use-theme';
 import { space } from '@/theme';
 
-type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; occupation?: string | null; photoId?: string | null; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
+type Full = PersonCard & { detailLevel: 'full'; branchName: string | null; branchId: string | null; householdId: string | null; fatherId: string | null; fatherName: string | null; motherId: string | null; motherName: string | null; hasNationalId: boolean; occupation?: string | null; photoId?: string | null; notes?: string | null; marriages: { id: string; status: string; spouseName: string; spouseId: string; startDate: string | null }[]; achievements?: Achievements };
 type Names = { detailLevel: 'names'; id: string; fullName: string; branchName: string | null; householdId: string | null; photoId?: string | null };
 const MSTATUS: Record<string, string> = { active: 'قائم', divorced: 'منفصل (طلاق)', widowed: 'انتهى بالوفاة' };
 
@@ -71,6 +71,13 @@ export default function PersonScreen() {
                 {f.achievements.quranHafiz ? <Text>حافظ للقرآن الكريم</Text> : null}
                 {f.achievements.educationLevel ? <Text>{EDUCATION[f.achievements.educationLevel]}{f.achievements.major ? ` · ${f.achievements.major}` : ''}</Text> : null}
                 {f.achievements.tawjihiYear ? <Text>التوجيهي {f.achievements.tawjihiYear}{f.achievements.tawjihiAvg != null ? ` · المعدل ${f.achievements.tawjihiAvg}` : ''}</Text> : null}
+              </Card>
+            ) : null}
+            {canEdit && f.notes ? (
+              <Card style={{ gap: space.xs }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="edit" color={c.muted} /><Text variant="heading">ملاحظات</Text></View>
+                <Text color="muted" selectable>{f.notes}</Text>
+                <Text variant="caption" color="muted">يراها المندوب واللجنة فقط</Text>
               </Card>
             ) : null}
             <ListRow icon="tree" title="شجرة العائلة" subtitle="الآباء والأبناء والإخوة" onPress={() => router.push(`/tree/${f.id}`)} />

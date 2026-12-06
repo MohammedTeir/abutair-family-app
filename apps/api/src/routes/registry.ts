@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { canSeeHouseholdDetails, canReadNationalId, changeRequestSchema, isAdminRole, type HouseholdDetail, type PersonCard } from '@abutair/shared';
+import { canSeeHouseholdDetails, canReadNationalId, canEditRegistry, changeRequestSchema, isAdminRole, type HouseholdDetail, type PersonCard } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid } from '../lib/http';
 import { all, first, run, audit } from '../lib/db';
@@ -75,8 +75,10 @@ export const registry = new Hono<AppEnv>()
     const full = r.branch_id ? canSeeHouseholdDetails(a, r.branch_id, r.household_id ?? undefined) : isAdminRole(a.role);
     if (!full) return c.json({ id: r.id, fullName: r.full_name, branchName: r.branch_name, householdId: r.household_id, photoId: (await first<{ photo_id: string | null }>(c.env, 'SELECT photo_id FROM persons WHERE id = ?', id))?.photo_id ?? null, detailLevel: 'names' });
     const side = await loadSideFacts(c.env, [id]);
-    const ach = await first<{ education_level: string | null; major: string | null; quran_hafiz: number; tawjihi_year: number | null; tawjihi_avg_x10: number | null; occupation: string | null; photo_id: string | null }>(c.env,
-      'SELECT education_level, major, quran_hafiz, tawjihi_year, tawjihi_avg_x10, occupation, photo_id FROM persons WHERE id = ?', id);
+    const ach = await first<{ education_level: string | null; major: string | null; quran_hafiz: number; tawjihi_year: number | null; tawjihi_avg_x10: number | null; occupation: string | null; photo_id: string | null; notes: string | null }>(c.env,
+      'SELECT education_level, major, quran_hafiz, tawjihi_year, tawjihi_avg_x10, occupation, photo_id, notes FROM persons WHERE id = ?', id);
+    // D71: the person's notes (from the old system's relation, or written by the committee) go only to those who edit them.
+    const editor = a.role === 'high_committee' || (!!r.branch_id && canEditRegistry(a, r.branch_id));
     const achievements = { educationLevel: ach?.education_level ?? null, major: ach?.major ?? null, quranHafiz: !!ach?.quran_hafiz, tawjihiYear: ach?.tawjihi_year ?? null, tawjihiAvg: ach?.tawjihi_avg_x10 != null ? ach.tawjihi_avg_x10 / 10 : null };
     const parents = await first<{ father_name: string | null; mother_name: string | null; father_id: string | null; mother_id: string | null; has_id: number }>(c.env,
       `SELECT p.father_id, p.mother_id, f.full_name AS father_name, m.full_name AS mother_name, p.national_id_enc IS NOT NULL AS has_id FROM persons p LEFT JOIN persons f ON f.id = p.father_id LEFT JOIN persons m ON m.id = p.mother_id WHERE p.id = ?`, id);
@@ -84,7 +86,7 @@ export const registry = new Hono<AppEnv>()
       CASE WHEN mr.husband_id = ? THEN mr.wife_id ELSE mr.husband_id END AS spouseId FROM marriages mr JOIN persons hu ON hu.id = mr.husband_id JOIN persons w ON w.id = mr.wife_id WHERE mr.husband_id = ? OR mr.wife_id = ? ORDER BY mr.start_date`, id, id, id, id);
     return c.json({ ...toCard(r, side, today(), maxAge(c.env), true), branchName: r.branch_name, householdId: r.household_id, branchId: r.branch_id,
       fatherId: parents?.father_id, fatherName: parents?.father_name, motherId: parents?.mother_id, motherName: parents?.mother_name,
-      hasNationalId: !!parents?.has_id && canReadNationalId(a), marriages, achievements, occupation: ach?.occupation ?? null, photoId: ach?.photo_id ?? null, detailLevel: 'full' });
+      hasNationalId: !!parents?.has_id && canReadNationalId(a), marriages, achievements, occupation: ach?.occupation ?? null, photoId: ach?.photo_id ?? null, ...(editor ? { notes: ach?.notes ?? null } : {}), detailLevel: 'full' });
   })
   .get('/persons/:id/national-id', async (c) => {
     const a = c.get('actor');
