@@ -2,7 +2,7 @@
 // microphone permission is asked on the first tap only. Playback: the file is downloaded once with the session token into
 // the app's cache, then played from there, so a message heard once replays without data.
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { AudioQuality, IOSOutputFormat, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, type AudioPlayer, type RecordingOptions } from 'expo-audio';
 import { Directory, File, Paths } from 'expo-file-system';
 import { VOICE_MAX_SECONDS } from '@abutair/shared';
@@ -29,6 +29,9 @@ export function useVoiceRecorder() {
   const recorder = useAudioRecorder(RECORDING);
   const state = useAudioRecorderState(recorder, 250);
   const [denied, setDenied] = useState(false);
+  // "active" lasts from start until send or cancel: at the 3-minute limit the recorder stops by itself, and the clip stays ready to send.
+  const [active, setActive] = useState(false); const activeRef = useRef(false);
+  const mark = (on: boolean) => { activeRef.current = on; setActive(on); };
   const start = async (): Promise<boolean> => {
     const p = await requestRecordingPermissionsAsync();
     if (!p.granted) { setDenied(true); return false; }
@@ -36,20 +39,30 @@ export function useVoiceRecorder() {
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record({ forDuration: VOICE_MAX_SECONDS });
+    mark(true);
     return true;
   };
   const stop = async (): Promise<{ uri: string; durationMs: number } | null> => {
-    const ms = Math.round((recorder.getStatus().durationMillis ?? state.durationMillis ?? 0));
-    await recorder.stop();
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    const ms = Math.min(VOICE_MAX_SECONDS * 1000, Math.round(recorder.getStatus().durationMillis ?? state.durationMillis ?? 0));
+    await recorder.stop().catch(() => {});
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+    mark(false);
     return recorder.uri ? { uri: recorder.uri, durationMs: ms } : null;
   };
   const cancel = async () => {
+    mark(false);
     await recorder.stop().catch(() => {});
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     if (recorder.uri) { try { new File(recorder.uri).delete(); } catch { /* cache */ } }
   };
-  return { recording: state.isRecording, seconds: (state.durationMillis ?? 0) / 1000, denied, start, stop, cancel };
+  // The microphone never stays on behind the person's back: leaving the chat or the app discards the recording.
+  const cancelRef = useRef(cancel); useEffect(() => { cancelRef.current = cancel; });
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s !== 'active' && activeRef.current) cancelRef.current(); });
+    return () => { sub.remove(); if (activeRef.current) cancelRef.current(); };
+  }, []);
+  const seconds = Math.min(VOICE_MAX_SECONDS, (state.durationMillis ?? 0) / 1000);
+  return { recording: active, atLimit: active && !state.isRecording && seconds > 1, seconds, denied, start, stop, cancel };
 }
 
 /** Only one voice message plays at a time. */

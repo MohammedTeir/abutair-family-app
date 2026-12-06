@@ -247,7 +247,7 @@ export default function ChatScreen() {
       <Stack.Screen options={{ title: meta?.title || conv?.title || 'محادثة', headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
           <Pressable accessibilityRole="button" accessibilityLabel={searching ? 'إغلاق البحث' : 'البحث في المحادثة'} onPress={() => { setSearching((s) => !s); setQuery(''); }} hitSlop={8} style={styles.headerBtn}>
-            <Icon name={searching ? 'reject' : 'search'} color={c.primary} />
+            <Icon name={searching ? 'close' : 'search'} color={c.primary} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={(meta?.muted ?? conv?.muted) ? 'إلغاء كتم المحادثة' : 'كتم المحادثة'} onPress={mute} hitSlop={8} style={styles.headerBtn}>
             <Icon name={(meta?.muted ?? conv?.muted) ? 'bell' : 'mute'} color={c.primary} />
@@ -308,7 +308,7 @@ export default function ChatScreen() {
             <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{mode.kind === 'reply' ? `رد على ${mode.msg.senderId === me?.id ? 'نفسك' : mode.msg.senderName}` : 'تعديل الرسالة'}</Text>
             <Text variant="caption" color="muted" numberOfLines={1}>{preview(mode.msg as Message)}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={mode.kind === 'reply' ? 'إلغاء الرد' : 'إلغاء التعديل'} onPress={cancelMode} hitSlop={8} style={styles.headerBtn}><Icon name="reject" size={20} color={c.muted} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={mode.kind === 'reply' ? 'إلغاء الرد' : 'إلغاء التعديل'} onPress={cancelMode} hitSlop={8} style={styles.headerBtn}><Icon name="close" size={20} color={c.muted} /></Pressable>
         </View>
       ) : null}
       <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.surface, borderTopColor: mode ? 'transparent' : c.hairline }]}>
@@ -318,7 +318,7 @@ export default function ChatScreen() {
             <View style={[styles.input, styles.recording, { borderColor: c.danger, backgroundColor: c.bg }]} accessibilityLiveRegion="polite">
               <View style={[styles.recDot, { backgroundColor: c.danger }]} />
               <Text style={{ color: c.danger, fontFamily: font.medium }}>{clock(voice.seconds)}</Text>
-              <Text variant="caption" color="muted" style={{ flex: 1 }}>جارٍ التسجيل… الحد 3 دقائق</Text>
+              <Text variant="caption" color="muted" style={{ flex: 1 }}>{voice.atLimit ? 'بلغت 3 دقائق، اضغط إرسال' : 'جارٍ التسجيل… الحد 3 دقائق'}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="إرسال الرسالة الصوتية" onPress={sendVoice} style={[styles.send, { backgroundColor: c.primary }]} testID="voice-send"><Icon name="send" color={c.onPrimary} /></Pressable>
           </>

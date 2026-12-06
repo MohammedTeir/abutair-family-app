@@ -79,6 +79,7 @@ export const icons={
   stop:      {ar:'إيقاف', ctx:'محادثة', d:`<rect x="5.5" y="5.5" width="13" height="13" rx="2.5" data-fill/>`},
   pin:       {ar:'تثبيت', ctx:'محادثة — دبوس', d:`<path d="M9 3.5h6l-1 5.5 3.5 3.5h-11L10 9z" data-fill/><path d="M12 12.5V21"/>`},
   reply:     {ar:'رد', ctx:'محادثة — يُعكس في RTL', d:`<path d="M9.5 6L4 11.5 9.5 17"/><path d="M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v1"/>`},
+  close:     {ar:'إغلاق', ctx:'زر — إغلاق أو إلغاء', d:`<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`},
   copy:      {ar:'نسخ', ctx:'محادثة', d:`<rect x="8.5" y="8.5" width="11.5" height="12" rx="2" data-fill/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h2.5"/>`},
   smile:     {ar:'تفاعل', ctx:'محادثة', d:`<circle cx="12" cy="12" r="8.5" data-fill/><path d="M8.6 14.2a4.4 4.4 0 0 0 6.8 0"/>${dot(9.2,9.8,1)}${dot(14.8,9.8,1)}`},
   check:     {ar:'أُرسلت', ctx:'محادثة — علامة', d:`<path d="M5 12.5l4.2 4.2L19 7"/>`},
