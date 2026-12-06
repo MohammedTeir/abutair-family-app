@@ -119,6 +119,8 @@ const SOCIAL = {
   widowed: 'widowed', 'ارمل/ة': 'widowed', divorced: 'divorced', 'مطلقه': 'divorced', 'مطلق': 'divorced',
 };
 /** The old damage choices (family-data.tsx) to household_profile.war_damage. */
+/** Arabic names of the old damage choices, for any note that mentions one. */
+const DAMAGE_LABEL = { total_destruction_uninhabitable: 'هدم كلي غير قابل للسكن', partial_destruction_habitable: 'هدم جزئي قابل للسكن', minor_damage: 'أضرار بسيطة', custom: 'أخرى' };
 export const DAMAGE = { total_destruction_uninhabitable: 'total', partial_destruction_habitable: 'partial', minor_damage: 'minor' };
 /** The old member relations other than son and daughter (member-form.tsx), kept as a note on the person. */
 const RELATION_LABEL = { mother: 'أم', father: 'أب', brother: 'أخ', sister: 'أخت', grandfather: 'جد', grandmother: 'جدة', uncle: 'عم', aunt: 'عمة', other: 'أخرى' };
@@ -130,7 +132,7 @@ const SOCIAL_LABEL = { abandoned: 'متروكة', single: 'غير متزوج', p
  */
 export async function transform(src, enc) {
   const encOrNull = async (v) => (t(v) ? enc(t(v)) : null);
-  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [], fills: [] };
+  const out = { branches: [], household_status: [], persons: [], households: [], houses: [], household_members: [], marriages: [], person_health: [], household_profile: [], orphan_care: [], orphan_file: [], fills: [], noteFixes: [] };
   // Values that also fill an empty column of a row imported earlier, so the final run completes it (never overwrites).
   const fill = (table, key, id, col, value) => { if (value !== null && value !== undefined && value !== '') out.fills.push({ table, key, id, col, value }); };
   const stats = { familyNameRewritten: 0, skippedDuplicateMembers: 0, linkedSonsWhoHeadFamilies: 0, linkedDaughtersWhoAreWives: 0, duplicateMemberIds: 0, genderConflicts: 0, createdOrphanFathers: 0, orphanFatherConflicts: 0, duplicateOrphanIds: 0, femaleHeadSecondRecord: 0, droppedDates: 0, orphanImagesNotImported: 0 };
@@ -172,7 +174,11 @@ export async function transform(src, enc) {
     if (social && !(social in SOCIAL)) notes.push(`الحالة الاجتماعية في النظام القديم: ${SOCIAL_LABEL[social] ?? social}`);
     if (social === 'polygamous') notes.push('متعدد الزوجات في النظام القديم: سُجلت زوجة واحدة، أضف الباقيات وحدد أم كل ابن');
     const damage = DAMAGE[t(f.war_damage_description)] ?? null;
-    if (f.war_damage_2023 && !damage) notes.push(`متضرر من الحرب في النظام القديم${orNull(f.war_damage_description) ? `: ${t(f.war_damage_description)}` : ''}. حدد درجة الضرر`);
+    const code = t(f.war_damage_description);
+    if (f.war_damage_2023 && !damage) notes.push(`متضرر من الحرب في النظام القديم${code ? `: ${DAMAGE_LABEL[code] ?? code}` : ''}. حدد درجة الضرر`);
+    // An earlier import wrote the damage as an English code in a note (owner report 2026-12-06): now the damage has its own
+    // field, so the final run takes that note out of rows imported before.
+    if (code && damage) out.noteFixes.push({ household_id: hh, text: `متضرر من الحرب في النظام القديم: ${code}. حدد درجة الضرر` });
     fill('household_profile', 'household_id', hh, 'war_damage', damage);
     if (f.is_abroad) notes.push('مغترب في النظام القديم: حدد البلد');
 

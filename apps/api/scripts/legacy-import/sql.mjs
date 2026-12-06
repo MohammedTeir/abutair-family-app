@@ -43,6 +43,8 @@ export function toSql({ rows }, { auditMeta }) {
   out.push(...insert('orphan_file', ['person_id', 'pay_method', 'pay_institution', 'account_enc', 'account_holder', 'guardian_phone', 'guardian_phone2', 'guardian_national_id_enc', 'address_current_enc', 'address_origin_enc', 'needs_review'], rows.orphan_file));
   // Fill empty columns of rows imported earlier (see `fill` in transform.mjs). Only identifiers from the code go in as names.
   out.push(...(rows.fills ?? []).map((f) => `UPDATE ${f.table} SET ${f.col} = ${lit(f.value)} WHERE ${f.key} = ${lit(f.id)} AND (${f.col} IS NULL OR ${f.col} = '' OR ${f.col} = 0);`));
+  // Take out notes an earlier import wrote and this one no longer needs (the line and its line break).
+  out.push(...(rows.noteFixes ?? []).map((n) => `UPDATE household_profile SET admin_notes = NULLIF(TRIM(REPLACE(REPLACE(admin_notes, ${lit(n.text)} || char(10), ''), ${lit(n.text)}, ''), char(10)), '') WHERE household_id = ${lit(n.household_id)} AND instr(admin_notes, ${lit(n.text)}) > 0;`));
   out.push(`INSERT OR IGNORE INTO audit_log (id, actor_id, action, entity, entity_id, meta) VALUES (${lit(`lg-import-${auditMeta.runId}`)}, NULL, 'legacy.import', 'system', NULL, ${lit(JSON.stringify(auditMeta))});`);
   return out.join('\n') + '\n';
 }

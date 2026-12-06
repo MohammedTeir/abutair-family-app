@@ -195,6 +195,14 @@ describe('legacy import (D51)', () => {
     ]);
     await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap2' } }));
     await check();
+    // The note an earlier import wrote with the English damage code is taken out; other lines stay.
+    const old = 'متضرر من الحرب في النظام القديم: total_destruction_uninhabitable. حدد درجة الضرر';
+    await env.DB.prepare(`UPDATE household_profile SET admin_notes = ? WHERE household_id = 'lg-hh-50'`).bind(`ملاحظة من اللجنة\n${old}`).run();
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap2b' } }));
+    expect(await one(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-50'`)).toEqual({ admin_notes: 'ملاحظة من اللجنة' });
+    await env.DB.prepare(`UPDATE household_profile SET admin_notes = ? WHERE household_id = 'lg-hh-50'`).bind(old).run();
+    await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap2c' } }));
+    expect(await one(`SELECT admin_notes FROM household_profile WHERE household_id = 'lg-hh-50'`)).toEqual({ admin_notes: null });
     // A value set in the app is never overwritten.
     await env.DB.prepare(`UPDATE household_profile SET war_damage = 'partial' WHERE household_id = 'lg-hh-50'`).run();
     await runSql(toSql(await transform(src, enc), { auditMeta: { runId: 'gap3' } }));
