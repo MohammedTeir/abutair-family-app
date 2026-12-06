@@ -74,10 +74,10 @@ export function SkeletonList({ count = 4, label = 'جارٍ التحميل' }: {
   );
 }
 
-export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: { label: string; onPress: () => void } }) {
+export function EmptyState({ icon, title, body, action, compact }: { icon: IconName; title: string; body?: string; action?: { label: string; onPress: () => void }; compact?: boolean }) {
   const { c } = useTheme();
   return (
-    <View style={styles.state} accessible={!action} accessibilityLabel={`${title}. ${body ?? ''}`}>
+    <View style={[styles.state, compact && { padding: space.lg, gap: space.sm }]} accessible={!action} accessibilityLabel={`${title}. ${body ?? ''}`}>
       <Icon name={icon} size={48} color={c.muted} />
       <Text variant="heading" align="center">{title}</Text>
       {body ? <Text color="muted" align="center">{body}</Text> : null}
@@ -118,13 +118,30 @@ export function ListRow({ title, subtitle, onPress, icon, right, badges, label, 
     </Pressable>
   );
 }
-export function StatTile({ value, label, tone, onPress }: { value: number | string; label: string; tone?: 'accent' | 'warning'; onPress?: () => void }) {
+export function StatTile({ value, label, tone, onPress, icon }: { value: number | string; label: string; tone?: 'accent' | 'warning'; onPress?: () => void; icon?: IconName }) {
   const { c } = useTheme();
   return (
     <Card onPress={onPress} label={`${label}: ${value}`} style={[styles.stat, tone && { borderColor: c[tone], borderWidth: 1.5 }]}>
-      <Text variant="display" style={tone ? { color: c[tone] } : value === 0 ? { color: c.muted } : undefined}>{value}</Text>
-      <Text variant="label" color="muted">{label}</Text>
+      <View style={styles.statTop}>
+        <Text variant="display" style={tone ? { color: c[tone] } : value === 0 ? { color: c.muted } : undefined}>{value}</Text>
+        {icon ? <View style={[styles.statIcon, { backgroundColor: tone ? c.bg : c.primaryContainer }]}><Icon name={icon} size={20} color={tone ? c[tone] : c.onPrimaryContainer} /></View> : null}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        <Text variant="label" color="muted" style={{ flexShrink: 1 }}>{label}</Text>
+        {onPress ? <Icon name="back" size={14} color={c.muted} /> : null}
+      </View>
     </Card>
+  );
+}
+/** A label and its value on one line (person and file details). Group several in a Card with gap 0. */
+export function InfoRow({ icon, label, value, last }: { icon?: IconName; label: string; value: ReactNode; last?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View style={[styles.info, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.hairline }]} accessible accessibilityLabel={typeof value === 'string' ? `${label}: ${value}` : undefined}>
+      {icon ? <Icon name={icon} size={18} color={c.muted} /> : null}
+      <Text variant="label" color="muted" style={{ minWidth: 92 }}>{label}</Text>
+      {typeof value === 'string' ? <Text style={{ flex: 1 }}>{value}</Text> : <View style={{ flex: 1 }}>{value}</View>}
+    </View>
   );
 }
 export function SectionTitle({ children, action }: { children: string; action?: ReactNode }) {
@@ -157,6 +174,9 @@ const styles = StyleSheet.create({
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs },
   stat: { flex: 1, minWidth: 140, gap: 2 },
+  statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  statIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  info: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: MIN_TOUCH, paddingVertical: space.sm },
   section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.lg, marginBottom: space.sm },
   notice: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.input, padding: space.md },
 });

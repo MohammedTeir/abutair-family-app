@@ -51,6 +51,7 @@ export default function Home() {
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.md }}>
+      {me?.fullName ? <Welcome name={me.fullName} branch={me.branchName} /> : null}
       <View style={{ marginHorizontal: -space.lg }}><ChipRow>{FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={kind === f.key} onPress={() => setKind(f.key)} />)}</ChipRow></View>
       {isAdmin ? (
         <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -88,7 +89,7 @@ export default function Home() {
             ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
             onRefresh={() => q.refetch()} refreshing={q.isRefetching && !q.isFetchingNextPage}
             onEndReached={() => q.hasNextPage && q.fetchNextPage()}
-            ListEmptyComponent={<EmptyState icon="announce" title="لا توجد إعلانات بعد" body={kind ? 'لا إعلانات من هذا النوع.' : 'ستظهر هنا إعلانات العائلة عند نشرها.'} />}
+            ListEmptyComponent={<EmptyState compact icon="announce" title="لا توجد إعلانات بعد" body={kind ? 'لا إعلانات من هذا النوع.' : 'ستظهر هنا إعلانات العائلة عند نشرها.'} />}
             renderItem={({ item }) => <AnnouncementCard a={item} />}
             style={{ width: '100%', maxWidth, alignSelf: 'center' }}
           />
@@ -98,6 +99,26 @@ export default function Home() {
           <Icon name="add" color={c.onPrimary} /><Text variant="label" style={{ color: c.onPrimary }}>إعلان جديد</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/** Greeting at the top of the home page: time of day, first name, branch and today's date. */
+function Welcome({ name, branch }: { name: string; branch: string | null }) {
+  const { c: t, dark } = useTheme();
+  // Night: the calmer container colour; a bright green block would glare.
+  const c = { ...t, primary: dark ? t.primaryContainer : t.primary, onPrimary: dark ? t.onPrimaryContainer : t.onPrimary };
+  const now = new Date();
+  const greeting = now.getHours() < 12 ? 'صباح الخير' : 'مساء الخير';
+  let date = '';
+  try { date = now.toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); } catch { /* no Intl: the date is left out */ }
+  return (
+    <View style={[styles.hero, { backgroundColor: c.primary }]} accessible accessibilityLabel={`${greeting} يا ${name.split(/\s+/)[0]}${branch ? `، ${branch}` : ''}`}>
+      <View pointerEvents="none" style={[styles.heroRing, { borderColor: c.onPrimary, width: 180, height: 180, top: -70, left: -50 }]} />
+      <View pointerEvents="none" style={[styles.heroRing, { borderColor: c.onPrimary, width: 110, height: 110, bottom: -50, left: 70 }]} />
+      <Text variant="label" style={{ color: c.onPrimary, opacity: 0.85 }}>{greeting}</Text>
+      <Text variant="title" style={{ color: c.onPrimary }} numberOfLines={1}>أهلًا يا {name.split(/\s+/)[0]}</Text>
+      <Text variant="caption" style={{ color: c.onPrimary, opacity: 0.85 }} numberOfLines={1}>{[branch, date].filter(Boolean).join(' · ')}</Text>
     </View>
   );
 }
@@ -128,6 +149,8 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
   );
 }
 const styles = StyleSheet.create({
+  hero: { borderRadius: 20, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 0, overflow: 'hidden' },
+  heroRing: { position: 'absolute', borderWidth: 24, borderRadius: 999, opacity: 0.07 },
   dot: { position: 'absolute', top: 4, end: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   fab: { position: 'absolute', left: space.lg, bottom: space.lg, minHeight: 56, borderRadius: 16, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   kind: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, alignSelf: 'flex-start' },

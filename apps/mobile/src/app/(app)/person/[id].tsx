@@ -7,7 +7,7 @@ import { ageOn, canReadHealth, isOrphan } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { Button } from '@/components/button';
-import { Avatar, Card, ErrorState, Notice, SkeletonList, SectionTitle, ListRow } from '@/components/ui';
+import { Avatar, Card, ErrorState, Notice, SkeletonList, SectionTitle, ListRow, InfoRow } from '@/components/ui';
 import { pickImage, uploadImage } from '@/lib/media';
 import { Icon } from '@/components/icon';
 import { PersonBadges } from '@/screens/household-view';
@@ -56,12 +56,14 @@ export default function PersonScreen() {
             <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>{f.fullName}</Text>
             <View style={{ alignItems: 'center' }}><PersonBadges p={f} /></View>
             {canEdit && me?.photos && f.gender === 'm' && f.vitalStatus !== 'alive' ? <MemorialPhoto id={f.id} has={!!f.photoId} /> : null}
-            <Card style={{ gap: space.xs }}>
-              <Text>الفرع: {f.branchName ?? '—'}</Text>
-              {f.relation ? <Text>الصلة: {RELATION[f.relation]}</Text> : null}
-              <Text>تاريخ الميلاد: {f.birthDate ? formatDate(f.birthDate) : 'غير مسجل'}</Text>
-              {f.occupation ? <Text>المهنة: {f.occupation}</Text> : null}
-              {f.vitalStatus !== 'alive' ? <Text>تاريخ الوفاة: {f.deathDate ? formatDate(f.deathDate) : 'غير مسجل'}</Text> : null}
+            <Card style={{ gap: 0, paddingVertical: space.xs }}>
+              {[
+                { icon: 'branch' as const, label: 'الفرع', value: f.branchName ?? '—' },
+                f.relation ? { icon: 'household' as const, label: 'الصلة', value: RELATION[f.relation] } : null,
+                { icon: 'calendar' as const, label: 'تاريخ الميلاد', value: f.birthDate ? formatDate(f.birthDate) : 'غير مسجل' },
+                f.occupation ? { icon: 'idcard' as const, label: 'المهنة', value: f.occupation } : null,
+                f.vitalStatus !== 'alive' ? { icon: (f.vitalStatus === 'martyr' ? 'martyr' : 'deceased') as 'martyr' | 'deceased', label: 'تاريخ الوفاة', value: f.deathDate ? formatDate(f.deathDate) : 'غير مسجل' } : null,
+              ].filter((r) => r !== null).map((r, i, all) => <InfoRow key={r.label} icon={r.icon} label={r.label} value={r.value} last={i === all.length - 1} />)}
             </Card>
             {f.achievements && (f.achievements.quranHafiz || f.achievements.educationLevel || f.achievements.tawjihiYear) ? (
               <Card style={{ gap: space.xs }}>

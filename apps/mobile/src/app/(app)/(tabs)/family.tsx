@@ -29,12 +29,12 @@ export default function Family() {
             <View accessibilityLabel="أرقام العائلة" style={{ gap: space.sm }}>
               <SectionTitle>أرقام العائلة</SectionTitle>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                <StatTile value={stats.data.members} label="فرد من العائلة" />
-                <StatTile value={stats.data.households} label="أسرة" />
-                <StatTile value={stats.data.branches} label="فرع" />
-                <StatTile value={stats.data.inLaws} label="من الأنساب" />
-                <StatTile value={stats.data.martyrs} label="شهيد" onPress={() => router.push('/memorial')} />
-                <StatTile value={stats.data.hafiz} label="حافظ للقرآن" onPress={() => router.push('/pride')} />
+                <StatTile value={stats.data.members} label="فرد من العائلة" icon="family" />
+                <StatTile value={stats.data.households} label="أسرة" icon="household" />
+                <StatTile value={stats.data.branches} label="فرع" icon="branch" />
+                <StatTile value={stats.data.inLaws} label="من الأنساب" icon="wedding" />
+                <StatTile value={stats.data.martyrs} label="شهيد" icon="martyr" onPress={() => router.push('/memorial')} />
+                <StatTile value={stats.data.hafiz} label="حافظ للقرآن" icon="quran" onPress={() => router.push('/pride')} />
               </View>
               <Text variant="caption" color="muted">حسب ما سُجّل في السجل حتى الآن.</Text>
             </View>

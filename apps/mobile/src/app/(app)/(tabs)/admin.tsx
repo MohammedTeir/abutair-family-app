@@ -32,15 +32,15 @@ export default function AdminHome() {
         <>
           {t && t.people === 0 ? <Notice icon="census" text="لا توجد بيانات في السجل بعد. ستظهر الأرقام بعد إضافة الأسر أو استيراد قاعدة البيانات." /> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            <StatTile value={t!.households} label="الأسر" />
-            <StatTile value={t!.people} label="الأفراد (أحياء)" />
-            <StatTile value={t!.widows} label="الأرامل" />
-            <StatTile value={t!.orphans} label="الأيتام" onPress={orphansAccess ? () => router.push('/admin/orphans') : undefined} />
+            <StatTile value={t!.households} label="الأسر" icon="household" />
+            <StatTile value={t!.people} label="الأفراد (أحياء)" icon="family" />
+            <StatTile value={t!.widows} label="الأرامل" icon="widow" />
+            <StatTile value={t!.orphans} label="الأيتام" icon="orphan" onPress={orphansAccess ? () => router.push('/admin/orphans') : undefined} />
           </View>
           {orphansAccess ? (
             <>
-              <StatTile tone="accent" value={t!.unsponsored} label="أيتام غير مكفولين — اضغط للقائمة" onPress={() => router.push({ pathname: '/admin/orphans', params: { sponsored: 'no' } })} />
-              {t!.endingSoon ? <StatTile tone="warning" value={t!.endingSoon} label="كفالات تنتهي خلال 30 يومًا" onPress={() => router.push('/admin/orphans')} /> : null}
+              <StatTile tone="accent" value={t!.unsponsored} label="أيتام غير مكفولين" icon="unsponsored" onPress={() => router.push({ pathname: '/admin/orphans', params: { sponsored: 'no' } })} />
+              {t!.endingSoon ? <StatTile tone="warning" value={t!.endingSoon} label="كفالات تنتهي خلال 30 يومًا" icon="calendar" onPress={() => router.push('/admin/orphans')} /> : null}
             </>
           ) : null}
           {!branchId && q.data!.branches.length > 1 ? (
