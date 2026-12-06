@@ -1,6 +1,6 @@
 import type { InputRef } from '@/components/field';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, View, TextInput, Pressable, KeyboardAvoidingView, Platform, StyleSheet, Alert } from 'react-native';
+import { ActivityIndicator, View, TextInput, Pressable, Platform, StyleSheet, Alert } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
@@ -9,7 +9,7 @@ import type { Conversation, Message } from '@abutair/shared';
 import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
 import { EmptyState, ErrorState, SkeletonList } from '@/components/ui';
-import { OfflineBanner } from '@/components/screen';
+import { KeyboardBox, OfflineBanner } from '@/components/screen';
 import { RemoteImage } from '@/components/remote-image';
 import { ImageViewer } from '@/components/image-viewer';
 import { pickImage, uploadImage } from '@/lib/media';
@@ -117,7 +117,7 @@ export default function ChatScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+    <KeyboardBox>
       <Stack.Screen options={{ title: conv?.title || 'محادثة', headerRight: () => (
         <Pressable accessibilityRole="button" accessibilityLabel={conv?.muted ? 'إلغاء كتم المحادثة' : 'كتم المحادثة'} onPress={mute} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={conv?.muted ? 'bell' : 'mute'} color={c.primary} />
@@ -167,7 +167,7 @@ export default function ChatScreen() {
           <Icon name="send" color={text.trim() ? c.onPrimary : c.muted} />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardBox>
   );
 }
 const styles = StyleSheet.create({

@@ -200,8 +200,9 @@ export const auth = new Hono<AppEnv>()
     // D54: "this is me" on a registry name uses that name, so nobody types it twice. The person must be alive, unclaimed and in this branch.
     let fullName = input.fullName ?? '';
     if (input.personId) {
+      // D55: a person under the holding branch may ask to join any real branch; their household moves there when the rep approves.
       const p = await first<{ full_name: string }>(c.env, `SELECT p.full_name FROM persons p JOIN household_members hm ON hm.person_id = p.id JOIN households h ON h.id = hm.household_id
-        WHERE p.id = ? AND h.branch_id = ? AND p.vital_status = 'alive'`, input.personId, branchId);
+        JOIN branches hb ON hb.id = h.branch_id WHERE p.id = ? AND (h.branch_id = ? OR hb.is_holding = 1) AND p.vital_status = 'alive'`, input.personId, branchId);
       if (!p) throw new ApiError(400, 'validation', 'هذا الاسم ليس في سجل الفرع المختار', { personId: 'اختر اسمك من سجل الفرع' });
       fullName = p.full_name;
     }
@@ -233,7 +234,8 @@ export const auth = new Hono<AppEnv>()
     const keys = Object.keys(await kbaFacts(c.env, personId)) as KbaKey[];
     return c.json({ questions: keys.map((key) => ({ key, label: KBA_LABELS[key] })) });
   })
-  .get('/join/branches', authed, async (c) => c.json(await all(c.env, 'SELECT id, name FROM branches WHERE is_holding = 0 ORDER BY name')))
+  // D55: the holding branch is listed (last) so its people can find their names; a request still names a real branch.
+  .get('/join/branches', authed, async (c) => c.json(await all(c.env, 'SELECT id, name, is_holding AS isHolding FROM branches ORDER BY is_holding, name')))
   .get('/join/candidates', authed, async (c) => {
     // Lets a new user find themself in the registry by name within a branch. Returns names only, unclaimed people only.
     const branchId = c.req.query('branchId'); const q = (c.req.query('q') ?? '').trim();

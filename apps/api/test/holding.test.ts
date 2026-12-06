@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { env } from 'cloudflare:test';
-import { api, makeUser, seedRegistry, B1 } from './helpers';
+import { api, makeUser, signIn, seedRegistry, B1 } from './helpers';
 
 const HOLD = 'b-hold';
 beforeAll(async () => {
@@ -14,17 +14,21 @@ beforeAll(async () => {
     s(`UPDATE persons SET father_id = 'hx-head' WHERE id = 'hx-son'`),
     s(`INSERT INTO households (id, branch_id, head_person_id) VALUES ('hx', ?, 'hx-head')`, HOLD),
     s(`INSERT INTO household_members (person_id, household_id, relation) VALUES ('hx-head', 'hx', 'head'), ('hx-son', 'hx', 'child')`),
+    s(`INSERT INTO persons (id, full_name, gender, birth_date) VALUES ('hy-head', 'رب ثان بلا فرع', 'm', '1965-01-01'), ('hy-son', 'ابن ثان بلا فرع', 'm', '1995-01-01')`),
+    s(`INSERT INTO households (id, branch_id, head_person_id) VALUES ('hy', ?, 'hy-head')`, HOLD),
+    s(`INSERT INTO household_members (person_id, household_id, relation) VALUES ('hy-head', 'hy', 'head'), ('hy-son', 'hy', 'child')`),
   ]);
 });
 
 describe('holding branch and moving a household (D49)', () => {
-  it('is hidden from members, the join picker and the family totals; the high committee sees it', async () => {
+  it('is hidden from members and the family totals, listed last in the join picker (D55); the high committee sees it', async () => {
     const member = await makeUser('member', { branchId: B1 });
     expect((await api('/branches', { token: member.token })).json.some((b: any) => b.id === HOLD)).toBe(false);
-    expect((await api('/join/branches', { token: member.token })).json.some((b: any) => b.id === HOLD)).toBe(false);
+    const picker = (await api('/join/branches', { token: member.token })).json;
+    expect(picker.at(-1)).toMatchObject({ id: HOLD, isHolding: 1 });
     const hc = await makeUser('high_committee');
     const hold = (await api('/branches', { token: hc.token })).json.find((b: any) => b.id === HOLD);
-    expect(hold).toMatchObject({ isHolding: true, households: 1 });
+    expect(hold).toMatchObject({ isHolding: true, households: 2 });
     const stats = (await api('/stats', { token: member.token })).json;
     const real = (await env.DB.prepare('SELECT COUNT(*) AS n FROM branches WHERE is_holding = 0').first<{ n: number }>())!.n;
     expect(stats.branches).toBe(real);
@@ -48,5 +52,24 @@ describe('holding branch and moving a household (D49)', () => {
     expect(JSON.parse(log!.meta)).toEqual({ from: HOLD, to: B1 });
     // The new branch's rep can now edit the ancestor.
     expect((await api('/admin/persons/hx-gf', { method: 'PATCH', token: rep.token, body: { notes: 'مراجعة' } })).status).toBe(200);
+  });
+
+  it('D55: a person under the holding branch joins a real branch they choose; on approval the household moves there', async () => {
+    const u = await signIn();
+    const found = (await api(`/join/candidates?branchId=${HOLD}&q=${encodeURIComponent('ابن ثان')}`, { token: u.token })).json;
+    expect(found.map((p: any) => p.id)).toEqual(['hy-son']);
+    expect((await api('/join', { token: u.token, body: { branchId: HOLD, personId: 'hy-son' } })).status).toBe(400); // a request names a real branch
+    const j = await api('/join', { token: u.token, body: { branchId: B1, personId: 'hy-son' } });
+    expect(j.status).toBe(200);
+    const rep = await makeUser('branch_rep', { branchId: B1 });
+    const item = (await api('/admin/requests', { token: rep.token })).json.find((r: any) => r.id === j.json.requestId);
+    expect(item.subtitle).toContain('بلا فرع');
+    await env.CACHE.put(`census:${HOLD}`, '{}');
+    expect((await api(`/admin/requests/join/${j.json.requestId}/decide`, { token: rep.token, body: { decision: 'approve' } })).status).toBe(200);
+    expect((await env.DB.prepare(`SELECT branch_id FROM households WHERE id = 'hy'`).first<{ branch_id: string }>())!.branch_id).toBe(B1);
+    expect(await env.DB.prepare('SELECT status, role, branch_id, person_id FROM users WHERE id = ?').bind(u.userId).first()).toEqual({ status: 'active', role: 'member', branch_id: B1, person_id: 'hy-son' });
+    const log = await env.DB.prepare(`SELECT meta FROM audit_log WHERE action = 'household.move' AND entity_id = 'hy'`).first<{ meta: string }>();
+    expect(JSON.parse(log!.meta)).toMatchObject({ from: HOLD, to: B1, via: 'join' });
+    expect(await env.CACHE.get(`census:${HOLD}`)).toBeNull();
   });
 });

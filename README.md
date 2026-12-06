@@ -95,7 +95,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /join/questions?personId=` → question keys and labels, never answers | pending user |
 | `POST /auth/refresh`, `POST /auth/logout` | token holder |
 | `GET /me`, `DELETE /me` (account deletion) | any signed-in user |
-| `POST /join` `{branchId, personId?, fullName?, answers?}`: with personId the registry name is used; fullName only when the name was not found (D54; only a score is stored) | pending user |
+| `POST /join` `{branchId, personId?, fullName?, answers?}`: with personId the registry name is used; fullName only when the name was not found (D54). branchId is always a real branch; a person found under the holding branch may name any real branch, and the household moves there on approval (D55; only a score is stored) | pending user |
 | `GET /branches`, `GET /branches/:id/households` | active |
 | `GET /households/:id`, `GET /persons/:id` | fields filtered by role |
 | `GET /directory?q=` | active (names and branch only for members) |

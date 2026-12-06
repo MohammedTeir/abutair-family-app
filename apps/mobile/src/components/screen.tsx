@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './text';
 import { Icon } from './icon';
@@ -20,6 +20,17 @@ export function OfflineBanner() {
     </View>
   );
 }
+/** Keeps the focused field and the footer above the keyboard. The app draws edge-to-edge, so Android no longer shrinks the
+ *  window for the keyboard: pad above it on both platforms. The offset is where this box starts on the display (below the
+ *  header), measured once laid out. */
+export function KeyboardBox({ children }: { children: ReactNode }) {
+  const { c } = useTheme(); const box = useRef<ComponentRef<typeof View>>(null); const [top, setTop] = useState(0);
+  return (
+    <View ref={box} style={{ flex: 1, backgroundColor: c.bg }} onLayout={() => box.current?.measureInWindow((_x, y) => setTop((t) => (Math.abs(t - y) > 1 ? y : t)))}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }} keyboardVerticalOffset={top}>{children}</KeyboardAvoidingView>
+    </View>
+  );
+}
 /** Max content width on tablets so lines stay readable. */
 export function useContentWidth() { const { width } = useWindowDimensions(); return { tablet: width >= 768, maxWidth: 720 }; }
 
@@ -27,7 +38,7 @@ export function Screen({ children, scroll = true, refreshing, onRefresh, padded 
   const { c } = useTheme(); const insets = useSafeAreaInsets(); const { maxWidth } = useContentWidth();
   const inner = <View style={[{ width: '100%', maxWidth, alignSelf: 'center' }, padded && { padding: space.lg, gap: space.md }]}>{children}</View>;
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+    <KeyboardBox>
       <View style={{ paddingTop: edges ? insets.top : 0 }}><OfflineBanner /></View>
       {scroll ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xxl + (footer ? 0 : insets.bottom) }}
@@ -36,7 +47,7 @@ export function Screen({ children, scroll = true, refreshing, onRefresh, padded 
         </ScrollView>
       ) : <View style={{ flex: 1 }}>{inner}</View>}
       {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + space.md, backgroundColor: c.surface, borderTopColor: c.hairline }]}><View style={{ width: '100%', maxWidth, alignSelf: 'center', gap: space.sm }}>{footer}</View></View> : null}
-    </KeyboardAvoidingView>
+    </KeyboardBox>
   );
 }
 const styles = StyleSheet.create({
