@@ -2,7 +2,7 @@
   "expo": {
     "name": "عائلة أبو طير",
     "slug": "abutair",
-    "version": "2.5.2",
+    "version": "2.5.3",
     "orientation": "default",
     "icon": "./assets/brand/icon.png",
     "scheme": "abutair",
