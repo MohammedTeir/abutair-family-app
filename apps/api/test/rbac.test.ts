@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { api, makeUser, seedRegistry, B1, B2 } from './helpers';
+import { api, makeUser, seedRegistry, signIn, B1, B2 } from './helpers';
 
 beforeAll(seedRegistry);
 
@@ -49,5 +49,19 @@ describe('role-based access (server-side)', () => {
     const m = await makeUser('member', { branchId: B1 });
     const list = await api('/announcements', { token: m.token });
     expect(list.json.find((a: any) => a.title === 'تنبيه خاص بالفرع ب')).toBeUndefined();
+  });
+
+  it('nobody changes their own role or status; an unfinished sign-up is listed last, with its day', async () => {
+    const hc = await makeUser('high_committee'); const other = await makeUser('high_committee');
+    for (const body of [{ role: 'member' }, { role: 'high_committee' }, { status: 'blocked' }]) {
+      const r = await api(`/admin/users/${hc.userId}`, { method: 'PATCH', token: hc.token, body });
+      expect([r.status, r.json.error]).toEqual([400, 'self_change']);
+    }
+    expect((await api(`/admin/users/${hc.userId}`, { method: 'PATCH', token: other.token, body: { role: 'orphans_committee' } })).status).toBe(200);
+    const pending = await signIn(); // signed in with a phone, never sent a join request
+    const list = (await api('/admin/users', { token: other.token })).json as { id: string; fullName: string | null; createdAt: string }[];
+    const row = list.find((u) => u.id === pending.userId)!;
+    expect(row.fullName).toBeNull(); expect(row.createdAt).toBeTruthy();
+    expect(list.slice(list.indexOf(row)).every((u) => u.fullName === null)).toBe(true);
   });
 });

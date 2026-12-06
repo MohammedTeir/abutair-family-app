@@ -647,13 +647,16 @@ export const admin = new Hono<AppEnv>()
   .get('/users', async (c) => {
     if (!canManageUsers(c.get('actor'))) throw forbidden();
     const q = (c.req.query('q') ?? '').trim();
-    return c.json(await all(c.env, `SELECT u.id, u.role, u.status, u.branch_id AS branchId, b.name AS branchName, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
-      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName LIMIT 100`, q, `%${nameKey(q)}%`));
+    // A pending row with no name is a phone that signed in and never sent a join request (owner report 2026-12-06: "بلا اسم"):
+    // listed last, with the day it signed in, so the committee can tell it apart and block it if needed.
+    return c.json(await all(c.env, `SELECT u.id, u.role, u.status, u.branch_id AS branchId, b.name AS branchName, u.created_at AS createdAt, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
+      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName IS NULL, fullName, u.created_at DESC LIMIT 100`, q, `%${nameKey(q)}%`));
   })
   .patch('/users/:id', async (c) => {
     const a = c.get('actor'); if (!canManageUsers(a)) throw forbidden();
     const input = parse(userUpdateSchema, await body(c.req.raw)); const id = c.req.param('id');
-    if (id === a.userId && input.role && input.role !== 'high_committee') throw new ApiError(400, 'self_demote', 'لا يمكنك تخفيض صلاحيتك بنفسك');
+    // Nobody changes their own role or status (owner report 2026-12-06); another committee member does it.
+    if (id === a.userId && (input.role || input.status || input.branchId !== undefined)) throw new ApiError(400, 'self_change', 'لا يمكنك تغيير صلاحية حسابك أو حالته بنفسك. يغيّرها عضو آخر في اللجنة العليا');
     if (input.role === 'branch_rep' && !input.branchId && !(await first<{ branch_id: string | null }>(c.env, 'SELECT branch_id FROM users WHERE id = ? AND branch_id IS NOT NULL', id))) throw new ApiError(400, 'validation', 'مندوب الفرع يحتاج فرعًا', { branchId: 'اختر الفرع' });
     const batch = [];
     if (input.role) batch.push(stmt(c.env, 'UPDATE users SET role = ? WHERE id = ?', input.role, id));
