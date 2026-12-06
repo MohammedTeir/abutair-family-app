@@ -22,6 +22,7 @@ export default function AdminLayout() {
     <Stack.Screen name="users" options={{ title: 'المستخدمون والصلاحيات' }} />
     <Stack.Screen name="device-grant" options={{ title: 'السماح بجهاز جديد' }} />
     <Stack.Screen name="branch-new" options={{ title: 'فرع جديد', presentation: 'modal' }} />
+    <Stack.Screen name="branches-archived" options={{ title: 'الفروع المؤرشفة' }} />
     <Stack.Screen name="household-new" options={{ title: 'أسرة جديدة', presentation: 'modal' }} />
     <Stack.Screen name="person-new" options={{ title: 'إضافة فرد', presentation: 'modal' }} />
     <Stack.Screen name="person-edit" options={{ title: 'تعديل البيانات', presentation: 'modal' }} />

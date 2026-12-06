@@ -197,7 +197,7 @@ export const auth = new Hono<AppEnv>()
     const input = parse(joinSchema, await body(c.req.raw));
     await rateLimit(c, `join:${a.userId}`);
     const branchId = input.branchId;
-    if (!(await first(c.env, 'SELECT id FROM branches WHERE id = ? AND is_holding = 0', branchId))) throw new ApiError(400, 'validation', 'اختر الفرع', { branchId: 'اختر الفرع' });
+    if (!(await first(c.env, 'SELECT id FROM branches WHERE id = ? AND is_holding = 0 AND archived_at IS NULL', branchId))) throw new ApiError(400, 'validation', 'اختر الفرع', { branchId: 'اختر الفرع' });
     // D54: "this is me" on a registry name uses that name, so nobody types it twice. The person must be alive, unclaimed and in this branch.
     let fullName = input.fullName ?? '';
     if (input.personId) {
@@ -236,7 +236,7 @@ export const auth = new Hono<AppEnv>()
     return c.json({ questions: keys.map((key) => ({ key, label: KBA_LABELS[key] })) });
   })
   // D55: the holding branch is listed (last) so its people can find their names; a request still names a real branch.
-  .get('/join/branches', authed, async (c) => c.json(await all(c.env, 'SELECT id, name, is_holding AS isHolding FROM branches ORDER BY is_holding, name')))
+  .get('/join/branches', authed, async (c) => c.json(await all(c.env, 'SELECT id, name, is_holding AS isHolding FROM branches WHERE archived_at IS NULL ORDER BY is_holding, name')))
   .get('/join/candidates', authed, async (c) => {
     // Lets a new user find themself in the registry by name within a branch. Returns names only, unclaimed people only.
     const branchId = c.req.query('branchId'); const q = (c.req.query('q') ?? '').trim();

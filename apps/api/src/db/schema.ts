@@ -9,6 +9,8 @@ export const branches = sqliteTable('branches', {
   id: id(), name: text('name').notNull().unique(), createdAt: createdAt(),
   /** D49: the temporary «بلا فرع» branch for imported families with no branch. Hidden from members; the high committee moves its families out. */
   isHolding: integer('is_holding', { mode: 'boolean' }).notNull().default(false),
+  /** D77: an archived branch is hidden from every list and picker; its past records keep its name. */
+  archivedAt: text('archived_at'),
 });
 
 export const persons = sqliteTable('persons', {

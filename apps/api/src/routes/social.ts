@@ -148,6 +148,7 @@ export const social = new Hono<AppEnv>()
     const a = c.get('actor');
     const input = parse(announcementSchema, await body(c.req.raw));
     if (!canPostAnnouncement(a, input.branchId)) throw forbidden();
+    if (input.branchId && !(await first(c.env, 'SELECT 1 FROM branches WHERE id = ? AND archived_at IS NULL', input.branchId))) throw new ApiError(400, 'branch_archived', 'هذا الفرع مؤرشف');
     const id = uid();
     await run(c.env, 'INSERT INTO announcements (id, kind, title, body, branch_id, author_id) VALUES (?,?,?,?,?,?)', id, input.kind, input.title, input.body, input.branchId, a.userId);
     await audit(c.env, a.userId, 'announcement.create', 'announcement', id, { branchId: input.branchId });

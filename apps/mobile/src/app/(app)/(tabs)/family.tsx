@@ -51,6 +51,7 @@ export default function Family() {
           {branches.isLoading ? <SkeletonList /> : branches.isError && !branches.data ? <ErrorState message={errorMessage(branches.error)} onRetry={() => branches.refetch()} />
             : branches.data!.length === 0 ? <EmptyState icon="branch" title="لم تُضف فروع بعد" body={me?.role === 'high_committee' ? 'أضف الفروع من لوحة الإدارة.' : 'ستظهر الفروع عند إضافتها من اللجنة.'} action={me?.role === 'high_committee' ? { label: 'إضافة فرع', onPress: () => router.push('/admin/branch-new') } : undefined} />
             : <View>{branches.data!.map((b) => <ListRow key={b.id} icon="branch" title={b.name} subtitle={`${b.households} أسرة`} onPress={() => router.push({ pathname: '/branch/[id]', params: { id: b.id, name: b.name } })} />)}</View>}
+          {me?.role === 'high_committee' ? <ListRow icon="inbox" title="الفروع المؤرشفة" subtitle="الفروع التي لم يعد لها حاجة، ويمكن إعادتها" onPress={() => router.push('/admin/branches-archived')} /> : null}
           <Text variant="caption" color="muted">تظهر لك أسماء الأسر فقط. التفاصيل الكاملة لأفراد الأسرة ومندوب الفرع واللجنة.</Text>
         </>
       )}

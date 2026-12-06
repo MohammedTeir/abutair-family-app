@@ -283,7 +283,7 @@ export const aidAdmin = new Hono<AppEnv>()
   .post('/aid/campaigns', async (c) => {
     const a = c.get('actor'); const input = parse(campaignSchema, await body(c.req.raw));
     if (!canManageAid(a, input.branchId)) throw new ApiError(403, 'forbidden', a.role === 'branch_rep' ? 'اختر فرعك للحملة' : 'ليس لديك صلاحية لهذا الإجراء');
-    if (input.branchId && !(await first(c.env, 'SELECT 1 FROM branches WHERE id = ?', input.branchId))) throw notFound('الفرع غير موجود');
+    if (input.branchId && !(await first(c.env, 'SELECT 1 FROM branches WHERE id = ? AND archived_at IS NULL', input.branchId))) throw notFound('الفرع غير موجود');
     const id = uid();
     await c.env.DB.batch([
       stmt(c.env, 'INSERT INTO aid_campaigns (id, title, kind, date, place, branch_id, notes, created_by) VALUES (?,?,?,?,?,?,?,?)', id, input.title, input.kind, input.date, input.place, input.branchId, input.notes, a.userId),

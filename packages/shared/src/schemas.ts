@@ -136,6 +136,8 @@ export const orphanFileSchema = z.object({
   needsReview: z.boolean().optional(),
 });
 export const householdMoveSchema = z.object({ branchId: id });
+/** D77: move several households at once (selected in the branch screen). One batch: all move or none. */
+export const householdMoveManySchema = z.object({ ids: z.array(id).min(1, 'اختر أسرة واحدة على الأقل').max(1000), branchId: id });
 
 export const CHANGE_KINDS = ['add_newborn', 'record_death', 'marriage', 'divorce', 'edit_person', 'achievement', 'link_parent'] as const;
 

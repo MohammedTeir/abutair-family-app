@@ -71,7 +71,7 @@ export async function computeCensus(env: Env, today: string, maxAge: number, bra
     }
   }
   // Branches with no households yet still appear (honest zeros).
-  const allBranches = await all<{ id: string; name: string }>(env, branchId ? 'SELECT id, name FROM branches WHERE id = ?' : 'SELECT id, name FROM branches', ...(branchId ? [branchId] : []));
+  const allBranches = await all<{ id: string; name: string }>(env, branchId ? 'SELECT id, name FROM branches WHERE id = ?' : 'SELECT id, name FROM branches WHERE archived_at IS NULL', ...(branchId ? [branchId] : []));
   const branches = allBranches.map((br) => {
     const b = byBranch.get(br.id);
     return { id: br.id, name: br.name, households: b?.hh.size ?? 0, people: b?.people ?? 0, widows: b?.widows ?? 0, orphans: b?.orphans ?? 0, unsponsored: b?.unsponsored ?? 0, endingSoon: b?.endingSoon ?? 0 };

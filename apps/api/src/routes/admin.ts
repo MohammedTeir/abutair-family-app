@@ -3,7 +3,7 @@ import {
   canReadNeeds, kbaWeak, pregnancyActive, pregnancyOverdue, nursingActive, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
+  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, householdMoveManySchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -153,24 +153,37 @@ async function applyChange(env: Env, req: { household_id: string; kind: string; 
 }
 
 /** D49: a household changes branch. Members' accounts and the household-less relatives linked to it follow; audited from → to. */
-function moveHouseholdStmts(env: AppEnv['Bindings'], id: string, from: string | null, branchId: string, actorId: string, meta: Record<string, unknown> = {}) {
+/** Move households from one branch to another (D49, set-based since D77 so a whole selection moves in one batch). */
+function moveHouseholdsStmts(env: AppEnv['Bindings'], ids: string[], from: string | null, branchId: string, actorId: string, meta: Record<string, unknown> = {}) {
+  const list = JSON.stringify(ids);
+  const inList = 'IN (SELECT value FROM json_each(?))';
   return [
-    stmt(env, 'UPDATE households SET branch_id = ? WHERE id = ?', branchId, id),
+    stmt(env, `UPDATE households SET branch_id = ? WHERE id ${inList}`, branchId, list),
     // Members' accounts follow; committee and rep accounts keep their own branch.
-    stmt(env, `UPDATE users SET branch_id = ? WHERE role IN ('member','head') AND person_id IN (SELECT person_id FROM household_members WHERE household_id = ?)`, branchId, id),
-    // Household-less people added from this household (ancestors up both lines, and spouses such as a widow's late husband) follow too,
+    stmt(env, `UPDATE users SET branch_id = ? WHERE role IN ('member','head') AND person_id IN (SELECT person_id FROM household_members WHERE household_id ${inList})`, branchId, list),
+    // Household-less people added from these households (ancestors up both lines, and spouses such as a widow's late husband) follow too,
     // so the new branch's rep can edit them (D48).
     stmt(env, `WITH RECURSIVE up(id, depth) AS (
-        SELECT person_id, 0 FROM household_members WHERE household_id = ?
+        SELECT person_id, 0 FROM household_members WHERE household_id ${inList}
         UNION SELECT CASE k.n WHEN 1 THEN p.father_id ELSE p.mother_id END, up.depth + 1 FROM up JOIN persons p ON p.id = up.id JOIN (SELECT 1 AS n UNION ALL SELECT 2) k
         WHERE up.depth < 40 AND (CASE k.n WHEN 1 THEN p.father_id ELSE p.mother_id END) IS NOT NULL
       ), linked AS (
         SELECT id FROM up
-        UNION SELECT CASE WHEN mr.husband_id = hm.person_id THEN mr.wife_id ELSE mr.husband_id END FROM marriages mr JOIN household_members hm ON hm.person_id IN (mr.husband_id, mr.wife_id) WHERE hm.household_id = ?
+        UNION SELECT CASE WHEN mr.husband_id = hm.person_id THEN mr.wife_id ELSE mr.husband_id END FROM marriages mr JOIN household_members hm ON hm.person_id IN (mr.husband_id, mr.wife_id) WHERE hm.household_id ${inList}
       )
-      UPDATE persons SET branch_id = ? WHERE branch_id = ? AND id IN (SELECT id FROM linked) AND id NOT IN (SELECT person_id FROM household_members)`, id, id, branchId, from),
-    auditStmt(env, actorId, 'household.move', 'household', id, { from, to: branchId, ...meta }),
+      UPDATE persons SET branch_id = ? WHERE branch_id = ? AND id IN (SELECT id FROM linked) AND id NOT IN (SELECT person_id FROM household_members)`, list, list, branchId, from),
+    // One audit row per household, as before.
+    stmt(env, `INSERT INTO audit_log (id, actor_id, action, entity, entity_id, meta) SELECT lower(hex(randomblob(16))), ?, 'household.move', 'household', value, ? FROM json_each(?)`,
+      actorId, JSON.stringify({ from, to: branchId, ...meta }), list),
   ];
+}
+
+/** D77: a branch that can take households, accounts, requests or posts: it exists and is not archived. */
+async function liveBranch(env: AppEnv['Bindings'], id: string) {
+  const b = await first<{ archived_at: string | null; is_holding: number }>(env, 'SELECT archived_at, is_holding FROM branches WHERE id = ?', id);
+  if (!b) throw notFound('الفرع غير موجود');
+  if (b.archived_at) throw new ApiError(400, 'branch_archived', 'هذا الفرع مؤرشف. أعده من الفروع المؤرشفة أولًا');
+  return b;
 }
 
 export const admin = new Hono<AppEnv>()
@@ -335,10 +348,51 @@ export const admin = new Hono<AppEnv>()
     await invalidateCensus(c.env, null);
     return c.json({ id }, 201);
   })
+  // D77: rename, archive and restore a branch. High committee only. Archiving replaces deleting: past announcements,
+  // campaigns and requests keep pointing at the branch and keep its name.
+  .patch('/branches/:id', async (c) => {
+    const a = c.get('actor'); if (a.role !== 'high_committee') throw forbidden();
+    const id = c.req.param('id'); const { name } = parse(branchSchema, await body(c.req.raw));
+    const b = await first<{ name: string; is_holding: number }>(c.env, 'SELECT name, is_holding FROM branches WHERE id = ?', id);
+    if (!b) throw notFound('الفرع غير موجود');
+    if (b.is_holding) throw new ApiError(400, 'holding_branch', 'هذا فرع العائلات التي لم يُحدَّد فرعها، ولا يُغيَّر اسمه');
+    if (b.name === name) return c.json({ ok: true });
+    if (await first(c.env, 'SELECT 1 FROM branches WHERE name = ? AND id <> ?', name, id)) throw new ApiError(409, 'validation', 'يوجد فرع بهذا الاسم', { name: 'يوجد فرع بهذا الاسم' });
+    await c.env.DB.batch([stmt(c.env, 'UPDATE branches SET name = ? WHERE id = ?', name, id), auditStmt(c.env, a.userId, 'branch.rename', 'branch', id, { from: b.name, to: name })]);
+    await invalidateCensus(c.env, id);
+    return c.json({ ok: true });
+  })
+  .post('/branches/:id/archive', async (c) => {
+    const a = c.get('actor'); if (a.role !== 'high_committee') throw forbidden();
+    const id = c.req.param('id');
+    const b = await liveBranch(c.env, id);
+    if (b.is_holding) throw new ApiError(400, 'holding_branch', 'فرع العائلات التي لم يُحدَّد فرعها لا يُؤرشف');
+    const n = await first<{ households: number; staff: number; pending: number }>(c.env, `SELECT
+      (SELECT COUNT(*) FROM households WHERE branch_id = ?1) AS households,
+      (SELECT COUNT(*) FROM users WHERE branch_id = ?1 AND deleted_at IS NULL) AS staff,
+      (SELECT COUNT(*) FROM join_requests WHERE branch_id = ?1 AND status = 'pending') AS pending`, id);
+    const left = [n!.households ? `${n!.households} أسرة` : '', n!.staff ? `${n!.staff} حساب مرتبط بالفرع` : '', n!.pending ? `${n!.pending} طلب انضمام معلق` : ''].filter(Boolean);
+    if (left.length) throw new ApiError(409, 'branch_not_empty', `لا يُؤرشف الفرع وفيه: ${left.join('، ')}. انقلها أو قرّر فيها أولًا`, { households: String(n!.households), staff: String(n!.staff), pending: String(n!.pending) });
+    await c.env.DB.batch([stmt(c.env, 'UPDATE branches SET archived_at = ? WHERE id = ?', nowIso(), id), auditStmt(c.env, a.userId, 'branch.archive', 'branch', id)]);
+    await invalidateCensus(c.env, id);
+    return c.json({ ok: true });
+  })
+  .post('/branches/:id/restore', async (c) => {
+    const a = c.get('actor'); if (a.role !== 'high_committee') throw forbidden();
+    const id = c.req.param('id');
+    if (!(await first(c.env, 'SELECT 1 FROM branches WHERE id = ? AND archived_at IS NOT NULL', id))) throw notFound('الفرع غير موجود');
+    await c.env.DB.batch([stmt(c.env, 'UPDATE branches SET archived_at = NULL WHERE id = ?', id), auditStmt(c.env, a.userId, 'branch.restore', 'branch', id)]);
+    await invalidateCensus(c.env, id);
+    return c.json({ ok: true });
+  })
+  .get('/branches/archived', async (c) => {
+    if (c.get('actor').role !== 'high_committee') throw forbidden();
+    return c.json(await all(c.env, 'SELECT id, name, archived_at AS archivedAt FROM branches WHERE archived_at IS NOT NULL ORDER BY name'));
+  })
   .post('/households', async (c) => {
     const a = c.get('actor'); const input = parse(householdCreateSchema, await body(c.req.raw));
     if (!canEditRegistry(a, input.branchId)) throw forbidden();
-    if (!(await first(c.env, 'SELECT 1 FROM branches WHERE id = ?', input.branchId))) throw notFound('الفرع غير موجود');
+    await liveBranch(c.env, input.branchId);
     const id = uid();
     const headId = input.headPersonId ?? uid();
     const batch: D1PreparedStatement[] = [];
@@ -362,11 +416,26 @@ export const admin = new Hono<AppEnv>()
     if (a.role !== 'high_committee') throw forbidden();
     const { branchId } = parse(householdMoveSchema, await body(c.req.raw));
     const from = await branchOfHousehold(c.env, id);
-    if (!(await first(c.env, 'SELECT 1 FROM branches WHERE id = ?', branchId))) throw notFound('الفرع غير موجود');
+    await liveBranch(c.env, branchId);
     if (from === branchId) return c.json({ ok: true });
-    await c.env.DB.batch(moveHouseholdStmts(c.env, id, from, branchId, a.userId));
+    await c.env.DB.batch(moveHouseholdsStmts(c.env, [id], from, branchId, a.userId));
     await Promise.all([invalidateCensus(c.env, from), invalidateCensus(c.env, branchId)]);
     return c.json({ ok: true });
+  })
+  // D77: move a selection of households (from the branch screen) in one batch. High committee only.
+  .post('/households/move', async (c) => {
+    const a = c.get('actor'); if (a.role !== 'high_committee') throw forbidden();
+    const { ids, branchId } = parse(householdMoveManySchema, await body(c.req.raw));
+    await liveBranch(c.env, branchId);
+    const unique = [...new Set(ids)];
+    const rows = await all<{ id: string; branch_id: string }>(c.env, 'SELECT id, branch_id FROM households WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(unique));
+    if (rows.length !== unique.length) throw notFound('بعض الأسر غير موجودة. حدّث القائمة وأعد المحاولة');
+    const byFrom = new Map<string, string[]>();
+    for (const r of rows) if (r.branch_id !== branchId) byFrom.set(r.branch_id, [...(byFrom.get(r.branch_id) ?? []), r.id]);
+    if (!byFrom.size) return c.json({ moved: 0 });
+    await c.env.DB.batch([...byFrom].flatMap(([from, list]) => moveHouseholdsStmts(c.env, list, from, branchId, a.userId, { bulk: unique.length })));
+    await Promise.all([branchId, ...byFrom.keys()].map((b) => invalidateCensus(c.env, b)));
+    return c.json({ moved: [...byFrom.values()].reduce((n, l) => n + l.length, 0) });
   })
   .post('/persons', async (c) => {
     const a = c.get('actor'); const input = parse(personCreateSchema, await body(c.req.raw));
@@ -603,7 +672,7 @@ export const admin = new Hono<AppEnv>()
       // D55: a person found under the holding branch asked to join a real branch: their household moves there on approval.
       const held = j.person_id ? await first<{ household_id: string; branch_id: string }>(c.env, `SELECT h.id AS household_id, h.branch_id FROM household_members hm JOIN households h ON h.id = hm.household_id
         JOIN branches b ON b.id = h.branch_id WHERE hm.person_id = ? AND b.is_holding = 1`, j.person_id) : null;
-      const moving = held && held.branch_id !== j.branch_id ? moveHouseholdStmts(c.env, held.household_id, held.branch_id, j.branch_id, a.userId, { via: 'join', joinRequestId: id }) : [];
+      const moving = held && held.branch_id !== j.branch_id ? moveHouseholdsStmts(c.env, [held.household_id], held.branch_id, j.branch_id, a.userId, { via: 'join', joinRequestId: id }) : [];
       const isHead = j.person_id ? !!(await first(c.env, 'SELECT 1 FROM households WHERE head_person_id = ?', j.person_id)) : false;
       const newRole = role && a.role === 'high_committee' ? role : isHead ? 'head' : 'member';
       // D61: other pending requests from the same phone can never be approved (one active account per phone), so they close with this one.
@@ -660,6 +729,7 @@ export const admin = new Hono<AppEnv>()
     if (input.role === 'branch_rep' && !input.branchId && !(await first<{ branch_id: string | null }>(c.env, 'SELECT branch_id FROM users WHERE id = ? AND branch_id IS NOT NULL', id))) throw new ApiError(400, 'validation', 'مندوب الفرع يحتاج فرعًا', { branchId: 'اختر الفرع' });
     const batch = [];
     if (input.role) batch.push(stmt(c.env, 'UPDATE users SET role = ? WHERE id = ?', input.role, id));
+    if (input.branchId) await liveBranch(c.env, input.branchId);
     if (input.branchId !== undefined) batch.push(stmt(c.env, 'UPDATE users SET branch_id = ? WHERE id = ?', input.branchId, id));
     if (input.status) {
       batch.push(stmt(c.env, 'UPDATE users SET status = ? WHERE id = ?', input.status, id));
