@@ -7,6 +7,7 @@ import { authed, active } from '../lib/auth';
 import { loadFacts, loadSideFacts, toCard, listOrphans } from '../lib/registry';
 import { decryptField } from '../lib/crypto';
 import { checkParentLink, searchParents } from '../lib/lineage';
+import { nameKey, nameKeySql } from '../lib/names';
 
 const maxAge = (env: Env) => Number(env.ORPHAN_MAX_AGE || 18);
 
@@ -99,14 +100,14 @@ export const registry = new Hono<AppEnv>()
     return c.json(await all(c.env, `SELECT p.id AS personId, p.full_name AS fullName, b.name AS branchName, hm.household_id AS householdId,
       (SELECT u.id FROM users u WHERE u.person_id = p.id AND u.status = 'active' AND u.deleted_at IS NULL) AS userId
       FROM persons p JOIN household_members hm ON hm.person_id = p.id JOIN households h ON h.id = hm.household_id JOIN branches b ON b.id = h.branch_id
-      WHERE p.full_name LIKE ? AND p.vital_status = 'alive' ORDER BY p.full_name LIMIT 50`, `%${q}%`));
+      WHERE ${nameKeySql('p.full_name')} LIKE ? AND p.vital_status = 'alive' ORDER BY p.full_name LIMIT 50`, `%${nameKey(q)}%`));
   })
   .get('/people', async (c) => {
     // Active app users, for starting a chat (names + branch only).
     const q = (c.req.query('q') ?? '').trim();
     return c.json(await all(c.env, `SELECT u.id AS userId, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName, b.name AS branchName
       FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id
-      WHERE u.status = 'active' AND u.deleted_at IS NULL AND u.id != ? AND (? = '' OR fullName LIKE ?) ORDER BY fullName LIMIT 50`, c.get('actor').userId, q, `%${q}%`));
+      WHERE u.status = 'active' AND u.deleted_at IS NULL AND u.id != ? AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName LIMIT 50`, c.get('actor').userId, q, `%${nameKey(q)}%`));
   })
   .post('/change-requests', async (c) => {
     const a = c.get('actor');

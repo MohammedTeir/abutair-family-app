@@ -11,6 +11,7 @@ import { issueTokens, rotateRefresh, authed, active } from '../lib/auth';
 import { sha256, decryptField } from '../lib/crypto';
 import { notifyUsers } from '../lib/notify';
 import { mediaIdsWhere, removeMedia } from '../lib/media';
+import { nameKey, nameKeySql } from '../lib/names';
 
 export const FAMILY_CHANNEL_ID = 'family-channel';
 /** Question login (D42): 3 wrong submissions lock the number for 24 hours (a rep's "allow new device" still works). */
@@ -241,7 +242,7 @@ export const auth = new Hono<AppEnv>()
     const branchId = c.req.query('branchId'); const q = (c.req.query('q') ?? '').trim();
     if (!branchId || q.length < 2) return c.json([]);
     return c.json(await all(c.env, `SELECT p.id, p.full_name AS fullName FROM persons p JOIN household_members hm ON hm.person_id = p.id JOIN households h ON h.id = hm.household_id
-      WHERE h.branch_id = ? AND p.full_name LIKE ? AND p.vital_status = 'alive' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id = p.id AND u.deleted_at IS NULL) LIMIT 20`, branchId, `%${q}%`));
+      WHERE h.branch_id = ? AND ${nameKeySql('p.full_name')} LIKE ? AND p.vital_status = 'alive' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id = p.id AND u.deleted_at IS NULL) LIMIT 20`, branchId, `%${nameKey(q)}%`));
   })
   .post('/push-tokens', authed, active, async (c) => {
     const { token, platform } = parse(pushTokenSchema, await body(c.req.raw));

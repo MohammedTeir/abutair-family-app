@@ -13,7 +13,7 @@ const orNull = (v) => (t(v) ? t(v) : null);
 /**
  * The family names, each written one way (owner, 2026-12-06): أبو طير, and the two branches that carry their own
  * name, أبو عودة and أبو نصر. The old records spell them many ways: ابو طير, ابوطير, أبوطير, ابو تير, تبوطير, الو طير,
- * ابونصر, ابوونصر, ابوعوده, a name glued to the word before it (القادرأبو طير, شحدةابو طير), with tatweel or diacritics.
+ * ابونصر, ابوونصر, ابوعوده, a name glued to the word before it (سميرأبو طير, هالةابو طير), with tatweel or diacritics.
  * A bare بو counts only at a word start, so a name ending in alef before it is never cut, and the name must end there.
  */
 const DI = '[\\u064B-\\u065F\\u0670\\u0640]*'; const SP = '[\\s\\-_.]*'; const END = '(?=$|[\\s\\-_.,،])';
@@ -26,8 +26,8 @@ const FAMILY_NAMES = [
   const lead = typos.includes('ت') ? 'اأإآٱت' : 'اأإآٱ'; const b = typos.includes('ل') ? '[بل]' : 'ب';
   return { to, re: new RegExp([
     `(?<=^|\\s)[${lead}]${DI}${SP}${b}${DI}${SP}${tail}`, // at a word start
-    `[أإآ]${DI}${SP}ب${DI}${SP}${tail}`,                    // glued to the word before it: القادرأبو طير
-    `(?<=[\\u0621-\\u064A])ا${DI}ب${DI}${SP}${tail}`,       // glued, plain alef: شحدةابو طير
+    `[أإآ]${DI}${SP}ب${DI}${SP}${tail}`,                    // glued to the word before it: سميرأبو طير
+    `(?<=[\\u0621-\\u064A])ا${DI}ب${DI}${SP}${tail}`,       // glued, plain alef: هالةابو طير
     `(?<=^|\\s)ب${DI}${SP}${tail}`,                         // بو طير with no alef
   ].join('|'), 'g') };
 });

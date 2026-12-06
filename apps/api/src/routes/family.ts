@@ -7,6 +7,7 @@ import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, nowIso, parse, today } from '../lib/http';
 import { all, audit, first, run } from '../lib/db';
 import { authed, active } from '../lib/auth';
+import { nameKey, nameKeySql } from '../lib/names';
 
 type NodeRow = { id: string; full_name: string; gender: 'm' | 'f'; vital_status: TreeNode['vitalStatus']; is_family_member: number; photo_id: string | null };
 const NODE_COLS = 'p.id, p.full_name, p.gender, p.vital_status, p.is_family_member, p.photo_id';
@@ -65,7 +66,7 @@ export const family = new Hono<AppEnv>()
     const offset = Math.max(0, Math.min(10_000, Number(c.req.query('offset') ?? 0) || 0));
     const where = [`p.vital_status ${kind === 'martyr' || kind === 'deceased' ? '= ?' : "IN ('martyr','deceased')"}`];
     const params: unknown[] = kind === 'martyr' || kind === 'deceased' ? [kind] : [];
-    if (q.length >= 2) { where.push('p.full_name LIKE ?'); params.push(`%${q}%`); }
+    if (q.length >= 2) { where.push(`${nameKeySql('p.full_name')} LIKE ?`); params.push(`%${nameKey(q)}%`); }
     const rows = await all<{ id: string; full_name: string; vital_status: 'deceased' | 'martyr'; death_date: string | null; branch_name: string | null; photo_id: string | null }>(c.env,
       `SELECT p.id, p.full_name, p.vital_status, p.death_date, p.photo_id, b.name AS branch_name FROM persons p
        LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)

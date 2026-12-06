@@ -15,6 +15,7 @@ import { encryptField, decryptField } from '../lib/crypto';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
 import { branchOfPerson, checkParentLink, searchParents, PARENT_COL, type ParentRole } from '../lib/lineage';
+import { nameKey, nameKeySql } from '../lib/names';
 
 const GRANT_MINUTES = 30;
 
@@ -647,7 +648,7 @@ export const admin = new Hono<AppEnv>()
     if (!canManageUsers(c.get('actor'))) throw forbidden();
     const q = (c.req.query('q') ?? '').trim();
     return c.json(await all(c.env, `SELECT u.id, u.role, u.status, u.branch_id AS branchId, b.name AS branchName, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
-      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL AND (? = '' OR fullName LIKE ?) ORDER BY fullName LIMIT 100`, q, `%${q}%`));
+      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName LIMIT 100`, q, `%${nameKey(q)}%`));
   })
   .patch('/users/:id', async (c) => {
     const a = c.get('actor'); if (!canManageUsers(a)) throw forbidden();
@@ -675,8 +676,8 @@ export const admin = new Hono<AppEnv>()
     const scoped = a.role !== 'high_committee';
     return c.json(await all(c.env, `SELECT u.id, u.role, u.phone, b.name AS branchName, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
       FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id
-      WHERE u.status = 'active' AND u.deleted_at IS NULL ${scoped ? `AND u.branch_id = ? AND u.role IN ('member','head')` : ''} AND (? = '' OR fullName LIKE ? OR u.phone LIKE ?)
-      ORDER BY fullName LIMIT 50`, ...(scoped ? [a.branchId] : []), q, `%${q}%`, `%${q}%`));
+      WHERE u.status = 'active' AND u.deleted_at IS NULL ${scoped ? `AND u.branch_id = ? AND u.role IN ('member','head')` : ''} AND (? = '' OR ${nameKeySql('fullName')} LIKE ? OR u.phone LIKE ?)
+      ORDER BY fullName LIMIT 50`, ...(scoped ? [a.branchId] : []), q, `%${nameKey(q)}%`, `%${q}%`));
   })
   .post('/users/:id/device-grant', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');

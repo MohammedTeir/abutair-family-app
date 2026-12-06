@@ -54,6 +54,16 @@ describe('holding branch and moving a household (D49)', () => {
     expect((await api('/admin/persons/hx-gf', { method: 'PATCH', token: rep.token, body: { notes: 'مراجعة' } })).status).toBe(200);
   });
 
+  it('D69: the name search ignores hamza forms and spaces', async () => {
+    const u = await signIn();
+    await env.DB.prepare(`UPDATE persons SET full_name = 'ابن ثان أبو طير' WHERE id = 'hy-son'`).run();
+    for (const q of ['ابوطير', 'ابو طير', 'ثان ابو طير', 'إبن']) {
+      const found = (await api(`/join/candidates?branchId=${HOLD}&q=${encodeURIComponent(q)}`, { token: u.token })).json;
+      expect(found.map((p: any) => p.id)).toContain('hy-son');
+    }
+    await env.DB.prepare(`UPDATE persons SET full_name = 'ابن ثان' WHERE id = 'hy-son'`).run();
+  });
+
   it('D55: a person under the holding branch joins a real branch they choose; on approval the household moves there', async () => {
     const u = await signIn();
     const found = (await api(`/join/candidates?branchId=${HOLD}&q=${encodeURIComponent('ابن ثان')}`, { token: u.token })).json;

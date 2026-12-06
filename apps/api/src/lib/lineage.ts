@@ -3,6 +3,7 @@ import type { ParentCandidate, VitalStatus } from '@abutair/shared';
 import type { Env } from '../env';
 import { ApiError, notFound } from './http';
 import { all, first } from './db';
+import { nameKey, nameKeySql } from './names';
 
 export type ParentRole = 'father' | 'mother';
 export const PARENT_COL: Record<ParentRole, 'father_id' | 'mother_id'> = { father: 'father_id', mother: 'mother_id' };
@@ -62,7 +63,7 @@ export async function searchParents(env: Env, q: string, gender: 'm' | 'f', full
      FROM persons p LEFT JOIN persons f ON f.id = p.father_id LEFT JOIN persons g ON g.id = f.father_id LEFT JOIN persons gg ON gg.id = g.father_id
      LEFT JOIN household_members hm ON hm.person_id = p.id LEFT JOIN households h ON h.id = hm.household_id
      LEFT JOIN branches b ON b.id = COALESCE(h.branch_id, p.branch_id)
-     WHERE p.gender = ? AND p.full_name LIKE ? ORDER BY p.full_name LIMIT 30`, gender, `%${q}%`);
+     WHERE p.gender = ? AND ${nameKeySql('p.full_name')} LIKE ? ORDER BY p.full_name LIMIT 30`, gender, `%${nameKey(q)}%`);
   return rows.map((r) => ({
     id: r.id, fullName: r.full_name, fatherName: r.father_name, grandfatherName: r.grandfather_name, greatGrandfatherName: r.great_name, branchName: r.branch_name,
     ...(full ? { birthYear: r.birth_date ? Number(r.birth_date.slice(0, 4)) : null, vitalStatus: r.vital_status, isFamilyMember: !!r.is_family_member } : {}),
