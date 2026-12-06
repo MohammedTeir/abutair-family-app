@@ -23,10 +23,10 @@ export function OfflineBanner() {
 /** Keeps the focused field and the footer above the keyboard. The app draws edge-to-edge, so Android no longer shrinks the
  *  window for the keyboard: pad above it on both platforms. The offset is where this box starts on the display (below the
  *  header), measured once laid out. */
-export function KeyboardBox({ children }: { children: ReactNode }) {
+export function KeyboardBox({ children, bg }: { children: ReactNode; bg?: string }) {
   const { c } = useTheme(); const box = useRef<ComponentRef<typeof View>>(null); const [top, setTop] = useState(0);
   return (
-    <View ref={box} style={{ flex: 1, backgroundColor: c.bg }} onLayout={() => box.current?.measureInWindow((_x, y) => setTop((t) => (Math.abs(t - y) > 1 ? y : t)))}>
+    <View ref={box} style={{ flex: 1, backgroundColor: bg ?? c.bg }} onLayout={() => box.current?.measureInWindow((_x, y) => setTop((t) => (Math.abs(t - y) > 1 ? y : t)))}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }} keyboardVerticalOffset={top}>{children}</KeyboardAvoidingView>
     </View>
   );

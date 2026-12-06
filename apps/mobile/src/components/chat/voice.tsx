@@ -83,7 +83,9 @@ async function download(id: string): Promise<string> {
   catch (e) { if (String(e).includes('401') && (await refresh())) return (await get()).uri; throw e; }
 }
 
-export function VoiceBubble({ id, durationMs, waveform, mine }: { id: string; durationMs: number | null | undefined; waveform?: string | null; mine: boolean }) {
+/** colors (D75): the chat style's play button and wave, [background, foreground] and [played, not played]; text is the time's color. */
+export type VoiceColors = { play: [string, string]; wave: [string, string]; text: string };
+export function VoiceBubble({ id, durationMs, waveform, mine, colors }: { id: string; durationMs: number | null | undefined; waveform?: string | null; mine: boolean; colors?: VoiceColors }) {
   const { c } = useTheme();
   const [uri, setUri] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   const player = useAudioPlayer(uri ? { uri } : null, { updateInterval: 250 });
@@ -93,7 +95,9 @@ export function VoiceBubble({ id, durationMs, waveform, mine }: { id: string; du
   useEffect(() => { if (status.didJustFinish) { player.pause(); player.seekTo(0); } }, [status.didJustFinish, player]);
   const total = status.duration > 0 ? status.duration : (durationMs ?? 0) / 1000;
   const progress = total > 0 ? Math.min(1, status.currentTime / total) : 0;
-  const fg = mine ? c.onPrimaryContainer : c.text;
+  const fg = colors?.wave[0] ?? (mine ? c.onPrimaryContainer : c.text);
+  const rest = colors?.wave[1] ?? (mine ? 'rgba(0,0,0,0.18)' : c.border);
+  const playBg = colors?.play[0] ?? (mine ? c.primary : c.primaryContainer); const playFg = colors?.play[1] ?? (mine ? c.onPrimary : c.onPrimaryContainer);
   const bars = waveBars(waveform); const [width, setWidth] = useState(0);
   // Tap on the bars to jump there. The bars run from the reading start, so in RTL the start is on the right.
   const seek = (x: number) => {
@@ -110,16 +114,16 @@ export function VoiceBubble({ id, durationMs, waveform, mine }: { id: string; du
   return (
     <View style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'إيقاف الرسالة الصوتية' : `تشغيل رسالة صوتية مدتها ${clock(total)}`} onPress={toggle}
-        style={[styles.play, { backgroundColor: mine ? c.primary : c.primaryContainer }]} testID="voice-play">
-        {busy ? <ActivityIndicator color={mine ? c.onPrimary : c.onPrimaryContainer} /> : <Icon name={failed ? 'retry' : status.playing ? 'pause' : 'play'} size={20} color={mine ? c.onPrimary : c.onPrimaryContainer} />}
+        style={[styles.play, { backgroundColor: playBg }]} testID="voice-play">
+        {busy ? <ActivityIndicator color={playFg} /> : <Icon name={failed ? 'retry' : status.playing ? 'pause' : 'play'} size={20} color={playFg} />}
       </Pressable>
       <View style={{ flex: 1, gap: 4 }}>
         <Pressable accessible={false} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} onPress={(e) => seek(e.nativeEvent.locationX)} style={styles.wave} testID="voice-wave">
           {bars.map((h, i) => (
-            <View key={i} style={[styles.bar, { height: Math.max(3, h * 26), backgroundColor: (i + 0.5) / bars.length <= progress ? fg : mine ? 'rgba(0,0,0,0.18)' : c.border }]} />
+            <View key={i} style={[styles.bar, { height: Math.max(3, h * 26), backgroundColor: (i + 0.5) / bars.length <= progress ? fg : rest }]} />
           ))}
         </Pressable>
-        <Text variant="caption" style={{ color: fg }}>{failed ? 'تعذر التحميل، اضغط للمحاولة' : status.playing || status.currentTime > 0 ? `${clock(status.currentTime)} / ${clock(total)}` : clock(total)}</Text>
+        <Text variant="caption" style={{ color: colors?.text ?? fg }}>{failed ? 'تعذر التحميل، اضغط للمحاولة' : status.playing || status.currentTime > 0 ? `${clock(status.currentTime)} / ${clock(total)}` : clock(total)}</Text>
       </View>
     </View>
   );

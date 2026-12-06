@@ -152,11 +152,12 @@ export function Avatar({ name, size = 40, photoId }: { name: string; size?: numb
   const { c } = useTheme();
   const token = useSession((s) => s.tokens?.accessToken);
   const dataSaver = usePrefs((s) => s.dataSaver);
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join(' ');
+  // A small picture (the chat's مجالس style) has room for one letter only.
+  const initials = name.trim().split(/\s+/).slice(0, size < 36 ? 1 : 2).map((w) => w[0]).join(' ');
   if (photoId && token && !dataSaver) {
     return <Image source={{ uri: mediaUrl(photoId), headers: { authorization: `Bearer ${token}` }, cacheKey: `media:${photoId}` }} cachePolicy="disk" accessibilityLabel={`صورة ${name}`} accessible style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer }} transition={120} />;
   }
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" style={{ color: c.onPrimaryContainer }}>{initials}</Text></View>;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" numberOfLines={1} style={{ color: c.onPrimaryContainer }}>{initials}</Text></View>;
 }
 export function Notice({ icon = 'lock', text }: { icon?: IconName; text: string }) {
   const { c } = useTheme();

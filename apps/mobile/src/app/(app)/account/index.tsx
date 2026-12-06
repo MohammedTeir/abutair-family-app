@@ -17,6 +17,7 @@ import { api, errorMessage } from '@/lib/api';
 import { pickImage, uploadImage } from '@/lib/media';
 import { usePrefs } from '@/lib/prefs';
 import { checkForUpdateNow, selfUpdateEnabled } from '@/lib/self-update';
+import { ChatStylePicker } from '@/components/chat/style-picker';
 import { space } from '@/theme';
 
 // Owner to provide real URLs before release (store requirement). Placeholders point to the repo docs.
@@ -95,6 +96,8 @@ export default function Account() {
       {selfUpdateEnabled ? (
         <ListRow icon="retry" title="تحقق من التحديثات" subtitle={checking ? 'جارٍ الفحص...' : `الإصدار الحالي ${Application.nativeApplicationVersion ?? ''}`} onPress={checkUpdate} />
       ) : null}
+      <SectionTitle>شكل المحادثات</SectionTitle>
+      <ChatStylePicker />
       <SectionTitle>الخصوصية والدعم</SectionTitle>
       <ListRow icon="lock" title="سياسة الخصوصية" subtitle={PRIVACY_URL ? undefined : 'سيُضاف الرابط قبل النشر'} onPress={PRIVACY_URL ? () => Linking.openURL(PRIVACY_URL) : undefined} />
       <ListRow icon="phone" title="الدعم والتواصل" subtitle={SUPPORT_URL ? undefined : 'سيُضاف الرابط قبل النشر'} onPress={SUPPORT_URL ? () => Linking.openURL(SUPPORT_URL) : undefined} />

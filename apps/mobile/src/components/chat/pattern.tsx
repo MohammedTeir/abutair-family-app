@@ -16,9 +16,9 @@ const star = (cx: number, cy: number, r: number) => {
 };
 const cross = (cx: number, cy: number, r = 2.4) => `M${cx - r} ${cy - r}L${cx + r} ${cy + r}M${cx + r} ${cy - r}L${cx - r} ${cy + r}`;
 
-export function ChatPattern() {
+export function ChatPattern({ color, opacity }: { color?: string; opacity?: number } = {}) {
   const { c, dark } = useTheme();
-  const k = c.primary;
+  const k = color ?? c.primary;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <Svg width="100%" height="100%">
@@ -42,7 +42,7 @@ export function ChatPattern() {
             </G>
           </Pattern>
         </Defs>
-        <Rect width="100%" height="100%" fill="url(#tatreez)" opacity={dark ? 0.09 : 0.075} />
+        <Rect width="100%" height="100%" fill="url(#tatreez)" opacity={opacity ?? (dark ? 0.09 : 0.075)} />
       </Svg>
     </View>
   );
