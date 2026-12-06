@@ -206,6 +206,13 @@ describe('registry questions at join (helper for the rep only)', () => {
     const list = await api('/admin/requests', { token: rep.token });
     const item = list.json.find((r: { id: string }) => r.id === j.json.requestId);
     expect(item.subtitle).toContain('أجاب صحيحًا 2 من 3'); expect(item.phone).toBe(u.phone.replace(/^0/, '+970'));
+    expect(item.kbaWeak).toBe(false);
+    // D58: mostly wrong answers are still sent, the requester is not told, and the rep sees a red flag.
+    const w = await signIn();
+    const bad = await api('/join', { token: w.token, body: { branchId: B1, personId: 'p-w1', answers: { birthYear: '1950', spouseName: 'غلط', childrenCount: '9' } } });
+    expect(bad.status).toBe(200); expect(JSON.stringify(bad.json)).not.toMatch(/kba|score|weak/i);
+    const flagged = (await api('/admin/requests', { token: rep.token })).json.find((r: { id: string }) => r.id === bad.json.requestId);
+    expect(flagged.kbaWeak).toBe(true);
   });
   it('after 3 scored requests a day for one person, further requests are accepted unscored', async () => {
     for (let i = 0; i < 4; i++) {

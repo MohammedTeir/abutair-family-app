@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import {
-  canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
+  canReadNeeds, kbaWeak, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
   marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
@@ -575,7 +575,7 @@ export const admin = new Hono<AppEnv>()
         // The phone is not verified by SMS (DESIGN D41): the rep calls it before approving. The score is a hint, not proof.
         subtitle: [j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', j.held ? 'أسرته في بلا فرع، وتنتقل إلى هذا الفرع عند الموافقة' : null, `الجوال: \u2066${j.phone}\u2069`,
           j.kba_total ? `أجاب صحيحًا ${j.kba_score} من ${j.kba_total} من أسئلة السجل` : j.person_name ? 'لم يُجب عن أسئلة السجل' : null].filter(Boolean).join(' · '),
-        phone: j.phone, kbaScore: j.kba_score, kbaTotal: j.kba_total, branchName: j.branch_name, createdAt: j.created_at,
+        phone: j.phone, kbaScore: j.kba_score, kbaTotal: j.kba_total, kbaWeak: kbaWeak(j.kba_score as number | null, j.kba_total as number | null), branchName: j.branch_name, createdAt: j.created_at,
       })),
       ...(await Promise.all(changes.map(async (r) => ({ id: r.id, type: 'change', kind: r.kind, title: KIND[r.kind!] ?? r.kind, subtitle: `أسرة ${r.head_name ?? '—'}`, branchName: r.branch_name, createdAt: r.created_at, payload: JSON.parse(r.payload!),
         ...(r.kind === 'link_parent' ? { detail: await linkParentDetail(c.env, JSON.parse(r.payload!)) } : {}) })))),

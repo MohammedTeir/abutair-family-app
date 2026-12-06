@@ -9,7 +9,9 @@ import { Card, EmptyState, ErrorState, SkeletonList } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { api, errorMessage } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
-import { space } from '@/theme';
+import { Icon } from '@/components/icon';
+import { useTheme } from '@/hooks/use-theme';
+import { radius, space } from '@/theme';
 
 function describe(r: RequestRow): string | null {
   const p = r.payload as Record<string, string | null> | undefined;
@@ -22,7 +24,7 @@ function describe(r: RequestRow): string | null {
 }
 
 export default function Requests() {
-  const qc = useQueryClient(); const [busy, setBusy] = useState<string>();
+  const qc = useQueryClient(); const [busy, setBusy] = useState<string>(); const { c } = useTheme();
   const q = useQuery({ queryKey: ['admin', 'requests'], queryFn: () => api<RequestRow[]>('/admin/requests') });
   const decide = async (r: RequestRow, decision: 'approve' | 'reject') => {
     setBusy(r.id + decision);
@@ -38,8 +40,14 @@ export default function Requests() {
       {q.isLoading ? <SkeletonList /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
         : q.data!.length === 0 ? <EmptyState icon="approve" title="لا طلبات بانتظارك" body="تظهر هنا طلبات الانضمام وطلبات تعديل السجل." />
         : q.data!.map((r) => (
-          <Card key={r.id} style={{ gap: space.xs }}>
+          <Card key={r.id} style={[{ gap: space.xs }, r.kbaWeak && { borderColor: c.danger, borderWidth: 2 }]}>
             <Text variant="heading">{r.title}</Text>
+            {r.kbaWeak ? (
+              <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, borderWidth: 1.5, borderColor: c.danger, borderRadius: radius.card, padding: space.sm }}>
+                <Icon name="alert" size={18} color={c.danger} />
+                <Text variant="label" color="danger" style={{ flex: 1 }}>إجاباته لا تطابق السجل، تأكد منه قبل الموافقة</Text>
+              </View>
+            ) : null}
             <Text color="muted">{r.subtitle}</Text>
             {describe(r) ? <Text>{describe(r)}</Text> : null}
             <Text variant="caption" color="muted">{r.branchName} · {relativeTime(r.createdAt)}</Text>

@@ -117,6 +117,8 @@ export const KBA_LABELS: Record<KbaKey, string> = {
   childrenCount: 'عدد أبنائك وبناتك الأحياء',
 };
 export const KBA_MAX_QUESTIONS = 3;
+/** D58: a weak score (less than half right, e.g. 0 or 1 of 3) is flagged in red for the rep. The requester is never told. */
+export const kbaWeak = (score: number | null | undefined, total: number | null | undefined) => !!total && (score ?? 0) < Math.ceil(total / 2);
 const toAsciiDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
 /** First name, normalized: no diacritics or tatweel, one alef, ة→ه, ى→ي, no leading «ال». «عبد الله» and «أبو بكر» stay one name. */
 export function normalizeFirstName(input: string): string {
