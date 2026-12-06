@@ -246,6 +246,7 @@ export const personHealth = sqliteTable('person_health', {
   personId: text('person_id').primaryKey().references(() => persons.id, { onDelete: 'cascade' }),
   chronicIllness: text('chronic_illness'), disability: text('disability'), warInjury: text('war_injury'),
   pregnant: integer('pregnant', { mode: 'boolean' }).notNull().default(false),
+  dueDate: text('due_date'), nursingSince: text('nursing_since'), // D72
   needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
   updatedBy: text('updated_by'), updatedAt: text('updated_at').notNull().default(now),
 });

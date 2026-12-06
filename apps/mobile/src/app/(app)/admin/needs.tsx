@@ -29,6 +29,8 @@ export default function Needs() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {AGE_BANDS.map((b) => <StatTile key={b} value={d.childrenByAge[b] ?? 0} label={AGE_BAND_LABELS[b]} />)}
             <StatTile value={d.pregnant} label="حوامل مسجلات" />
+            <StatTile value={d.nursing ?? 0} label="مرضعات" />
+            {d.pregnancyOverdue ? <StatTile value={d.pregnancyOverdue} label="تجاوزن موعد الولادة: سجّلوا المواليد" tone="warning" /> : null}
           </View>
           <Text variant="caption" color="muted">من تواريخ الميلاد المسجلة. يفيد في الحليب والحفاضات والقرطاسية.</Text>
           <SectionTitle>حسب الحاجة</SectionTitle>

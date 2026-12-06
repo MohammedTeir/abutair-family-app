@@ -75,7 +75,7 @@ export function ageBand(birth: string | null, today: string): AgeBand | null {
  * D31: suggested household priority, 1 = most urgent, 5 = ordinary. A written rule, so reps can explain it;
  * the rep confirms or changes it, and the app never acts on the suggestion alone.
  */
-export type PriorityFacts = { orphans: number; widows: number; living: string | null; healthCases: number; pregnant: number; under5: number; members: number; warDamage: string | null };
+export type PriorityFacts = { orphans: number; widows: number; living: string | null; healthCases: number; pregnant: number; nursing?: number; under5: number; members: number; warDamage: string | null };
 export const PRIORITY_RULES = [
   'أيتام في الأسرة: 3 نقاط',
   'أرملة في الأسرة: 2',
@@ -83,6 +83,7 @@ export const PRIORITY_RULES = [
   'هدم كلي للبيت: 2، وهدم جزئي: 1',
   'كل فرد بمرض مزمن أو إعاقة أو إصابة حرب: 1، وبحد أقصى 2',
   'حامل في الأسرة: 1',
+  'مرضعة في الأسرة: 1',
   'طفلان أو أكثر دون 6 سنوات: 1',
   'ثمانية أفراد أو أكثر: 1',
   'المجموع 7 فأكثر = أولوية 1، و5–6 = 2، و3–4 = 3، و1–2 = 4، وصفر = 5',
@@ -98,6 +99,7 @@ export function suggestPriority(f: PriorityFacts): { priority: 1 | 2 | 3 | 4 | 5
   else if (f.warDamage === 'partial') add(1, 'البيت مهدوم جزئيًا');
   if (f.healthCases > 0) add(Math.min(2, f.healthCases), f.healthCases === 1 ? 'فرد بحالة صحية' : `${f.healthCases} أفراد بحالات صحية`);
   if (f.pregnant > 0) add(1, 'حامل في الأسرة');
+  if ((f.nursing ?? 0) > 0) add(1, 'مرضعة في الأسرة');
   if (f.under5 >= 2) add(1, `${f.under5} أطفال دون 6 سنوات`);
   if (f.members >= 8) add(1, `${f.members} أفراد`);
   const priority = score >= 7 ? 1 : score >= 5 ? 2 : score >= 3 ? 3 : score >= 1 ? 4 : 5;
@@ -165,3 +167,31 @@ export function parseLooseDate(input: string): string | null {
 }
 /** Last 4 digits of an ID, in Arabic or Latin digits. */
 export const last4Digits = (s: string) => toAsciiDigits(s).replace(/\D/g, '').slice(-4);
+
+// ---------- D72: pregnancy month and breastfeeding ----------
+/** A pregnancy still counts this many days after its due date, then it stops counting by itself (the rep records the baby). */
+export const PREGNANCY_GRACE_DAYS = 30;
+/** Breastfeeding counts for this many months after the baby's birth, then stops by itself. */
+export const NURSING_MONTHS = 24;
+const DAY_MS = 86_400_000;
+const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+export function addDaysIso(iso: string, n: number): string { return new Date(utc(iso) + n * DAY_MS).toISOString().slice(0, 10); }
+export function addMonthsIso(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10);
+}
+/** The expected birth date from the month the mother is in now (1 to 9). */
+export function dueDateFromMonth(month: number, today: string): string { return addMonthsIso(today, 9 - Math.min(9, Math.max(1, Math.round(month)))); }
+/** The month of pregnancy (1 to 9) on `today`, from the expected birth date. */
+export function pregnancyMonth(dueDate: string, today: string): number {
+  const monthsLeft = Math.round((utc(dueDate) - utc(today)) / DAY_MS / 30.44);
+  return Math.min(9, Math.max(1, 9 - monthsLeft));
+}
+/** Counts as pregnant: recorded, and not more than the grace period past the due date (no due date: until the rep changes it). */
+export const pregnancyActive = (pregnant: boolean, dueDate: string | null, today: string) => pregnant && (!dueDate || today <= addDaysIso(dueDate, PREGNANCY_GRACE_DAYS));
+/** Past the due date: the app reminds the rep to record the baby. */
+export const pregnancyOverdue = (pregnant: boolean, dueDate: string | null, today: string) => pregnant && !!dueDate && today > dueDate;
+/** Counts as breastfeeding: the baby was born on or before today and less than NURSING_MONTHS ago. */
+export const nursingActive = (since: string | null, today: string) => !!since && since <= today && today < addMonthsIso(since, NURSING_MONTHS);

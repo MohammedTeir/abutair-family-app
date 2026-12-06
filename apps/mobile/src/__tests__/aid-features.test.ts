@@ -8,7 +8,7 @@ const file = (over: Partial<FamilyFile> = {}): FamilyFile => ({
     houses: [{ id: 'ho', motherId: 'w', motherName: 'زوجة أولى', members: [card({ id: 'c1', fullName: 'طفل', orphanKind: 'father', sponsored: false })] }], others: [] },
   profile: { householdId: 'h', phonePrimary: '0599123456', phoneSecondary: null, originArea: null, abroadCountry: null, landmark: 'قرب <مسجد>', warDamage: 'total', needsReview: false, updatedAt: null, admin: { priority: 1, adminNotes: null, suggested: { priority: 1, score: 7, reasons: [] } } },
   status: { householdId: 'h', governorate: 'khanyounis', area: 'المواصي', status: 'tent', needs: ['water'], note: null, updatedAt: '', updatedByName: null },
-  health: { c1: { chronicIllness: 'ربو', disability: null, warInjury: null, pregnant: false, needsReview: false, updatedAt: null } },
+  health: { c1: { chronicIllness: 'ربو', disability: null, warInjury: null, pregnant: false, dueDate: null, nursingSince: null, pregnantNow: false, pregnancyMonth: null, pregnancyOverdue: false, nursing: false, needsReview: false, updatedAt: null } },
   occupations: { p1: 'معلم' }, ...over,
 });
 

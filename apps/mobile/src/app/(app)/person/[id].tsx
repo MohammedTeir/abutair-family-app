@@ -119,7 +119,7 @@ export default function PersonScreen() {
 function HealthCard({ id, gender, canEdit }: { id: string; gender: 'm' | 'f'; canEdit: boolean }) {
   const { c } = useTheme(); const [h, setH] = useState<PersonHealth>(); const [busy, setBusy] = useState(false);
   const load = async () => { setBusy(true); try { setH(await api<PersonHealth>(`/persons/${id}/health`)); } catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setBusy(false); } };
-  const items = h ? [h.chronicIllness && `مرض مزمن: ${h.chronicIllness}`, h.disability && `إعاقة: ${h.disability}`, h.warInjury && `إصابة حرب: ${h.warInjury}`, h.pregnant && 'حامل'].filter(Boolean) as string[] : [];
+  const items = h ? [h.chronicIllness && `مرض مزمن: ${h.chronicIllness}`, h.disability && `إعاقة: ${h.disability}`, h.warInjury && `إصابة حرب: ${h.warInjury}`, h.pregnantNow && (h.pregnancyMonth ? `حامل في الشهر ${h.pregnancyMonth}${h.pregnancyOverdue ? '، تجاوزت موعد الولادة' : ''}` : 'حامل'), h.nursing && 'مرضعة'].filter(Boolean) as string[] : [];
   return (
     <Card style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="health" color={c.muted} /><Text variant="heading">الحالة الصحية</Text></View>

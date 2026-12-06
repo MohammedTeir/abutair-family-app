@@ -57,13 +57,15 @@ export type NeedsSummary = {
   reported: number; totalHouseholds: number;
   byGovernorate: Record<string, number>; byStatus: Record<string, number>; byNeed: Record<string, number>;
   /** D33: children of the households in view (after filters), by age band; and pregnancies recorded. */
-  childrenByAge: Record<string, number>; pregnant: number;
+  childrenByAge: Record<string, number>; pregnant: number; nursing: number; pregnancyOverdue: number;
   rows: (HouseholdStatus & { headName: string | null; branchName: string })[];
 };
 export type AppText = { key: string; body: string; updatedAt: string | null; updatedByName: string | null };
 export type Achievements = { educationLevel: 'diploma' | 'bachelor' | 'master' | 'phd' | null; major: string | null; quranHafiz: boolean; tawjihiYear: number | null; tawjihiAvg: number | null };
 
-export type PersonHealth = { chronicIllness: string | null; disability: string | null; warInjury: string | null; pregnant: boolean; needsReview: boolean; updatedAt: string | null };
+/** D72: `pregnant`, `dueDate` and `nursingSince` are as stored; `pregnantNow`, `pregnancyMonth`, `pregnancyOverdue` and `nursing` are worked out for today. */
+export type PersonHealth = { chronicIllness: string | null; disability: string | null; warInjury: string | null; pregnant: boolean;
+  dueDate: string | null; nursingSince: string | null; pregnantNow: boolean; pregnancyMonth: number | null; pregnancyOverdue: boolean; nursing: boolean; needsReview: boolean; updatedAt: string | null };
 export type PrioritySuggestion = { priority: 1 | 2 | 3 | 4 | 5; score: number; reasons: string[] };
 export type HouseholdProfile = {
   householdId: string;

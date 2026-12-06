@@ -196,7 +196,9 @@ export const userUpdateSchema = z.object({ role: z.enum(ROLES).optional(), statu
 // ---------- D30: health and vulnerability (sensitive) ----------
 /** Short labels only, e.g. "سكري" or "بتر في الساق". No diagnoses, reports or medicine names. */
 const healthText = z.string().trim().max(60, 'اكتب وصفًا قصيرًا فقط').nullable().default(null);
-export const personHealthSchema = z.object({ chronicIllness: healthText, disability: healthText, warInjury: healthText, pregnant: z.boolean().default(false) });
+export const personHealthSchema = z.object({ chronicIllness: healthText, disability: healthText, warInjury: healthText, pregnant: z.boolean().default(false),
+  /** D72: the expected birth date (the app asks for the month and works it out), and the baby's birth date while breastfeeding. */
+  dueDate: isoDate.nullable().default(null), nursingSince: isoDate.nullable().default(null) });
 
 // ---------- D31: household profile, contact and priority ----------
 export const WAR_DAMAGE = ['none', 'minor', 'partial', 'total'] as const;

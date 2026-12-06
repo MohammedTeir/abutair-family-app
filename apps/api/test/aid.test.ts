@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { env } from 'cloudflare:test';
 import { api, makeUser, seedRegistry, B1, B2 } from './helpers';
+import { addDaysIso, dueDateFromMonth } from '@abutair/shared';
 
 beforeAll(seedRegistry);
 const count = async (sql: string, ...p: unknown[]) => (await env.DB.prepare(sql).bind(...p).first<{ n: number }>())!.n;
@@ -180,6 +181,30 @@ describe('completeness, needs bands, export columns, family file, occupation', (
     const n = (await api('/admin/needs', { token: oc.token })).json;
     expect(Object.values(n.childrenByAge as Record<string, number>).reduce((s, v) => s + v, 0)).toBe(3);
     expect(n.pregnant).toBe(1);
+  });
+  it('D72: pregnancy month and breastfeeding stop by themselves, and the dashboard counts them', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1 }); const oc = await makeUser('orphans_committee');
+    const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza' }).format(new Date());
+    const put = (body: Record<string, unknown>) => api('/admin/persons/p-w1/health', { method: 'PUT', token: rep.token, body });
+    const r = await put({ pregnant: true, dueDate: dueDateFromMonth(6, t) });
+    expect(r.status).toBe(200); expect(r.json).toMatchObject({ pregnantNow: true, pregnancyMonth: 6, pregnancyOverdue: false });
+    // Ten days past the due date: still counted, and flagged for the rep.
+    expect((await put({ pregnant: true, dueDate: addDaysIso(t, -10) })).json).toMatchObject({ pregnantNow: true, pregnancyOverdue: true });
+    let n = (await api('/admin/needs', { token: oc.token })).json;
+    expect(n.pregnant).toBe(1); expect(n.pregnancyOverdue).toBe(1);
+    // Past the grace period it stops counting without anyone changing it.
+    await env.DB.prepare(`UPDATE person_health SET due_date = ? WHERE person_id = 'p-w1'`).bind(addDaysIso(t, -40)).run();
+    n = (await api('/admin/needs', { token: oc.token })).json;
+    expect(n.pregnant).toBe(0);
+    // Breastfeeding for two years from the baby's birth.
+    expect((await put({ pregnant: false, nursingSince: addDaysIso(t, -100) })).json).toMatchObject({ nursing: true, pregnantNow: false, dueDate: null });
+    n = (await api('/admin/needs', { token: oc.token })).json;
+    expect(n.nursing).toBe(1);
+    // Impossible dates are refused; a man cannot be recorded as breastfeeding.
+    expect((await put({ pregnant: true, dueDate: addDaysIso(t, 400) })).json.fields.dueDate).toBeTruthy();
+    expect((await put({ nursingSince: addDaysIso(t, 3) })).json.fields.nursingSince).toBeTruthy();
+    expect((await api('/admin/persons/p-c3/health', { method: 'PUT', token: rep.token, body: { nursingSince: t } })).status).toBe(400);
+    await put({ pregnant: true }); // back as the other tests expect
   });
   it('exports chosen columns and ignores unknown ones', async () => {
     const hc = await makeUser('high_committee');

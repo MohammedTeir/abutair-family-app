@@ -3,6 +3,7 @@ import {
   AID_KIND_LABELS, addRecipientsSchema, ageOn, aidRequestDecideSchema, aidRequestSchema, campaignSchema, campaignUpdateSchema,
   canEditHealth, canEditRegistry, canManageAid, canNotify, canPrintFamilyFile, canReadAid, canReadHealth, canReadNeeds, canSeeHouseholdDetails,
   householdAdminSchema, householdProfileSchema, isOrphan, notifySchema, personHealthSchema, recipientUpdateSchema, suggestPriority,
+  pregnancyActive, pregnancyMonth, pregnancyOverdue, nursingActive, addDaysIso, addMonthsIso, PREGNANCY_GRACE_DAYS, NURSING_MONTHS,
   type Actor, type AidRequest, type AppNotification, type Campaign, type CampaignDetail, type Completeness, type FamilyFile, type HouseholdProfile,
   type MyAid, type PersonCard, type PersonHealth, type PriorityFacts,
 } from '@abutair/shared';
@@ -43,11 +44,16 @@ const allCards = (h: Awaited<ReturnType<typeof householdDetail>>) => [h.head, ..
 type ProfileRow = { phone_primary: string | null; phone_secondary: string | null; origin_area: string | null; abroad_country: string | null; landmark: string | null; war_damage: HouseholdProfile['warDamage']; priority: number | null; admin_notes: string | null; needs_review: number; updated_at: string };
 const readProfileRow = (env: Env, id: string) => first<ProfileRow>(env, 'SELECT * FROM household_profile WHERE household_id = ?', id);
 
-type HealthRow = { person_id: string; chronic_illness: string | null; disability: string | null; war_injury: string | null; pregnant: number; needs_review: number; updated_at: string };
-const toHealth = (r: HealthRow | null): PersonHealth => ({
-  chronicIllness: r?.chronic_illness ?? null, disability: r?.disability ?? null, warInjury: r?.war_injury ?? null,
-  pregnant: !!r?.pregnant, needsReview: !!r?.needs_review, updatedAt: r?.updated_at ?? null,
-});
+type HealthRow = { person_id: string; chronic_illness: string | null; disability: string | null; war_injury: string | null; pregnant: number; due_date: string | null; nursing_since: string | null; needs_review: number; updated_at: string };
+const toHealth = (r: HealthRow | null, t = today()): PersonHealth => {
+  const pregnant = !!r?.pregnant; const dueDate = r?.due_date ?? null; const now = pregnancyActive(pregnant, dueDate, t);
+  return {
+    chronicIllness: r?.chronic_illness ?? null, disability: r?.disability ?? null, warInjury: r?.war_injury ?? null,
+    pregnant, dueDate, nursingSince: r?.nursing_since ?? null,
+    pregnantNow: now, pregnancyMonth: now && dueDate ? pregnancyMonth(dueDate, t) : null, pregnancyOverdue: now && pregnancyOverdue(pregnant, dueDate, t), nursing: nursingActive(r?.nursing_since ?? null, t),
+    needsReview: !!r?.needs_review, updatedAt: r?.updated_at ?? null,
+  };
+};
 const hasHealthCase = (r: HealthRow) => !!(r.chronic_illness || r.disability || r.war_injury);
 
 /** D31: facts behind the suggested priority, from what the registry already holds. */
@@ -61,7 +67,7 @@ export async function priorityFacts(env: Env, householdId: string): Promise<Prio
   const pr = await readProfileRow(env, householdId);
   return {
     orphans: alive.filter((c) => isOrphan(c.orphanKind)).length, widows: alive.filter((c) => c.isWidow).length,
-    living: st?.status ?? null, healthCases: health.filter(hasHealthCase).length, pregnant: health.filter((x) => x.pregnant).length,
+    living: st?.status ?? null, healthCases: health.filter(hasHealthCase).length, pregnant: health.filter((x) => pregnancyActive(!!x.pregnant, x.due_date, t)).length, nursing: health.filter((x) => nursingActive(x.nursing_since, t)).length,
     under5: alive.filter((c) => c.birthDate && ageOn(c.birthDate, t) < 6).length, members: alive.length, warDamage: pr?.war_damage ?? null,
   };
 }
@@ -219,12 +225,17 @@ export const aidAdmin = new Hono<AppEnv>()
     if (!p.branch_id || !canEditHealth(a, p.branch_id)) throw forbidden();
     const h = parse(personHealthSchema, await body(c.req.raw));
     if (h.pregnant && (p.gender !== 'f' || p.vital_status !== 'alive')) throw new ApiError(400, 'validation', 'تحقق من الحقول المظللة', { pregnant: 'الحمل يُسجَّل للنساء فقط' });
-    const empty = !h.chronicIllness && !h.disability && !h.warInjury && !h.pregnant;
+    if (h.nursingSince && (p.gender !== 'f' || p.vital_status !== 'alive')) throw new ApiError(400, 'validation', 'تحقق من الحقول المظللة', { nursingSince: 'الرضاعة تُسجَّل للنساء فقط' });
+    // D72: a due date only with a pregnancy, and within a real one; the baby's birth date in the past two years.
+    const t = today(); const dueDate = h.pregnant ? h.dueDate : null;
+    if (dueDate && (dueDate < addDaysIso(t, -PREGNANCY_GRACE_DAYS) || dueDate > addMonthsIso(t, 9))) throw new ApiError(400, 'validation', 'تحقق من الحقول المظللة', { dueDate: 'موعد الولادة غير معقول' });
+    if (h.nursingSince && (h.nursingSince > t || h.nursingSince < addMonthsIso(t, -NURSING_MONTHS))) throw new ApiError(400, 'validation', 'تحقق من الحقول المظللة', { nursingSince: 'تاريخ ولادة الطفل يكون خلال آخر سنتين' });
+    const empty = !h.chronicIllness && !h.disability && !h.warInjury && !h.pregnant && !h.nursingSince;
     await c.env.DB.batch([
       empty ? stmt(c.env, 'DELETE FROM person_health WHERE person_id = ?', id)
-        : stmt(c.env, `INSERT INTO person_health (person_id, chronic_illness, disability, war_injury, pregnant, needs_review, updated_by, updated_at) VALUES (?,?,?,?,?,0,?,?)
+        : stmt(c.env, `INSERT INTO person_health (person_id, chronic_illness, disability, war_injury, pregnant, due_date, nursing_since, needs_review, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,0,?,?)
           ON CONFLICT(person_id) DO UPDATE SET chronic_illness = excluded.chronic_illness, disability = excluded.disability, war_injury = excluded.war_injury, pregnant = excluded.pregnant,
-          needs_review = 0, updated_by = excluded.updated_by, updated_at = excluded.updated_at`, id, h.chronicIllness, h.disability, h.warInjury, h.pregnant ? 1 : 0, a.userId, nowIso()),
+          due_date = excluded.due_date, nursing_since = excluded.nursing_since, needs_review = 0, updated_by = excluded.updated_by, updated_at = excluded.updated_at`, id, h.chronicIllness, h.disability, h.warInjury, h.pregnant ? 1 : 0, dueDate, h.nursingSince, a.userId, nowIso()),
       auditStmt(c.env, a.userId, 'health.update', 'person', id), // values are never written to the audit log
     ]);
     return c.json(toHealth(await first<HealthRow>(c.env, 'SELECT * FROM person_health WHERE person_id = ?', id)));

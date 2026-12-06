@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import {
-  canReadNeeds, kbaWeak, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
+  canReadNeeds, kbaWeak, pregnancyActive, pregnancyOverdue, nursingActive, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
   marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
@@ -773,7 +773,7 @@ export const admin = new Hono<AppEnv>()
        LEFT JOIN users u ON u.id = s.updated_by LEFT JOIN persons up ON up.id = u.person_id
        WHERE (? IS NULL OR h.branch_id = ?) ORDER BY s.updated_at DESC LIMIT 2000`, scoped, scoped);
     const total = await first<{ n: number }>(c.env, 'SELECT COUNT(*) AS n FROM households WHERE (? IS NULL OR branch_id = ?)', scoped, scoped);
-    const out: NeedsSummary = { reported: base.length, totalHouseholds: total?.n ?? 0, byGovernorate: {}, byStatus: {}, byNeed: {}, childrenByAge: Object.fromEntries(AGE_BANDS.map((b) => [b, 0])), pregnant: 0, rows: [] };
+    const out: NeedsSummary = { reported: base.length, totalHouseholds: total?.n ?? 0, byGovernorate: {}, byStatus: {}, byNeed: {}, childrenByAge: Object.fromEntries(AGE_BANDS.map((b) => [b, 0])), nursing: 0, pregnancyOverdue: 0, pregnant: 0, rows: [] };
     for (const b of base) {
       const needs = JSON.parse(b.needs) as string[];
       out.byGovernorate[b.governorate] = (out.byGovernorate[b.governorate] ?? 0) + 1;
@@ -788,9 +788,14 @@ export const admin = new Hono<AppEnv>()
     const kids = await all<{ household_id: string; birth_date: string }>(c.env, `SELECT hm.household_id, x.birth_date FROM persons x JOIN household_members hm ON hm.person_id = x.id JOIN households h ON h.id = hm.household_id
       WHERE (? IS NULL OR h.branch_id = ?) AND x.vital_status = 'alive' AND x.birth_date IS NOT NULL AND x.birth_date > date(?, '-16 years')`, scoped, scoped, t);
     for (const k of kids) { if (filtered && !filtered.has(k.household_id)) continue; const b = ageBand(k.birth_date, t); if (b) out.childrenByAge[b]++; }
-    const preg = await all<{ household_id: string }>(c.env, `SELECT hm.household_id FROM person_health ph JOIN household_members hm ON hm.person_id = ph.person_id JOIN households h ON h.id = hm.household_id
-      WHERE ph.pregnant = 1 AND (? IS NULL OR h.branch_id = ?)`, scoped, scoped);
-    out.pregnant = preg.filter((p) => !filtered || filtered.has(p.household_id)).length;
+    // D72: a pregnancy counts until its grace period past the due date; breastfeeding for two years after the birth.
+    const preg = await all<{ household_id: string; pregnant: number; due_date: string | null; nursing_since: string | null }>(c.env, `SELECT hm.household_id, ph.pregnant, ph.due_date, ph.nursing_since FROM person_health ph
+      JOIN household_members hm ON hm.person_id = ph.person_id JOIN households h ON h.id = hm.household_id JOIN persons x ON x.id = ph.person_id
+      WHERE (ph.pregnant = 1 OR ph.nursing_since IS NOT NULL) AND x.vital_status = 'alive' AND (? IS NULL OR h.branch_id = ?)`, scoped, scoped);
+    const inView = preg.filter((p) => !filtered || filtered.has(p.household_id));
+    out.pregnant = inView.filter((p) => pregnancyActive(!!p.pregnant, p.due_date, t)).length;
+    out.pregnancyOverdue = inView.filter((p) => pregnancyActive(!!p.pregnant, p.due_date, t) && pregnancyOverdue(!!p.pregnant, p.due_date, t)).length;
+    out.nursing = inView.filter((p) => nursingActive(p.nursing_since, t)).length;
     await audit(c.env, a.userId, 'needs.view', 'household_status', null, { rows: out.rows.length });
     return c.json(out);
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone, normalizeFirstName, kbaMatch, parseLooseDate, last4Digits } from './rules';
+import { ageOn, orphanKind, isOrphan, isWidow, isSponsoredOn, endsWithinDays, normalizePhone, normalizeFirstName, kbaMatch, parseLooseDate, last4Digits, dueDateFromMonth, pregnancyMonth, pregnancyActive, pregnancyOverdue, nursingActive, addMonthsIso } from './rules';
 import { canSeeHouseholdDetails, canReadOrphans, canPostAnnouncement, censusScope, type Actor } from './roles';
 
 const T = '2026-12-05';
@@ -111,5 +111,30 @@ describe('login question helpers', () => {
   it('takes the last four digits', () => {
     expect(last4Digits('٤٠٠١٢٣٤٥٦')).toBe('3456');
     expect(last4Digits(' 400-123-456 ')).toBe('3456');
+  });
+});
+
+describe('D72 pregnancy month and breastfeeding', () => {
+  const t = '2026-12-06';
+  it('works out the due date from the month, and the month back from it', () => {
+    expect(dueDateFromMonth(6, t)).toBe('2027-03-06');
+    expect(dueDateFromMonth(9, t)).toBe(t);
+    for (let m = 1; m <= 9; m++) expect(pregnancyMonth(dueDateFromMonth(m, t), t)).toBe(m);
+    expect(pregnancyMonth('2026-11-01', t)).toBe(9); // past the due date
+  });
+  it('stops counting a pregnancy a month after the due date, and a breastfeeding mother after two years', () => {
+    expect(pregnancyActive(true, null, t)).toBe(true);
+    expect(pregnancyActive(true, '2026-11-10', t)).toBe(true);
+    expect(pregnancyOverdue(true, '2026-11-10', t)).toBe(true);
+    expect(pregnancyActive(true, '2026-11-01', t)).toBe(false);
+    expect(pregnancyActive(false, '2027-01-01', t)).toBe(false);
+    expect(nursingActive('2025-01-01', t)).toBe(true);
+    expect(nursingActive('2024-12-06', t)).toBe(false);
+    expect(nursingActive('2027-01-01', t)).toBe(false);
+    expect(addMonthsIso('2027-01-31', 1)).toBe('2027-02-28');
+  });
+  it('a breastfeeding mother adds a point to the suggested priority', () => {
+    const base = { orphans: 0, widows: 0, living: null, healthCases: 0, pregnant: 0, under5: 0, members: 3, warDamage: null };
+    expect(suggestPriority({ ...base, nursing: 1 }).reasons).toContain('مرضعة في الأسرة');
   });
 });

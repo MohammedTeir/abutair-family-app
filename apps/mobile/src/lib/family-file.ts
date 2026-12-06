@@ -17,7 +17,7 @@ export function familyFileHtml(f: FamilyFile): string {
   ];
   const rows = people.map(({ p, house }, i) => {
     const hl = f.health[p.id];
-    const health = hl ? [hl.chronicIllness && `مرض مزمن: ${hl.chronicIllness}`, hl.disability && `إعاقة: ${hl.disability}`, hl.warInjury && `إصابة حرب: ${hl.warInjury}`, hl.pregnant && 'حامل'].filter(Boolean).join('، ') : '';
+    const health = hl ? [hl.chronicIllness && `مرض مزمن: ${hl.chronicIllness}`, hl.disability && `إعاقة: ${hl.disability}`, hl.warInjury && `إصابة حرب: ${hl.warInjury}`, hl.pregnantNow && (hl.pregnancyMonth ? `حامل في الشهر ${hl.pregnancyMonth}${hl.pregnancyOverdue ? '، تجاوزت موعد الولادة' : ''}` : 'حامل'), hl.nursing && 'مرضعة'].filter(Boolean).join('، ') : '';
     const status = [vital(p), p.orphanKind ? ORPHAN_KIND[p.orphanKind] : '', p.isWidow ? 'أرملة' : '', p.orphanKind ? (p.sponsored ? 'مكفول' : 'غير مكفول') : ''].filter(Boolean).join('، ');
     return `<tr><td>${i + 1}</td><td>${esc(p.fullName)}</td><td>${esc(p.relation ? RELATION[p.relation] : '')}${house ? `<br><small>${esc(house)}</small>` : ''}</td><td>${esc(p.birthDate ?? '')}</td><td>${esc(f.occupations[p.id] ?? '')}</td><td>${esc(status)}</td><td>${esc(health)}</td></tr>`;
   }).join('');
