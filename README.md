@@ -256,6 +256,11 @@ The job refuses to run if production already has families registered through the
 - **Audit:** Admin → سجل التدقيق, or `SELECT * FROM audit_log ORDER BY created_at DESC`.
 - **Revoke someone:** Admin → user → block. Their sessions are revoked and any device grant deleted immediately.
 - **Someone changed phone or logged out:** they type their number and answer one registry question. If they cannot (too little data, locked, or an admin), the branch rep (or the high committee for admins) calls them and taps Admin → «السماح بجهاز جديد»; they then type their number once more.
+- **The only high committee member is locked out** (nobody left to allow their device): the owner runs this in the Cloudflare D1 console, with that account's `users.id`, then types the number in the app within 30 minutes. It makes one sign-in without questions, is used once, and the user gets the usual new-device notice. Keep at least two high committee members so this is rarely needed.
+  ```sql
+  INSERT INTO device_grants (id, user_id, created_by, expires_at)
+  VALUES (lower(hex(randomblob(16))), '<users.id>', 'owner-console', strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 minutes'));
+  ```
 - **Rotate `JWT_SECRET`:** everyone has to sign in again.
 - **Dependency audit (2026-12-05):** API runtime 0 vulnerabilities. Moderate advisories remain only in build tools (`glob`/`minimatch` inside the Expo CLI, `esbuild` inside `wrangler dev`); none are in the app bundle or the deployed Worker. Re-check with `npm audit --omit=dev` before each release.
 - **Backups:** D1 Time Travel (point-in-time restore, 30 days on paid plans). Verify current retention.
