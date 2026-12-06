@@ -54,7 +54,7 @@ export default function Join() {
   return (
     <Screen footer={<>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}<Button label="أرسل طلب الانضمام" onPress={submit} busy={busy} testID="join-submit" /></>}>
       {me?.joinStatus === 'rejected' ? <Notice icon="alert" text="لم تتم الموافقة على طلبك السابق. تأكد من الاسم والفرع، أو تواصل مع مندوب فرعك." /> : null}
-      <Text color="muted">التطبيق خاص بأبناء عائلة أبو طير. اختر فرعك، ثم ابحث عن اسمك في سجل العائلة واضغط عليه. يتصل بك مندوب الفرع ليوافق.</Text>
+      <Text color="muted">التطبيق خاص بأبناء عائلة أبو طير. اختر فرعك، ثم ابحث عن اسمك في سجل العائلة واضغط عليه. يراجع مندوب الفرع طلبك ويوافق عليه.</Text>
       <View style={{ gap: space.sm }}>
         <Text variant="label">الفرع</Text>
         {branches.isLoading ? <SkeletonList count={1} /> : branches.isError ? <ErrorState message={errorMessage(branches.error)} onRetry={() => branches.refetch()} /> : branches.data!.length === 0 ? (
@@ -79,7 +79,7 @@ export default function Join() {
           {personId && questions.data?.questions.length ? (
             <View style={{ gap: space.sm }}>
               <Text variant="label">أسئلة للتأكد منك (اختيارية)</Text>
-              <Text variant="caption" color="muted">تساعد المندوب على التأكد أنك صاحب الاسم. لن يظهر لك هل إجابتك صحيحة، والقرار للمندوب بعد أن يتصل بك.</Text>
+              <Text variant="caption" color="muted">تساعد المندوب على التأكد أنك صاحب الاسم. لن يظهر لك هل إجابتك صحيحة، والقرار للمندوب.</Text>
               {questions.data.questions.map((q) => (
                 <Field key={q.key} label={q.label} value={answers[q.key] ?? ''} onChangeText={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))}
                   keyboardType={q.key === 'birthYear' || q.key === 'childrenCount' ? 'number-pad' : 'default'} maxLength={40} autoCorrect={false} testID={`kba-${q.key}`} />
