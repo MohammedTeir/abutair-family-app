@@ -28,7 +28,7 @@ describe('holding branch and moving a household (D49)', () => {
     const stats = (await api('/stats', { token: member.token })).json;
     const real = (await env.DB.prepare('SELECT COUNT(*) AS n FROM branches WHERE is_holding = 0').first<{ n: number }>())!.n;
     expect(stats.branches).toBe(real);
-    expect((await api('/admin/invite-codes', { token: hc.token, body: { branchId: HOLD, maxUses: 1 } })).status).toBe(400);
+    expect((await api('/admin/invite-codes', { token: hc.token, body: { branchId: HOLD, maxUses: 1 } })).status).toBe(404); // D54: no invite codes
   });
 
   it('only the high committee moves; the household, accounts and its household-less ancestors follow; audited; both caches cleared', async () => {

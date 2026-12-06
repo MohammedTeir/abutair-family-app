@@ -17,14 +17,14 @@ export const questionStartSchema = z.object({ phone: phoneSchema });
 export const questionLoginSchema = z.object({ phone: phoneSchema, answer: z.string().trim().max(40) });
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 
+/** D54: no invite codes. Pick the branch, then either "this is me" on a registry name (its name is used) or type the name. */
 export const joinSchema = z.object({
-  fullName: name,
-  inviteCode: z.string().trim().min(4).max(32).optional(),
-  branchId: id.optional(),
+  fullName: name.optional(),
+  branchId: id,
   personId: id.optional(),
   /** Optional answers to registry questions (DESIGN D41). Only a score is stored, and only the rep sees it. */
   answers: z.partialRecord(z.enum(KBA_KEYS), z.string().trim().max(40)).optional(),
-}).refine((v) => v.inviteCode || v.branchId, { message: 'أدخل رمز الدعوة أو اختر الفرع', path: ['branchId'] });
+}).refine((v) => v.personId || v.fullName, { message: 'اكتب اسمك الرباعي', path: ['fullName'] });
 
 export const ANNOUNCEMENT_KINDS = ['death', 'wedding', 'meeting', 'alert', 'general', 'birth', 'engagement', 'graduation'] as const;
 export const announcementSchema = z.object({
@@ -182,7 +182,6 @@ export const householdStatusSchema = z.object({
 export const appTextSchema = z.object({ body: z.string().trim().max(20000, 'النص طويل جدًا'), baseUpdatedAt: z.string().max(40).nullable().optional() });
 export const APP_TEXT_KEYS = ['history'] as const;
 export const decideSchema = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(500).optional(), role: z.enum(ROLES).optional() });
-export const inviteSchema = z.object({ branchId: id, maxUses: z.number().int().min(1).max(500).default(20), days: z.number().int().min(1).max(60).default(14) });
 export const userUpdateSchema = z.object({ role: z.enum(ROLES).optional(), status: z.enum(['active', 'blocked']).optional(), branchId: id.nullable().optional() });
 
 

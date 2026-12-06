@@ -56,6 +56,19 @@ describe('auth (no SMS, DESIGN D41)', () => {
     expect(j.json.status).toBe('pending');
     const missing = await api('/join', { token: u.token, body: { fullName: 'منضم جديد' } });
     expect(missing.status).toBe(400); expect(missing.json.fields.branchId).toBeTruthy();
+    const noName = await api('/join', { token: u.token, body: { branchId: B1 } });
+    expect(noName.status).toBe(400); expect(noName.json.fields.fullName).toBeTruthy();
+    const code = await api('/join', { token: u.token, body: { fullName: 'منضم جديد', inviteCode: 'ABCD2345' } });
+    expect(code.status).toBe(400); // D54: invite codes are gone; a branch is always needed
+  });
+  it('"this is me" uses the registry name, and the person must be in the chosen branch (D54)', async () => {
+    const u = await signIn();
+    const wrong = await api('/join', { token: u.token, body: { branchId: B2, personId: 'p-w1' } });
+    expect(wrong.status).toBe(400); expect(wrong.json.fields.personId).toBeTruthy();
+    const j = await api('/join', { token: u.token, body: { fullName: 'اسم آخر مكتوب', branchId: B1, personId: 'p-w1' } });
+    expect(j.status).toBe(200); expect(j.json.status).toBe('pending');
+    const row = await env.DB.prepare('SELECT j.full_name AS a, p.full_name AS b FROM join_requests j JOIN persons p ON p.id = j.person_id WHERE j.id = ?').bind(j.json.requestId).first<{ a: string; b: string }>();
+    expect(row!.a).toBe(row!.b);
   });
   it('blocked users are refused on their next request', async () => {
     const u = await signIn();

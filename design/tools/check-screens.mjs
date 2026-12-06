@@ -72,7 +72,7 @@ const routes = [
   ['account', '/account'], ['account-delete', '/account/delete'], ['account-requests', '/account/requests'],
   ['admin-orphans', '/admin/orphans'], ['admin-orphan', '/admin/orphan/demo-c1'], ['admin-care', '/admin/care?id=demo-c1'], ['admin-sponsorship-new', '/admin/sponsorship-new?orphanId=demo-c1'],
   ['admin-sponsors', '/admin/sponsors'], ['admin-sponsor-new', '/admin/sponsor-new'], ['admin-requests', '/admin/requests'], ['admin-users', '/admin/users'],
-  ['admin-invite', '/admin/invite'], ['admin-branch-new', '/admin/branch-new'], ['admin-household-new', '/admin/household-new'],
+  ['admin-branch-new', '/admin/branch-new'], ['admin-household-new', '/admin/household-new'],
   ['admin-person-new', '/admin/person-new?householdId=demo-h1'], ['admin-person-edit', '/admin/person-edit?id=demo-f1'], ['admin-audit', '/admin/audit'],
   ['admin-export', '/admin/export'], ['admin-reports', '/admin/reports'],
   ['tree', '/tree/demo-c1'], ['tree-father', '/tree/demo-f1'], ['memorial', '/memorial'], ['pride', '/pride'], ['history', '/history'],

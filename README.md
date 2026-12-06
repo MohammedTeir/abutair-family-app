@@ -49,7 +49,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `sponsors` | id, kind (person/org), name, contact, notes | الكافل |
 | `sponsorships` | id, orphan_id, sponsor_id, amount_minor, currency, frequency, start_date, end_date, status | Full history is kept |
 | `users` | id, phone_e164, person_id, role, branch_id, status (pending/active/blocked), login_question | Login identity, separate from the registry person; `login_question` is the drawn question (D43) |
-| `invite_codes` | id, code_hash, branch_id, expires_at, max_uses, uses | |
+| `invite_codes` | id, code_hash, branch_id, expires_at, max_uses, uses | Unused since D54 (no invite codes); kept so no migration touches production |
 | `join_requests` | id, user_id, branch_id, person_id, full_name, kba_score, kba_total, status, decided_by | score of the optional registry questions; answers are never stored |
 | `change_requests` | id, household_id, requested_by, kind, payload (JSON), status, decided_by, reason | Sensitive edits by heads of household |
 | `household_status` | household_id (PK), governorate, area (≤40 chars), status, needs (JSON array), note, updated_by, updated_at | Coarse area only (DESIGN D7, D23) |
@@ -95,7 +95,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /join/questions?personId=` → question keys and labels, never answers | pending user |
 | `POST /auth/refresh`, `POST /auth/logout` | token holder |
 | `GET /me`, `DELETE /me` (account deletion) | any signed-in user |
-| `POST /join` `{inviteCode?, branchId?, fullName, personId?, answers?}` (only a score is stored) | pending user |
+| `POST /join` `{branchId, personId?, fullName?, answers?}`: with personId the registry name is used; fullName only when the name was not found (D54; only a score is stored) | pending user |
 | `GET /branches`, `GET /branches/:id/households` | active |
 | `GET /households/:id`, `GET /persons/:id` | fields filtered by role |
 | `GET /directory?q=` | active (names and branch only for members) |
@@ -135,7 +135,6 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET/POST /admin/sponsors`, `POST /admin/sponsorships`, `PATCH /admin/sponsorships/:id` | orphans_committee, high_committee |
 | `POST /admin/persons`, `PATCH /admin/persons/:id`, `POST /admin/households`, `POST /admin/marriages`, `PATCH /admin/marriages/:id` | branch_rep (own branch), high_committee |
 | `GET /admin/requests`, `POST /admin/requests/:kind/:id/decide` | branch_rep (own branch), high_committee |
-| `POST /admin/invite-codes` | branch_rep, high_committee |
 | `PATCH /admin/users/:id` (role, status) | high_committee |
 | `GET /admin/reports?status=open\|closed`, `POST /admin/reports/:id/decide` (dismiss, remove_message, block_user) | high_committee, logged |
 | `GET /admin/audit` | high_committee |

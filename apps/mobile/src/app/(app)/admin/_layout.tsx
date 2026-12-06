@@ -20,7 +20,6 @@ export default function AdminLayout() {
     <Stack.Screen name="own-household" options={{ title: 'أسرة مستقلة' }} />
     <Stack.Screen name="household-move" options={{ title: 'نقل الأسرة إلى فرع', presentation: 'modal' }} />
     <Stack.Screen name="users" options={{ title: 'المستخدمون والصلاحيات' }} />
-    <Stack.Screen name="invite" options={{ title: 'رمز دعوة', presentation: 'modal' }} />
     <Stack.Screen name="device-grant" options={{ title: 'السماح بجهاز جديد' }} />
     <Stack.Screen name="branch-new" options={{ title: 'فرع جديد', presentation: 'modal' }} />
     <Stack.Screen name="household-new" options={{ title: 'أسرة جديدة', presentation: 'modal' }} />

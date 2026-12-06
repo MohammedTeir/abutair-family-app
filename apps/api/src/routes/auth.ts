@@ -195,19 +195,16 @@ export const auth = new Hono<AppEnv>()
     if (c.get('userStatus') === 'active' && a.branchId) throw new ApiError(409, 'already_joined', 'أنت منضم بالفعل');
     const input = parse(joinSchema, await body(c.req.raw));
     await rateLimit(c, `join:${a.userId}`);
-    let branchId = input.branchId ?? null;
-    let viaInvite = false;
-    if (input.inviteCode && (await first(c.env, `SELECT 1 FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'active' AND deleted_at IS NULL`, a.userId, a.userId))) {
-      throw new ApiError(409, 'phone_registered', 'هذا الرقم له حساب فعّال آخر، تواصل مع مندوب الفرع');
+    const branchId = input.branchId;
+    if (!(await first(c.env, 'SELECT id FROM branches WHERE id = ? AND is_holding = 0', branchId))) throw new ApiError(400, 'validation', 'اختر الفرع', { branchId: 'اختر الفرع' });
+    // D54: "this is me" on a registry name uses that name, so nobody types it twice. The person must be alive, unclaimed and in this branch.
+    let fullName = input.fullName ?? '';
+    if (input.personId) {
+      const p = await first<{ full_name: string }>(c.env, `SELECT p.full_name FROM persons p JOIN household_members hm ON hm.person_id = p.id JOIN households h ON h.id = hm.household_id
+        WHERE p.id = ? AND h.branch_id = ? AND p.vital_status = 'alive'`, input.personId, branchId);
+      if (!p) throw new ApiError(400, 'validation', 'هذا الاسم ليس في سجل الفرع المختار', { personId: 'اختر اسمك من سجل الفرع' });
+      fullName = p.full_name;
     }
-    if (input.inviteCode) {
-      const inv = await first<{ id: string; branch_id: string; expires_at: string; max_uses: number; uses: number }>(c.env,
-        'SELECT id, branch_id, expires_at, max_uses, uses FROM invite_codes WHERE code_hash = ?', await sha256(input.inviteCode.toUpperCase()));
-      if (!inv || inv.expires_at < nowIso() || inv.uses >= inv.max_uses) throw new ApiError(400, 'validation', 'رمز الدعوة غير صالح أو منتهي', { inviteCode: 'رمز الدعوة غير صالح أو منتهي' });
-      branchId = inv.branch_id; viaInvite = true;
-      await run(c.env, 'UPDATE invite_codes SET uses = uses + 1 WHERE id = ?', inv.id);
-    }
-    if (!branchId || !(await first(c.env, 'SELECT id FROM branches WHERE id = ? AND is_holding = 0', branchId))) throw new ApiError(400, 'validation', 'اختر الفرع', { branchId: 'اختر الفرع' });
     if (input.personId) {
       const taken = await first(c.env, 'SELECT id FROM users WHERE person_id = ? AND deleted_at IS NULL', input.personId);
       if (taken) throw new ApiError(409, 'person_taken', 'هذا الاسم مرتبط بحساب آخر، تواصل مع مندوب الفرع');
@@ -224,16 +221,9 @@ export const auth = new Hono<AppEnv>()
     }
     await run(c.env, `UPDATE join_requests SET status = 'rejected', decided_at = ? WHERE user_id = ? AND status = 'pending'`, nowIso(), a.userId);
     const reqId = uid();
-    // Invite code activates the account in its branch right away; linking to a registry person still needs the rep.
-    const reqStatus = viaInvite && !input.personId ? 'approved' : 'pending';
-    const batch = [stmt(c.env, 'INSERT INTO join_requests (id, user_id, branch_id, person_id, full_name, status, kba_score, kba_total) VALUES (?,?,?,?,?,?,?,?)', reqId, a.userId, branchId, input.personId ?? null, input.fullName, reqStatus, kbaScore, kbaTotal)];
-    if (viaInvite) {
-      batch.push(stmt(c.env, `UPDATE users SET status = 'active', branch_id = ? WHERE id = ?`, branchId, a.userId));
-      batch.push(stmt(c.env, 'INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)', FAMILY_CHANNEL_ID, a.userId));
-    }
-    await c.env.DB.batch(batch);
-    await audit(c.env, a.userId, viaInvite ? 'join.invite' : 'join.request', 'join_request', reqId, { branchId });
-    return c.json({ status: viaInvite ? 'active' : 'pending', requestId: reqId });
+    await run(c.env, 'INSERT INTO join_requests (id, user_id, branch_id, person_id, full_name, status, kba_score, kba_total) VALUES (?,?,?,?,?,?,?,?)', reqId, a.userId, branchId, input.personId ?? null, fullName, 'pending', kbaScore, kbaTotal);
+    await audit(c.env, a.userId, 'join.request', 'join_request', reqId, { branchId });
+    return c.json({ status: 'pending', requestId: reqId });
   })
   .get('/join/questions', authed, async (c) => {
     // Which questions to ask for a chosen registry person: keys and labels only, never the answers.

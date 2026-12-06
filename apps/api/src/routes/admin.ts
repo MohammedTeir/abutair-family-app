@@ -3,7 +3,7 @@ import {
   canReadNeeds, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, inviteSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
+  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -11,7 +11,7 @@ import { all, first, run, audit, stmt, auditStmt } from '../lib/db';
 import { removeMedia } from '../lib/media';
 import { authed, active } from '../lib/auth';
 import { computeCensus, listOrphans, invalidateCensus } from '../lib/registry';
-import { encryptField, decryptField, randomToken, sha256 } from '../lib/crypto';
+import { encryptField, decryptField } from '../lib/crypto';
 import { pushToUsers } from '../lib/push';
 import { FAMILY_CHANNEL_ID } from './auth';
 import { branchOfPerson, checkParentLink, searchParents, PARENT_COL, type ParentRole } from '../lib/lineage';
@@ -619,18 +619,6 @@ export const admin = new Hono<AppEnv>()
       return c.json({ ok: true });
     }
     throw notFound();
-  })
-  .post('/invite-codes', async (c) => {
-    const a = c.get('actor'); const input = parse(inviteSchema, await body(c.req.raw));
-    if (await first(c.env, 'SELECT 1 FROM branches WHERE id = ? AND is_holding = 1', input.branchId)) throw new ApiError(400, 'validation', 'لا دعوات لفرع بلا فرع', { branchId: 'اختر فرعًا حقيقيًا' });
-    if (!canEditRegistry(a, input.branchId)) throw forbidden();
-    const code = randomToken(6).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase().padEnd(8, 'X');
-    const id = uid(); const expiresAt = new Date(Date.now() + input.days * 86400_000).toISOString();
-    await c.env.DB.batch([
-      stmt(c.env, 'INSERT INTO invite_codes (id, code_hash, branch_id, created_by, expires_at, max_uses) VALUES (?,?,?,?,?,?)', id, await sha256(code), input.branchId, a.userId, expiresAt, input.maxUses),
-      auditStmt(c.env, a.userId, 'invite.create', 'invite_code', id, { branchId: input.branchId }),
-    ]);
-    return c.json({ code, expiresAt, maxUses: input.maxUses }, 201); // shown once; only the hash is stored
   })
 
   // ---------- users, audit, export ----------
