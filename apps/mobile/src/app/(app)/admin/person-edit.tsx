@@ -26,12 +26,13 @@ export default function EditPerson() {
 function EditForm({ id, p }: { id: string; p: Loaded }) {
   const qc = useQueryClient();
   const [fullName, setFullName] = useState(p.fullName); const [birthDate, setBirthDate] = useState(p.birthDate ?? ''); const [vital, setVital] = useState<'alive' | 'deceased' | 'martyr'>(p.vitalStatus); const [deathDate, setDeathDate] = useState(p.deathDate ?? ''); const [nationalId, setNationalId] = useState(''); const [occupation, setOccupation] = useState(p.occupation ?? '');
+  const [family, setFamily] = useState<'yes' | 'no'>(p.isFamilyMember ? 'yes' : 'no');
   const a0 = p.achievements;
   const [level, setLevel] = useState<Level>(a0?.educationLevel ?? 'none'); const [major, setMajor] = useState(a0?.major ?? ''); const [hafiz, setHafiz] = useState<'yes' | 'no'>(a0?.quranHafiz ? 'yes' : 'no');
   const [tYear, setTYear] = useState(a0?.tawjihiYear ? String(a0.tawjihiYear) : ''); const [tAvg, setTAvg] = useState(a0?.tawjihiAvg != null ? String(a0.tawjihiAvg) : '');
   const [errors, setErrors] = useState<Record<string, string>>({}); const [formError, setFormError] = useState<string>(); const [busy, setBusy] = useState(false);
   const submit = async () => {
-    const input: Record<string, unknown> = { fullName, birthDate: birthDate || null, vitalStatus: vital, deathDate: vital !== 'alive' ? deathDate || null : null, occupation: occupation.trim() || null };
+    const input: Record<string, unknown> = { fullName, birthDate: birthDate || null, vitalStatus: vital, deathDate: vital !== 'alive' ? deathDate || null : null, occupation: occupation.trim() || null, isFamilyMember: family === 'yes' };
     if (nationalId.trim()) input.nationalId = nationalId.trim();
     Object.assign(input, { educationLevel: level === 'none' ? null : level, major: level === 'none' ? null : major.trim() || null, quranHafiz: hafiz === 'yes',
       tawjihiYear: tYear ? Number(tYear) : null, tawjihiAvg: tYear && tAvg ? Number(tAvg.replace(',', '.')) : null });
@@ -47,6 +48,7 @@ function EditForm({ id, p }: { id: string; p: Loaded }) {
     <Screen footer={<>{formError ? <Text color="danger" accessibilityRole="alert">⚠ {formError}</Text> : null}<Button label="حفظ التعديلات" onPress={submit} busy={busy} /></>}>
       <Field label="الاسم الرباعي" value={fullName} onChangeText={setFullName} error={errors.fullName} />
       <Field label="تاريخ الميلاد" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate} placeholder="2015-01-31" style={{ writingDirection: 'ltr' }} />
+      <Choice label="من عائلة أبو طير بالنسب؟" value={family} options={[{ value: 'yes', label: 'من العائلة' }, { value: 'no', label: 'من خارج العائلة' }]} onChange={setFamily} />
       <Choice label="الحالة" value={vital} options={[{ value: 'alive', label: 'على قيد الحياة' }, { value: 'deceased', label: 'متوفى' }, { value: 'martyr', label: 'شهيد' }]} onChange={setVital} />
       {vital !== 'alive' ? <Field label="تاريخ الوفاة" value={deathDate} onChangeText={setDeathDate} error={errors.deathDate} placeholder="2024-01-31" style={{ writingDirection: 'ltr' }} /> : null}
       {vital !== 'alive' && p.vitalStatus === 'alive' && p.gender === 'm' ? <Notice icon="alert" text="تسجيل وفاة الزوج يحوّل زوجاته إلى أرامل تلقائيًا، وأبناءه دون 18 إلى أيتام." /> : null}

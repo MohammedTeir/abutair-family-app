@@ -206,6 +206,13 @@ describe('completeness, needs bands, export columns, family file, occupation', (
     expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { occupation: 'معلم' } })).status).toBe(200);
     expect((await api('/persons/p-f2', { token: hc.token })).json.occupation).toBe('معلم');
   });
+  it('corrects whether a person is from the family', async () => {
+    const hc = await makeUser('high_committee');
+    expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { isFamilyMember: false } })).status).toBe(200);
+    expect((await api('/persons/p-f2', { token: hc.token })).json.isFamilyMember).toBe(false);
+    expect((await api('/admin/persons/p-f2', { method: 'PATCH', token: hc.token, body: { isFamilyMember: true } })).status).toBe(200);
+    expect((await api('/persons/p-f2', { token: hc.token })).json.isFamilyMember).toBe(true);
+  });
   it('a PATCH of one field leaves the other fields as they were', async () => {
     const hc = await makeUser('high_committee');
     expect((await api('/admin/persons/p-c4', { method: 'PATCH', token: hc.token, body: { notes: 'ملاحظة' } })).status).toBe(200);
