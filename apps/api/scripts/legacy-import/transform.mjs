@@ -11,31 +11,38 @@ const digits = (v) => t(v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨
 const orNull = (v) => (t(v) ? t(v) : null);
 
 /**
- * Does a name carry the family name, however it was typed in the old system? (owner, 2026-12-06)
- * Covers أبو طير, ابوطير, أبوطير, ابو تير, أبوتير and typos such as تبوتير and الو طير (seen once in the old records):
- * hamza forms, spaces, tatweel and diacritics are dropped, then the name must hold بوطير, بوتير, الوطير or الوتير.
+ * The family names, each written one way (owner, 2026-12-06): أبو طير, and the two branches that carry their own
+ * name, أبو عودة and أبو نصر. The old records spell them many ways: ابو طير, ابوطير, أبوطير, ابو تير, تبوطير, الو طير,
+ * ابونصر, ابوونصر, ابوعوده, a name glued to the word before it (القادرأبو طير, شحدةابو طير), with tatweel or diacritics.
+ * A bare بو counts only at a word start, so a name ending in alef before it is never cut, and the name must end there.
  */
-export function hasFamilyName(name) {
-  const n = t(name).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[\s\-_.]+/g, '');
-  return /بو[طت]ير|الو[طت]ير/.test(n);
+const DI = '[\\u064B-\\u065F\\u0670\\u0640]*'; const SP = '[\\s\\-_.]*'; const END = '(?=$|[\\s\\-_.,،])';
+const FAMILY_NAMES = [
+  { to: 'أبو طير', core: `[طت]${DI}${SP}ي${DI}${SP}ر${DI}`, typos: 'تل' }, // تبوطير, الو طير
+  { to: 'أبو نصر', core: `(?:و${DI}${SP})?ن${DI}${SP}ص${DI}${SP}ر${DI}`, typos: '' }, // ابوونصر
+  { to: 'أبو عودة', core: `ع${DI}${SP}و${DI}${SP}د${DI}${SP}[ةه]${DI}`, typos: '' },
+].map(({ to, core, typos }) => {
+  const tail = `و${DI}${SP}${core}${END}`;
+  const lead = typos.includes('ت') ? 'اأإآٱت' : 'اأإآٱ'; const b = typos.includes('ل') ? '[بل]' : 'ب';
+  return { to, re: new RegExp([
+    `(?<=^|\\s)[${lead}]${DI}${SP}${b}${DI}${SP}${tail}`, // at a word start
+    `[أإآ]${DI}${SP}ب${DI}${SP}${tail}`,                    // glued to the word before it: القادرأبو طير
+    `(?<=[\\u0621-\\u064A])ا${DI}ب${DI}${SP}${tail}`,       // glued, plain alef: شحدةابو طير
+    `(?<=^|\\s)ب${DI}${SP}${tail}`,                         // بو طير with no alef
+  ].join('|'), 'g') };
+});
+export function canonicalFamilyName(name) {
+  let n = t(name);
+  if (!n) return n;
+  for (const { to, re } of FAMILY_NAMES) n = n.replace(re, ` ${to} `);
+  return n.replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Writes the family name one way, أبو طير, in place of the many spellings in the old records (owner, 2026-12-06):
- * ابو طير, ابوطير, أبوطير, ابو تير, تبوطير, الو طير, and أبو طير glued to the word before it. Other words are untouched;
- * a bare بو only counts at the start of a word, so a name ending in alef before it is never cut.
- */
-const DI = '[\\u064B-\\u065F\\u0670\\u0640]*'; const SP = '[\\s\\-_.]*';
-const TAIL = `و${DI}${SP}[طت]${DI}${SP}ي${DI}${SP}ر${DI}(?=$|[\\s\\-_.,،])`;
-const FAMILY_RE = new RegExp([
-  `(?<=^|\\s)[اأإآٱت]${DI}${SP}[بل]${DI}${SP}${TAIL}`, // at a word start, with any alef, or ت by typo, and بو or لو
-  `[أإآ]${DI}${SP}ب${DI}${SP}${TAIL}`,                 // glued to the word before it: القادرأبو طير
-  `(?<=[\u0621-\u064A])ا${DI}ب${DI}${SP}${TAIL}`,      // glued, plain alef: شحدةابو طير, احمدابوطير
-  `(?<=^|\\s)ب${DI}${SP}${TAIL}`,                      // بو طير with no alef
-].join('|'), 'g');
-export function canonicalFamilyName(name) {
-  const n = t(name);
-  return n ? n.replace(FAMILY_RE, ' أبو طير ').replace(/\s+/g, ' ').trim() : n;
+/** Does a name carry one of the family names (أبو طير, أبو عودة, أبو نصر), however it was typed in the old system? */
+export function hasFamilyName(name) {
+  if (/(^|\s)أبو (طير|نصر|عودة)($|\s)/.test(canonicalFamilyName(name))) return true;
+  const n = t(name).replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[\s\-_.]+/g, '');
+  return /بو[طت]ير|الو[طت]ير/.test(n);
 }
 
 /** YYYY-MM-DD with a plausible year, else null. */
