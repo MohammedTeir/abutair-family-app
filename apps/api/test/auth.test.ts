@@ -189,6 +189,26 @@ describe('login by one random registry question (DESIGN D43)', () => {
     const r = await api('/admin/requests/join/jr-dup/decide', { token: rep.token, body: { decision: 'approve' } });
     expect(r.status).toBe(409); expect(r.json.error).toBe('phone_registered');
   });
+  it('D61: the rep sees other pending requests for the same phone, and approving one closes the rest', async () => {
+    const rep = await makeUser('branch_rep', { branchId: B1 });
+    const first = await signIn();
+    const a = await api('/join', { token: first.token, body: { fullName: 'مكرر أول', branchId: B1 } });
+    // The same phone signs up again after logging out: a second pending account and request.
+    const again = await signIn(first.phone);
+    const b = await api('/join', { token: again.token, body: { fullName: 'مكرر ثان', branchId: B1 } });
+    const other = await signIn();
+    const c = await api('/join', { token: other.token, body: { fullName: 'رقم آخر', branchId: B1 } });
+    const list = (await api('/admin/requests', { token: rep.token })).json;
+    const find = (id: string) => list.find((r: { id: string }) => r.id === id);
+    expect(find(a.json.requestId).dupes).toBe(1);
+    expect(find(b.json.requestId).dupes).toBe(1); expect(find(c.json.requestId).dupes).toBe(0);
+    expect((await api(`/admin/requests/join/${b.json.requestId}/decide`, { token: rep.token, body: { decision: 'approve' } })).status).toBe(200);
+    const status = async (id: string) => (await env.DB.prepare('SELECT status FROM join_requests WHERE id = ?').bind(id).first<{ status: string }>())!.status;
+    expect(await status(a.json.requestId)).toBe('rejected');
+    expect(await status(c.json.requestId)).toBe('pending');
+    expect(await env.DB.prepare(`SELECT 1 FROM audit_log WHERE action = 'join.auto_reject' AND entity_id = ?`).bind(a.json.requestId).first()).not.toBeNull();
+    expect((await api('/admin/requests', { token: rep.token })).json.find((r: { id: string }) => r.id === a.json.requestId)).toBeUndefined();
+  });
 });
 
 describe('registry questions at join (helper for the rep only)', () => {

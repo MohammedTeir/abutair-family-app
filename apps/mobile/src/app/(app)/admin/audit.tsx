@@ -11,7 +11,7 @@ import { space } from '@/theme';
 const ACTION: Record<string, string> = {
   'national_id.read': 'عرض رقم هوية', 'text.update': 'تعديل تاريخ العائلة', 'status.update': 'تحديث حالة السكن والاحتياجات', 'needs.view': 'عرض لوحة الاحتياجات', 'orphan.view': 'فتح ملف يتيم', 'household.view': 'عرض أسرة', 'export': 'تصدير بيانات', 'person.create': 'إضافة فرد', 'person.update': 'تعديل فرد',
   'household.create': 'إضافة أسرة', 'branch.create': 'إضافة فرع', 'marriage.create': 'تسجيل زواج', 'marriage.update': 'تعديل زواج', 'sponsorship.create': 'إضافة كفالة', 'sponsorship.update': 'تعديل كفالة',
-  'sponsor.create': 'إضافة كافل', 'orphan.care.update': 'تعديل المعيل', 'join.approve': 'قبول انضمام', 'join.reject': 'رفض انضمام', 'join.request': 'طلب انضمام', 'join.invite': 'انضمام برمز',
+  'sponsor.create': 'إضافة كافل', 'orphan.care.update': 'تعديل المعيل', 'join.approve': 'قبول انضمام', 'join.reject': 'رفض انضمام', 'join.auto_reject': 'إغلاق طلب مكرر لنفس الرقم', 'join.request': 'طلب انضمام', 'join.invite': 'انضمام برمز',
   'change.approve': 'قبول طلب تعديل', 'change.reject': 'رفض طلب تعديل', 'change_request.create': 'طلب تعديل', 'user.update': 'تغيير صلاحية/حالة', 'user.signup': 'تسجيل جديد', 'user.deleted': 'حذف حساب',
   'announcement.create': 'نشر إعلان', 'announcement.delete': 'حذف إعلان', 'invite.create': 'إنشاء رمز دعوة', 'report.create': 'بلاغ', 'chat.pin': 'تثبيت رسالة في القناة', 'chat.unpin': 'إلغاء تثبيت رسالة', 'report.dismiss': 'إغلاق بلاغ', 'report.remove_message': 'حذف رسالة مُبلّغ عنها', 'report.block_user': 'إيقاف حساب بسبب بلاغ',
 };

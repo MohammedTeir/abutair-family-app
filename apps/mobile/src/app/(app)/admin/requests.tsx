@@ -48,6 +48,12 @@ export default function Requests() {
                 <Text variant="label" color="danger" style={{ flex: 1 }}>إجاباته لا تطابق السجل، تأكد منه قبل الموافقة</Text>
               </View>
             ) : null}
+            {r.dupes ? (
+              <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, borderWidth: 1.5, borderColor: c.border, borderRadius: radius.card, padding: space.sm }}>
+                <Icon name="phone" size={18} color={c.text} />
+                <Text variant="label" style={{ flex: 1 }}>{r.dupes === 1 ? 'لهذا الرقم طلب آخر معلق. اختر الطلب الصحيح، والآخر يُغلق تلقائيًا' : `لهذا الرقم ${r.dupes} طلبات أخرى معلقة. اختر الطلب الصحيح، والباقي يُغلق تلقائيًا`}</Text>
+              </View>
+            ) : null}
             <Text color="muted">{r.subtitle}</Text>
             {describe(r) ? <Text>{describe(r)}</Text> : null}
             <Text variant="caption" color="muted">{r.branchName} · {relativeTime(r.createdAt)}</Text>
