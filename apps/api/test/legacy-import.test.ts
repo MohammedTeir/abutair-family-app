@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module
-import { transform, parsePayment, cleanPhone, cleanDate } from '../scripts/legacy-import/transform.mjs';
+import { transform, parsePayment, cleanPhone, cleanDate, hasFamilyName } from '../scripts/legacy-import/transform.mjs';
 // @ts-expect-error plain JS module
 import { toSql, expectedCounts, countSql } from '../scripts/legacy-import/sql.mjs';
 // @ts-expect-error plain JS module
@@ -58,6 +58,23 @@ describe('legacy import (D51)', () => {
     expect(parsePayment('محفظة 0599123456')).toMatchObject({ payMethod: 'wallet' });
     expect(parsePayment('بنك القدس 1234567')).toMatchObject({ payMethod: 'bank', payInstitution: 'بنك القدس' });
     expect(parsePayment('1234567')).toMatchObject({ payMethod: 'bank', payInstitution: null });
+  });
+
+  it('recognises the family name however it was typed', () => {
+    for (const n of ['أبو طير', 'ابوطير', 'أبوطير', 'ابو تير', 'أبو تير', 'تبوتير', 'إبو طير', 'أبـو طـير', 'أَبُو طَير']) expect(hasFamilyName(`سارة محمد ${n}`)).toBe(true);
+    for (const n of ['سارة أبو شلبية', 'سارة الطيراوي', 'سارة أبو طه', '']) expect(hasFamilyName(n)).toBe(false);
+  });
+
+  it('marks a wife with the family name as from the family, and corrects an earlier import unless she was edited in the app', async () => {
+    const enc = await makeEnc(env.ID_ENC_KEY);
+    await runSql(toSql(await transform(SRC, enc), { auditMeta: { runId: 'fam1' } }));
+    expect(await one(`SELECT is_family_member FROM persons WHERE id = 'lg-w-2'`)).toEqual({ is_family_member: 0 });
+    // Someone already set wife 1 by hand in the app: her choice stays.
+    await env.DB.prepare(`INSERT INTO audit_log (id, actor_id, action, entity, entity_id) VALUES ('a-fam-1', NULL, 'person.update', 'person', 'lg-w-1')`).run();
+    const renamed = { ...SRC, families: SRC.families.map((f) => (f.id === 2 ? { ...f, wife_name: 'سارة ابو تير' } : f.id === 1 ? { ...f, wife_name: 'منى أبوطير' } : f)) };
+    await runSql(toSql(await transform(renamed, enc), { auditMeta: { runId: 'fam2' } }));
+    expect(await one(`SELECT is_family_member FROM persons WHERE id = 'lg-w-2'`)).toEqual({ is_family_member: 1 });
+    expect(await one(`SELECT is_family_member FROM persons WHERE id = 'lg-w-1'`)).toEqual({ is_family_member: 0 });
   });
 
   it('imports the registry, links generations, encrypts, and a second run adds nothing', async () => {

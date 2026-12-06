@@ -10,6 +10,16 @@ const t = (v) => (typeof v === 'string' ? v.replace(/[‎‏‪-‮]/g, '').trim
 const digits = (v) => t(v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
 const orNull = (v) => (t(v) ? t(v) : null);
 
+/**
+ * Does a name carry the family name, however it was typed in the old system? (owner, 2026-12-06)
+ * Covers أبو طير, ابوطير, أبوطير, ابو تير, أبوتير and typos such as تبوتير: hamza forms, spaces, tatweel and
+ * diacritics are dropped, then the name must hold بوطير or بوتير.
+ */
+export function hasFamilyName(name) {
+  const n = t(name).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[\s\-_.]+/g, '');
+  return /بو[طت]ير/.test(n);
+}
+
 /** YYYY-MM-DD with a plausible year, else null. */
 export function cleanDate(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t(v));
@@ -135,7 +145,7 @@ export async function transform(src, enc) {
     if (hasWife && headGender === 'm') {
       const status = SOCIAL[social] ?? 'active';
       const id = `lg-w-${f.id}`; wifePerson = id;
-      await addPerson({ id, full_name: f.wife_name, gender: 'f', birth_date: date(f.wife_birth_date), occupation: f.wife_job, is_family_member: 0, vital_status: status === 'widowed' ? 'deceased' : 'alive', branch_name: status === 'active' ? null : branch }, f.wife_id);
+      await addPerson({ id, full_name: f.wife_name, gender: 'f', birth_date: date(f.wife_birth_date), occupation: f.wife_job, is_family_member: hasFamilyName(f.wife_name) ? 1 : 0, vital_status: status === 'widowed' ? 'deceased' : 'alive', branch_name: status === 'active' ? null : branch }, f.wife_id);
       setHealth(id, health({ chronic: f.wife_has_chronic_illness, chronicType: f.wife_chronic_illness_type, disability: f.wife_has_disability, disabilityType: f.wife_disability_type, war: f.wife_has_war_injury, warType: f.wife_war_injury_type, pregnant: status === 'active' && f.wife_pregnant }));
       out.marriages.push({ id: `lg-mar-${f.id}`, husband_id: headId, wife_id: id, status });
       if (status === 'active') {

@@ -25,6 +25,10 @@ export function toSql({ rows }, { auditMeta }) {
   });
   out.push(...insert('persons', ['id', 'full_name', 'gender', 'birth_date', 'father_id', 'mother_id', 'is_family_member', 'vital_status', 'death_date', 'national_id_enc', 'occupation', 'branch_id'], rows.persons,
     (r, c) => (c === 'branch_id' ? branchId(r.branch_name) : lit(r[c]))));
+  // A wife imported earlier as from outside the family, whose name now shows she is from it: set her right on a re-run,
+  // unless someone has edited that person in the app since (their choice wins).
+  out.push(...rows.persons.filter((r) => r.id.startsWith('lg-w-') && r.is_family_member === 1).map((r) =>
+    `UPDATE persons SET is_family_member = 1 WHERE id = ${lit(r.id)} AND is_family_member = 0 AND NOT EXISTS (SELECT 1 FROM audit_log WHERE action = 'person.update' AND entity_id = ${lit(r.id)});`));
   out.push(...insert('households', ['id', 'branch_id', 'head_person_id'], rows.households, (r, c) => (c === 'branch_id' ? branchId(r.branch_name) : lit(r[c]))));
   out.push(...insert('houses', ['id', 'household_id', 'mother_person_id'], rows.houses));
   out.push(...insert('household_members', ['person_id', 'household_id', 'house_id', 'relation'], rows.household_members));
