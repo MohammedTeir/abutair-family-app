@@ -45,15 +45,17 @@ export const registry = new Hono<AppEnv>()
   .get('/branches/:id/households', async (c) => {
     const a = c.get('actor'); const branchId = c.req.param('id');
     const showCounts = canSeeHouseholdDetails(a, branchId);
-    const rows = await all<{ id: string; headName: string | null; members: number }>(c.env,
-      `SELECT h.id, p.full_name AS headName, (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members
-       FROM households h LEFT JOIN persons p ON p.id = h.head_person_id WHERE h.branch_id = ? ORDER BY p.full_name`, branchId);
+    const rows = await all<{ id: string; headName: string | null; members: number; needsReview: number }>(c.env,
+      `SELECT h.id, p.full_name AS headName, (SELECT COUNT(*) FROM household_members hm WHERE hm.household_id = h.id) AS members,
+       CASE WHEN hp.household_id IS NULL OR hp.phone_primary IS NULL OR hp.phone_primary = '' OR hs.household_id IS NULL OR p.birth_date IS NULL THEN 1 ELSE 0 END AS needsReview
+       FROM households h LEFT JOIN persons p ON p.id = h.head_person_id LEFT JOIN household_profile hp ON hp.household_id = h.id LEFT JOIN household_status hs ON hs.household_id = h.id
+       WHERE h.branch_id = ? ORDER BY p.full_name`, branchId);
     let orphanCount = new Map<string, number>();
     if (showCounts) {
       const orphans = await listOrphans(c.env, today(), maxAge(c.env), branchId);
       orphanCount = orphans.reduce((m, o) => m.set(o.householdId ?? '', (m.get(o.householdId ?? '') ?? 0) + 1), new Map<string, number>());
     }
-    return c.json(rows.map((r) => ({ id: r.id, headName: r.headName ?? '—', members: r.members, orphans: showCounts ? orphanCount.get(r.id) ?? 0 : null })));
+    return c.json(rows.map((r) => ({ id: r.id, headName: r.headName ?? '—', members: r.members, needsReview: !!r.needsReview, orphans: showCounts ? orphanCount.get(r.id) ?? 0 : null })));
   })
   .get('/households/:id', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');

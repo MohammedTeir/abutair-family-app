@@ -644,7 +644,7 @@ export const admin = new Hono<AppEnv>()
       ...joins.map((j) => ({
         id: j.id, type: 'join', kind: 'join', title: `طلب انضمام: ${j.full_name}`,
         // The phone is not verified by SMS (DESIGN D41): the rep calls it before approving. The score is a hint, not proof.
-        subtitle: [j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', j.held ? 'أسرته في بلا فرع، وتنتقل إلى هذا الفرع عند الموافقة' : null, `الجوال: \u2066${j.phone}\u2069`,
+        subtitle: [j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', j.held ? 'أسرته في بلا فرع، وتنتقل إلى هذا الفرع عند الموافقة' : null, `الجوال:\u00a0${j.phone}`,
           j.kba_total ? `أجاب صحيحًا ${j.kba_score} من ${j.kba_total} من أسئلة السجل` : j.person_name ? 'لم يُجب عن أسئلة السجل' : null].filter(Boolean).join(' · '),
         phone: j.phone, kbaScore: j.kba_score, kbaTotal: j.kba_total, kbaWeak: kbaWeak(j.kba_score as number | null, j.kba_total as number | null), dupes: Number(j.dupes ?? 0), branchName: j.branch_name, createdAt: j.created_at,
       })),

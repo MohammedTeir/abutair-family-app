@@ -95,15 +95,13 @@ function Grid({ children }: { children: ReactNode }) {
 function Node({ n, onPress, focus, compact, note }: { n: TreeNode; onPress?: () => void; focus?: boolean; compact?: boolean; note?: string }) {
   const { c } = useTheme();
   const vital = vitalWord(n);
-  const parts = n.fullName.trim().split(/\s+/);
-  const first = parts[0]; const rest = parts.slice(1).join(' ');
+  const fullName = n.fullName.trim();
   const label = [n.fullName, vital, !n.isFamilyMember ? 'من خارج العائلة' : null, note].filter(Boolean).join('، ');
   const body = (
     <>
       {focus ? <View style={{ borderRadius: 40, padding: 3, backgroundColor: c.surface }}><Avatar name={n.fullName} size={64} photoId={n.photoId} /></View>
         : <Avatar name={n.fullName} size={compact ? 32 : 40} photoId={n.photoId} />}
-      <Text variant={focus ? 'title' : 'heading'} align="center" style={focus ? { color: c.onPrimaryContainer } : undefined}>{first}</Text>
-      {rest && !compact ? <Text variant="caption" align="center" color={focus ? undefined : 'muted'} numberOfLines={2} style={focus ? { color: c.onPrimaryContainer } : undefined}>{rest}</Text> : null}
+      <Text variant={focus ? 'title' : 'heading'} align="center" numberOfLines={3} style={focus ? { color: c.onPrimaryContainer } : undefined}>{fullName}</Text>
       {vital ? (
         <View style={styles.vital}>
           <Icon name={n.vitalStatus === 'martyr' ? 'martyr' : 'deceased'} size={14} color={focus ? c.onPrimaryContainer : c.muted} />

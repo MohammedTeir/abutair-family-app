@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ROLES, ROLE_LABELS, type Role } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Field } from '@/components/field';
-import { EmptyState, ErrorState, ListRow, SkeletonList, Badge } from '@/components/ui';
+import { Chip, ChipRow, EmptyState, ErrorState, ListRow, SkeletonList, Badge } from '@/components/ui';
 import { ActionSheet, type SheetAction } from '@/components/chat/action-sheet';
 import { toast } from '@/components/toast';
 import { useMe } from '@/hooks/use-me';
@@ -17,8 +17,12 @@ const unfinished = (u: U) => !u.fullName && u.status === 'pending';
 
 export default function Users() {
   const [q, setQ] = useState(''); const qc = useQueryClient(); const { me } = useMe();
+  const [status, setStatus] = useState<'all' | 'pending' | 'blocked' | 'active'>('all');
+  const [role, setRole] = useState<'all' | Role>('all'); const [branch, setBranch] = useState('all');
   const [sel, setSel] = useState<U | null>(null);
   const users = useQuery({ queryKey: ['admin', 'users', q.trim()], queryFn: () => api<U[]>(`/admin/users?q=${encodeURIComponent(q.trim())}`) });
+  const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<{ id: string; name: string }[]>('/branches') });
+  const visibleUsers = (users.data ?? []).filter((u) => (status === 'all' || u.status === status) && (role === 'all' || u.role === role) && (branch === 'all' || u.branchId === branch));
   const update = async (u: U, body: Record<string, unknown>, msg: string) => {
     try { await api(`/admin/users/${u.id}`, { method: 'PATCH', body }); qc.invalidateQueries({ queryKey: ['admin', 'users'] }); toast(msg); }
     catch (e) { toast(errorMessage(e), { tone: 'error' }); }
@@ -42,9 +46,23 @@ export default function Users() {
   return (
     <Screen>
       <Field label="بحث بالاسم" value={q} onChangeText={setQ} />
+      <ChipRow>
+        <Chip label="كل الحالات" selected={status === 'all'} onPress={() => setStatus('all')} />
+        <Chip label="بانتظار الموافقة" selected={status === 'pending'} onPress={() => setStatus('pending')} />
+        <Chip label="موقوف" selected={status === 'blocked'} onPress={() => setStatus('blocked')} />
+        <Chip label="نشط" selected={status === 'active'} onPress={() => setStatus('active')} />
+      </ChipRow>
+      <ChipRow>
+        <Chip label="كل الصلاحيات" selected={role === 'all'} onPress={() => setRole('all')} />
+        {ROLES.map((r) => <Chip key={r} label={ROLE_LABELS[r]} selected={role === r} onPress={() => setRole(r)} />)}
+      </ChipRow>
+      {branches.data?.length ? <ChipRow>
+        <Chip label="كل الفروع" selected={branch === 'all'} onPress={() => setBranch('all')} />
+        {branches.data.map((b) => <Chip key={b.id} label={b.name} selected={branch === b.id} onPress={() => setBranch(b.id)} />)}
+      </ChipRow> : null}
       {users.isLoading ? <SkeletonList /> : users.isError ? <ErrorState message={errorMessage(users.error)} onRetry={() => users.refetch()} />
-        : users.data!.length === 0 ? <EmptyState icon="provider" title="لا مستخدمين" />
-        : users.data!.map((u) => <ListRow key={u.id} title={title(u)} subtitle={subtitle(u)} badges={u.status === 'blocked' ? <Badge kind="adminOnly" text="موقوف" /> : undefined} onPress={() => open(u)} />)}
+        : visibleUsers.length === 0 ? <EmptyState icon="provider" title="لا مستخدمين" body="جرّب تغيير الفلاتر أو البحث باسم آخر." />
+        : visibleUsers.map((u) => <ListRow key={u.id} title={title(u)} subtitle={subtitle(u)} badges={u.status === 'blocked' ? <Badge kind="adminOnly" text="موقوف" /> : undefined} onPress={() => open(u)} />)}
       <ActionSheet visible={!!sel} title={sel ? `${title(sel)} · الصلاحية الحالية: ${ROLE_LABELS[sel.role]}` : undefined} actions={sel ? actions(sel) : []} onClose={() => setSel(null)} />
     </Screen>
   );

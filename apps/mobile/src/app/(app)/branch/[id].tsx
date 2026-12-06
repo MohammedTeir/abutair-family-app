@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Branch, HouseholdRow } from '@abutair/shared';
-import { Badge, EmptyState, ErrorState, ListRow, SkeletonList } from '@/components/ui';
+import { Badge, Chip, ChipRow, EmptyState, ErrorState, ListRow, SkeletonList } from '@/components/ui';
+import { Field } from '@/components/field';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
@@ -28,8 +29,13 @@ export default function BranchScreen() {
   const canEdit = hc || (me?.role === 'branch_rep' && me.branchId === id);
   // D77: the high committee selects households and moves them together.
   const [selecting, setSelecting] = useState(false); const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState(''); const [sort, setSort] = useState<'name' | 'members' | 'orphans'>('name'); const [filter, setFilter] = useState<'all' | 'orphans' | 'review'>('all');
   const [menu, setMenu] = useState(false);
-  const rows = q.data ?? [];
+  const rows = (q.data ?? []).filter((h) => {
+    const matchesSearch = h.headName.toLocaleLowerCase('ar').includes(search.trim().toLocaleLowerCase('ar'));
+    const matchesFilter = filter === 'all' || (filter === 'orphans' ? (h.orphans ?? 0) > 0 : !!h.needsReview);
+    return matchesSearch && matchesFilter;
+  }).sort((a, b) => sort === 'members' ? b.members - a.members : sort === 'orphans' ? (b.orphans ?? 0) - (a.orphans ?? 0) : a.headName.localeCompare(b.headName, 'ar'));
   const allPicked = rows.length > 0 && rows.every((h) => picked.has(h.id));
   const toggle = (hid: string) => setPicked((s) => { const n = new Set(s); if (n.has(hid)) n.delete(hid); else n.add(hid); return n; });
   const stop = () => { setSelecting(false); setPicked(new Set()); };
@@ -70,6 +76,17 @@ export default function BranchScreen() {
       <Stack.Screen options={{ title: selecting ? `${picked.size} محددة` : title, headerRight: canEdit ? header : undefined }} />
       <OfflineBanner />
       <ActionSheet visible={menu} title={title} actions={actions} onClose={() => setMenu(false)} />
+      <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
+        <Field label="بحث في أسر الفرع" value={search} onChangeText={setSearch} placeholder="ابحث باسم رب الأسرة" returnKeyType="search" />
+        <ChipRow>
+          <Chip label="كل الأسر" selected={filter === 'all'} onPress={() => setFilter('all')} />
+          <Chip label="فيها أيتام" selected={filter === 'orphans'} onPress={() => setFilter('orphans')} />
+          <Chip label="ناقصة البيانات" selected={filter === 'review'} onPress={() => setFilter('review')} />
+          <Chip label="حسب الاسم" selected={sort === 'name'} onPress={() => setSort('name')} />
+          <Chip label="عدد الأفراد" selected={sort === 'members'} onPress={() => setSort('members')} />
+          <Chip label="عدد الأيتام" selected={sort === 'orphans'} onPress={() => setSort('orphans')} />
+        </ChipRow>
+      </View>
       {selecting ? (
         <View style={[styles.selectBar, { backgroundColor: c.surface, borderBottomColor: c.hairline }]}>
           <Text variant="caption" color="muted" style={{ flex: 1 }}>اضغط على الأسر لتحديدها</Text>

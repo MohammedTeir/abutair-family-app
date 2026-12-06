@@ -53,7 +53,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
   );
 }
 export function ChipRow({ children }: { children: ReactNode }) {
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chipRow}>{children}</ScrollView>;
+  return <View><ScrollView horizontal showsHorizontalScrollIndicator style={{ flexGrow: 0 }} contentContainerStyle={styles.chipRow}>{children}</ScrollView><Text variant="caption" color="muted" align="right">اسحب جانبيًا لرؤية المزيد ←</Text></View>;
 }
 
 export function Skeleton({ width = '100%', height = 14, style }: { width?: number | `${number}%`; height?: number; style?: StyleProp<ViewStyle> }) {
