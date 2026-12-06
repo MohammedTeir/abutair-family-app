@@ -18,7 +18,7 @@ export type MessageKind = 'text' | 'image' | 'voice' | 'announcement';
 export type Reaction = { emoji: string; count: number; mine: boolean };
 /** D59. For voice and announcement messages `body` is a readable fallback for older app versions; `mediaId` is for images only. */
 export type Message = { id: string; conversationId: string; senderId: string; senderName: string; body: string; createdAt: string; clientId: string; mediaId?: string | null; senderPhotoId?: string | null;
-  kind?: MessageKind; voiceId?: string | null; durationMs?: number | null; refId?: string | null; editedAt?: string | null;
+  kind?: MessageKind; voiceId?: string | null; durationMs?: number | null; waveform?: string | null; refId?: string | null; editedAt?: string | null;
   replyTo?: { id: string; senderName: string; body: string; kind: MessageKind } | null; reactions?: Reaction[] };
 /** D59: what a conversation screen needs besides its messages. readAt: other members' last read time, only when both sides have receipts on (never the family channel). */
 export type ConversationMeta = { id: string; kind: 'channel' | 'group' | 'direct'; title: string; muted: boolean; pinned: Message | null; canPin: boolean; receipts: boolean; readAt: string[] | null };

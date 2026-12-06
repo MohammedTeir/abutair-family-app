@@ -106,6 +106,13 @@
       "when": 1796546642635,
       "tag": "0015_chat_upgrade",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796548312418,
+      "tag": "0016_voice_waveform",
+      "breakpoints": true
     }
   ]
 }

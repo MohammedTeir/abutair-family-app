@@ -67,7 +67,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `announcement_reactions` | announcement_id, user_id, kind | Condolence or congratulation, one per user |
 | `conversations` | id, kind (channel/group/direct), title, branch_id | The family channel is created by the seed |
 | `conversation_members` | conversation_id, user_id, muted, last_read_at | |
-| `messages` | id, conversation_id, sender_id, body, media_id (D46), kind (text/image/voice/announcement), reply_to_id, ref_id, duration_ms, edited_at, original_body, client_id (idempotency), created_at, deleted_at | D59 |
+| `messages` | id, conversation_id, sender_id, body, media_id (D46), kind (text/image/voice/announcement), reply_to_id, ref_id, duration_ms, waveform (D62), edited_at, original_body, client_id (idempotency), created_at, deleted_at | D59 |
 | `message_reactions` | message_id, user_id, emoji (one per person per message) · `conversations.pinned_message_id` · `users.read_receipts` | D59 |
 | `media` | id (= R2 key), kind (avatar/memorial/announcement/chat/voice/aid_doc), ref_id, uploader_id, bytes, encrypted, created_at, deleted_at · `persons.photo_id` | D46 |
 | `blocks`, `reports` | | UGC safety (Apple 1.2) |
@@ -128,7 +128,7 @@ Drizzle defines the schema and generates migrations (`npm run db:generate`). Rou
 | `GET /admin/households/:id/file` | high_committee, logged (printable family file) |
 | `GET /announcements?kind&cursor`, `POST /announcements`, `DELETE /announcements/:id`, `POST /announcements/:id/react` | read: active · post: branch_rep (own branch) or high_committee |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id/messages?before`, `POST /conversations/:id/messages`, `GET /conversations/:id/live` (WebSocket) | members of that conversation |
-| `GET /conversations/:id/meta` (title, pin, read receipts), `GET /conversations/:id/search?q`, `POST /conversations/:id/voice?clientId&durationMs` (m4a, 3 minutes), `GET/PATCH/DELETE /messages/:id` (edit within 15 minutes, delete for everyone), `PUT /messages/:id/reaction`, `PUT /conversations/:id/pin` (family channel: high committee only, audited), `PUT /me/chat-settings` | members of the conversation; blocks apply everywhere (D59) |
+| `GET /conversations/:id/meta` (title, pin, read receipts), `GET /conversations/:id/search?q`, `POST /conversations/:id/voice?clientId&durationMs&wave` (m4a, 3 minutes; wave optional, D62), `GET/PATCH/DELETE /messages/:id` (edit within 15 minutes, delete for everyone), `PUT /messages/:id/reaction`, `PUT /conversations/:id/pin` (family channel: high committee only, audited), `PUT /me/chat-settings` | members of the conversation; blocks apply everywhere (D59) |
 | `POST /blocks`, `POST /reports` | active |
 | `POST /push-tokens` | active |
 | `POST /admin/branches` | high_committee |

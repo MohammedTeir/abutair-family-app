@@ -36,7 +36,7 @@ export async function isMember(env: Env, conversationId: string, userId: string)
 }
 /** D59: one place that turns message rows into what the app shows, for one viewer: reply quote, reactions, blocks. */
 const MSG_COLS = `m.id, m.conversation_id AS conversationId, COALESCE(m.sender_id, '') AS senderId, m.body, m.created_at AS createdAt, m.client_id AS clientId,
-  m.media_id AS rawMedia, m.kind, m.duration_ms AS durationMs, m.ref_id AS refId, m.edited_at AS editedAt, p.photo_id AS senderPhotoId,
+  m.media_id AS rawMedia, m.kind, m.duration_ms AS durationMs, m.waveform, m.ref_id AS refId, m.edited_at AS editedAt, p.photo_id AS senderPhotoId,
   COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = m.sender_id ORDER BY created_at DESC LIMIT 1), 'حساب محذوف') AS senderName,
   r.id AS rId, r.kind AS rKind, r.body AS rBody, r.deleted_at AS rDeleted, r.sender_id AS rSender,
   COALESCE(rp.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = r.sender_id ORDER BY created_at DESC LIMIT 1), 'حساب محذوف') AS rName`;
@@ -67,7 +67,7 @@ async function shape(env: Env, viewerId: string, rows: MsgRow[]): Promise<Messag
       id: String(r.id), conversationId: String(r.conversationId), senderId: String(r.senderId), senderName: String(r.senderName), createdAt: String(r.createdAt), clientId: String(r.clientId),
       body: kind === 'voice' ? VOICE_FALLBACK : String(r.body ?? ''), kind,
       mediaId: kind === 'image' ? (r.rawMedia as string | null) : null, voiceId: kind === 'voice' ? (r.rawMedia as string | null) : null,
-      durationMs: r.durationMs as number | null, refId: r.refId as string | null, editedAt: r.editedAt as string | null, senderPhotoId: r.senderPhotoId as string | null,
+      durationMs: r.durationMs as number | null, waveform: kind === 'voice' ? (r.waveform as string | null) ?? null : null, refId: r.refId as string | null, editedAt: r.editedAt as string | null, senderPhotoId: r.senderPhotoId as string | null,
       replyTo: r.rId ? { id: String(r.rId), senderName: hiddenReply ? '' : String(r.rName), body: hiddenReply ? 'رسالة محذوفة' : preview(rKind, String(r.rBody ?? '')), kind: hiddenReply ? 'text' : rKind } : null,
       reactions: reactions.get(String(r.id)) ?? [],
     };
@@ -299,13 +299,15 @@ export const social = new Hono<AppEnv>()
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(clientId)) throw new ApiError(400, 'validation', 'طلب غير صالح');
     const durationMs = Math.round(Number(c.req.query('durationMs') ?? '0'));
     if (!Number.isFinite(durationMs) || durationMs < 500 || durationMs > VOICE_MAX_SECONDS * 1000 + 1500) throw new ApiError(400, 'validation', `الرسالة الصوتية بين نصف ثانية و${VOICE_MAX_SECONDS / 60} دقائق`);
+    // D62: loudness bars drawn by the sender's phone while recording, one digit 0-9 each. Anything else is dropped, not refused.
+    const wave = c.req.query('wave') ?? ''; const waveform = /^[0-9]{8,64}$/.test(wave) ? wave : null;
     const conv = await first<{ kind: string; title: string | null }>(c.env, 'SELECT kind, title FROM conversations WHERE id = ?', id);
     if (!conv) throw notFound();
     const prior = await first<{ id: string }>(c.env, 'SELECT id FROM messages WHERE sender_id = ? AND client_id = ?', a.userId, clientId);
     if (prior) return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, null), 201);
     const msgId = uid();
     const mediaId = await putVoice(c.env, c.req.raw, msgId, a.userId);
-    const r = await run(c.env, `INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, body, client_id, media_id, kind, duration_ms) VALUES (?,?,?,'',?,?, 'voice', ?)`, msgId, id, a.userId, clientId, mediaId, durationMs);
+    const r = await run(c.env, `INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, body, client_id, media_id, kind, duration_ms, waveform) VALUES (?,?,?,'',?,?, 'voice', ?, ?)`, msgId, id, a.userId, clientId, mediaId, durationMs, waveform);
     if (!r.meta.changes) await removeMedia(c.env, [mediaId]);
     return c.json(await deliver(c.env, c.executionCtx, a.userId, id, conv, clientId, msgId), 201);
   })

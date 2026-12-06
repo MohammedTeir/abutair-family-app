@@ -188,7 +188,7 @@ export const messages = sqliteTable('messages', {
   mediaId: text('media_id'),
   /** D59: text, image, voice or announcement (a family-wide announcement shown as a card in the family channel). */
   kind: text('kind').notNull().default('text'),
-  replyToId: text('reply_to_id'), refId: text('ref_id'), durationMs: integer('duration_ms'),
+  replyToId: text('reply_to_id'), refId: text('ref_id'), durationMs: integer('duration_ms'), waveform: text('waveform'),
   /** D59: edits keep the first text for the committee's review of reports. */
   editedAt: text('edited_at'), originalBody: text('original_body'),
   createdAt: createdAt(), deletedAt: text('deleted_at'),

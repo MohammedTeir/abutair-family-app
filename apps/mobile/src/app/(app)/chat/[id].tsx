@@ -3,7 +3,7 @@ import { ActivityIndicator, View, TextInput, Pressable, Platform, StyleSheet, Al
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as Clipboard from 'expo-clipboard';
 import { CHAT_EDIT_MINUTES, type ChatEvent, type Conversation, type ConversationMeta, type Message } from '@abutair/shared';
 import { Text } from '@/components/text';
@@ -15,6 +15,7 @@ import { RemoteImage } from '@/components/remote-image';
 import { ImageViewer } from '@/components/image-viewer';
 import { ActionSheet, type SheetAction } from '@/components/chat/action-sheet';
 import { ChatPattern } from '@/components/chat/pattern';
+import { SwipeToReply } from '@/components/chat/swipe-reply';
 import { VOICE_SUPPORTED, VoiceBubble, clock, useVoiceRecorder } from '@/components/chat/voice';
 import { pickImage, uploadImage } from '@/lib/media';
 import { useOnline } from '@/lib/net';
@@ -111,6 +112,20 @@ export default function ChatScreen() {
     return [...pend.reverse(), ...server];
   }, [q.data, outbox, id, me]);
 
+  // D62: tapping a quote scrolls to the original and lights it up; older pages load first if needed (up to 5).
+  const listRef = useRef<FlashListRef<Row>>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const jumpTo = async (target: string) => {
+    let idx = rows.findIndex((r) => r.id === target);
+    for (let i = 0; idx < 0 && i < 5 && q.hasNextPage; i++) {
+      const res = await q.fetchNextPage();
+      idx = (res.data?.pages.flat() ?? []).findIndex((r) => r.id === target);
+      if (idx >= 0) idx += rows.length - (q.data?.pages.flat().length ?? 0);
+    }
+    if (idx < 0) { toast('الرسالة الأصلية لم تعد موجودة أو أقدم بكثير'); return; }
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }));
+    setLit(target); setTimeout(() => setLit((x) => (x === target ? null : x)), 1600);
+  };
   const startReply = (m: Row) => { setMode({ kind: 'reply', msg: m }); inputRef.current?.focus(); };
   const startEdit = (m: Row) => { setMode({ kind: 'edit', msg: m }); setText(m.body); inputRef.current?.focus(); };
   const cancelMode = () => { if (mode?.kind === 'edit') setText(''); setMode(null); };
@@ -157,7 +172,7 @@ export default function ChatScreen() {
     const rec = await voice.stop(); if (!rec) return;
     if (rec.durationMs < 800) return toast('التسجيل قصير جدًا', { tone: 'error' });
     setSendingFile(true);
-    try { add(await uploadImage<Message>(`/conversations/${id}/voice?${new URLSearchParams({ clientId: newClientId(), durationMs: String(rec.durationMs) })}`, rec.uri, 'POST', 'audio/mp4')); qc.invalidateQueries({ queryKey: ['conversations'] }); }
+    try { add(await uploadImage<Message>(`/conversations/${id}/voice?${new URLSearchParams({ clientId: newClientId(), durationMs: String(rec.durationMs), ...(rec.wave ? { wave: rec.wave } : {}) })}`, rec.uri, 'POST', 'audio/mp4')); qc.invalidateQueries({ queryKey: ['conversations'] }); }
     catch (e) { toast(errorMessage(e), { tone: 'error' }); } finally { setSendingFile(false); }
   };
 
@@ -213,30 +228,41 @@ export default function ChatScreen() {
         </View>
       );
     }
+    // D62: a photo with no caption or quote shows without the bubble around it, the time laid over its corner.
+    const photoOnly = !!item.mediaId && !item.body && !item.replyTo;
+    const showName = !mine && kindLabel !== 'direct' && !grouped;
     const label = `${mine ? 'أنت' : item.senderName}: ${item.replyTo ? `ردًا على ${item.replyTo.senderName || 'رسالة'}، ` : ''}${preview(item as Message)}. ${item.pending ? 'بانتظار الإرسال' : item.failed ? 'لم تُرسل' : formatTime(item.createdAt)}${item.editedAt ? '، معدّلة' : ''}`;
     return (
       <View>
         {sep}
-        <Pressable onLongPress={() => openSheet(item)} delayLongPress={300} accessibilityHint="اضغط مطولًا للرد أو التفاعل أو المزيد" accessibilityLabel={label}
-          style={[styles.bubble, { marginTop: grouped ? 2 : space.sm },
-            mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer, borderTopStartRadius: grouped ? 18 : 6 }
-              : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: StyleSheet.hairlineWidth, borderTopEndRadius: grouped ? 18 : 6 }]}>
-          {!mine && kindLabel !== 'direct' && !grouped ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
+        <SwipeToReply enabled={!inSearch && !item.pending && !item.failed} onReply={() => startReply(item)}>
+        {photoOnly && showName ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium, alignSelf: mine ? 'flex-start' : 'flex-end', marginTop: space.sm, marginHorizontal: 4 }}>{item.senderName}</Text> : null}
+        <Pressable onLongPress={() => openSheet(item)} delayLongPress={300} accessibilityHint="اضغط مطولًا للرد أو التفاعل أو المزيد، أو اسحب جانبًا للرد" accessibilityLabel={label}
+          accessibilityActions={!inSearch && !item.pending && !item.failed ? [{ name: 'reply', label: 'رد' }, { name: 'longpress', label: 'المزيد' }] : undefined}
+          onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'reply' ? startReply(item) : openSheet(item))}
+          style={[styles.bubble, { marginTop: grouped || (photoOnly && showName) ? 2 : space.sm },
+            photoOnly ? [styles.photoOnly, { alignSelf: mine ? 'flex-start' : 'flex-end' }]
+            : mine ? { alignSelf: 'flex-start', backgroundColor: c.primaryContainer, borderTopStartRadius: grouped ? 18 : 6 }
+              : { alignSelf: 'flex-end', backgroundColor: c.surface, borderColor: c.hairline, borderWidth: StyleSheet.hairlineWidth, borderTopEndRadius: grouped ? 18 : 6 },
+            lit === item.id && { borderColor: c.primary, borderWidth: 2 }]}>
+          {!photoOnly && showName ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }}>{item.senderName}</Text> : null}
           {item.replyTo ? (
-            <View style={[styles.quote, { borderStartColor: c.primary, backgroundColor: mine ? 'rgba(0,0,0,0.05)' : c.bg }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`ردًا على ${item.replyTo.senderName || 'رسالة'}: ${item.replyTo.body}`} accessibilityHint="الانتقال إلى الرسالة الأصلية" disabled={inSearch || !item.replyTo.senderName}
+              onPress={() => jumpTo(item.replyTo!.id)} style={[styles.quote, { borderStartColor: c.primary, backgroundColor: mine ? 'rgba(0,0,0,0.05)' : c.bg }]}>
               {item.replyTo.senderName ? <Text variant="caption" color="primary" style={{ fontFamily: font.medium }} numberOfLines={1}>{item.replyTo.senderName}</Text> : null}
               <Text variant="caption" color="muted" numberOfLines={2}>{item.replyTo.body}</Text>
-            </View>
+            </Pressable>
           ) : null}
-          {item.kind === 'voice' && item.voiceId ? <VoiceBubble id={item.voiceId} durationMs={item.durationMs} mine={mine} /> : null}
-          {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: 230, height: 230, borderRadius: 12 }} onPress={() => setViewing(item.mediaId!)} /> : null}
+          {item.kind === 'voice' && item.voiceId ? <VoiceBubble id={item.voiceId} durationMs={item.durationMs} waveform={item.waveform} mine={mine} /> : null}
+          {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: photoOnly ? 250 : 230, height: photoOnly ? 250 : 230, borderRadius: photoOnly ? 18 : 12 }} onPress={() => setViewing(item.mediaId!)} /> : null}
           {item.body && item.kind !== 'voice' ? <Text selectable style={{ color: mine ? c.onPrimaryContainer : c.text }}>{item.body}</Text> : null}
-          <View style={styles.meta}>
-            {item.editedAt ? <Text variant="caption" color="muted">معدّلة</Text> : null}
-            <Text variant="caption" color={item.failed ? 'danger' : 'muted'}>{item.failed ? `⚠ ${item.failed}` : item.pending ? 'بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
-            {mine && !item.failed ? (item.pending ? <Icon name="history" size={14} color={c.muted} /> : <Icon name={readUpTo(item) ? 'checks' : 'check'} size={16} color={readUpTo(item) ? c.primary : c.muted} />) : null}
+          <View style={[styles.meta, photoOnly && styles.metaOnPhoto]}>
+            {item.editedAt ? <Text variant="caption" style={photoOnly ? { color: '#fff' } : undefined} color={photoOnly ? undefined : 'muted'}>معدّلة</Text> : null}
+            <Text variant="caption" color={item.failed ? 'danger' : photoOnly ? undefined : 'muted'} style={photoOnly && !item.failed ? { color: '#fff' } : undefined}>{item.failed ? `⚠ ${item.failed}` : item.pending ? 'بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
+            {mine && !item.failed ? (item.pending ? <Icon name="history" size={14} color={c.muted} /> : <Icon name={readUpTo(item) ? 'checks' : 'check'} size={16} color={photoOnly ? '#fff' : readUpTo(item) ? c.primary : c.muted} />) : null}
           </View>
         </Pressable>
+        </SwipeToReply>
         <Reactions item={item} onToggle={(e) => react(item, e)} mine={mine} />
       </View>
     );
@@ -289,7 +315,7 @@ export default function ChatScreen() {
           : !rows.length ? <View style={{ flex: 1, justifyContent: 'center' }}><EmptyState icon="chats" title="لا رسائل بعد" body="اكتب أول رسالة." /></View>
           : (
             <FlashList
-              data={rows} inverted keyExtractor={(m) => m.clientId || m.id} extraData={{ meta, me: me?.id }}
+              ref={listRef} data={rows} inverted keyExtractor={(m) => m.clientId || m.id} extraData={{ meta, me: me?.id }}
               contentContainerStyle={{ paddingHorizontal: space.md, paddingVertical: space.sm }}
               onEndReached={() => q.hasNextPage && q.fetchNextPage()}
               renderItem={({ item, index }) => renderBubble(item, index, rows)} />
@@ -370,6 +396,8 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: space.md, paddingVertical: space.sm, gap: 4 },
   quote: { borderStartWidth: 3, borderRadius: 8, paddingHorizontal: space.sm, paddingVertical: 4 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
+  photoOnly: { padding: 0, backgroundColor: 'transparent', overflow: 'hidden', borderRadius: 18 },
+  metaOnPhoto: { position: 'absolute', bottom: 8, end: 8, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -4, marginHorizontal: space.sm, zIndex: 1 },
   reaction: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 28, minWidth: 36, paddingHorizontal: 8, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
   dayRow: { alignItems: 'center', marginVertical: space.md },

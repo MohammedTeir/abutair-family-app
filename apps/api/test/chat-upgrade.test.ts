@@ -116,10 +116,10 @@ describe('chat upgrade (D59)', () => {
 
   it('voice: m4a only, size and length capped, members only; listed as voice with an old-app fallback', async () => {
     const { a, b, out, id } = await direct();
-    const ok = await voice(id, a.token, fakeM4a(), 'clientId=voice-client-01&durationMs=4200');
+    const ok = await voice(id, a.token, fakeM4a(), 'clientId=voice-client-01&durationMs=4200&wave=0135797531');
     expect(ok.status).toBe(201);
     const msg = await ok.json<any>();
-    expect(msg).toMatchObject({ kind: 'voice', durationMs: 4200, mediaId: null, body: 'رسالة صوتية، حدّث التطبيق لسماعها' });
+    expect(msg).toMatchObject({ kind: 'voice', durationMs: 4200, waveform: '0135797531', mediaId: null, body: 'رسالة صوتية، حدّث التطبيق لسماعها' });
     const file = await SELF.fetch(`https://api.test/v1/media/${msg.voiceId}`, { headers: { authorization: `Bearer ${b.token}` } });
     expect(file.status).toBe(200); expect(file.headers.get('content-type')).toBe('audio/mp4'); await file.arrayBuffer();
     expect((await SELF.fetch(`https://api.test/v1/media/${msg.voiceId}`, { headers: { authorization: `Bearer ${out.token}` } })).status).toBe(404);
@@ -127,6 +127,9 @@ describe('chat upgrade (D59)', () => {
     expect((await voice(id, a.token, fakeM4a(1_300_000), 'clientId=voice-client-03&durationMs=3000')).status).toBe(413);
     expect((await voice(id, a.token, fakeM4a(), 'clientId=voice-client-04&durationMs=999999')).status).toBe(400);
     expect((await voice(id, out.token, fakeM4a(), 'clientId=voice-client-05&durationMs=3000')).status).toBe(403);
+    // D62: a malformed waveform is dropped, the message still goes.
+    const odd = await voice(id, a.token, fakeM4a(), 'clientId=voice-client-06&durationMs=3000&wave=<script>');
+    expect(odd.status).toBe(201); expect((await odd.json<any>()).waveform).toBeNull();
     expect((await api('/conversations', { token: b.token })).json.find((x: any) => x.id === id).lastMessage).toBe('رسالة صوتية');
     // Deleting it removes the file.
     await api(`/messages/${msg.id}`, { method: 'DELETE', token: a.token });
