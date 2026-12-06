@@ -232,10 +232,11 @@ The bucket holds account, memorial, announcement and chat photos (metadata remov
 
 Not automated on purpose: Play Store upload and iOS (Phase 5: owner's go, a Google Play account, an Apple Developer account and a macOS runner).
 
-First administrator (once): register with the owner's own phone in the app (no SMS; the session stays open), then
-```bash
-npx wrangler d1 execute abutair --remote --command "UPDATE users SET role='high_committee', status='active' WHERE phone='+970XXXXXXXXX'"
+First administrator (once): in the app, enter the owner's own phone, pick the branch and "this is me" on the owner's own name, and send the join request (no SMS; the session stays open). Then run this in the Cloudflare dashboard (Storage & databases → D1 → `abutair` → Console). The local `wrangler.jsonc` holds a placeholder database id, so `wrangler d1 execute` from a checkout does not reach production:
+```sql
+UPDATE users SET role='high_committee', status='active' WHERE phone='+970XXXXXXXXX' AND deleted_at IS NULL;
 ```
+Close and reopen the app, then approve your own join request (Admin → الطلبات): that links the account to your registry record and keeps the high-committee role.
 After that, every role change is made in the app (Admin → المستخدمون والصلاحيات) and is audited.
 
 ## 9. Importing the old system's database (DESIGN D51)
