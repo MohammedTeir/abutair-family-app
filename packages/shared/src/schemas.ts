@@ -40,12 +40,12 @@ export const conversationCreateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('group'), title: z.string().trim().min(2).max(60), memberIds: z.array(id).min(1).max(500) }),
 ]);
 export const messageSchema = z.object({ body: z.string().trim().min(1, 'الرسالة فارغة').max(4000), clientId: z.string().min(8).max(64), replyToId: id.optional() });
-/** D59 */
-export const CHAT_REACTIONS = ['❤️', '👍', '🤲', '😂', '😢', '🎉'] as const;
+/** D59: common quick reactions; the client also accepts a custom emoji from the device keyboard. */
+export const CHAT_REACTIONS = ['❤️', '👍', '👎', '😂', '🤣', '😢', '😭', '😮', '😡', '😍', '🥰', '🤲', '🙏', '👏', '🙌', '💪', '🎉', '✅', '🔥', '💯', '🌹', '🤍', '✨', '💔'] as const;
 export const CHAT_EDIT_MINUTES = 15;
 export const VOICE_MAX_SECONDS = 180;
 export const messageEditSchema = z.object({ body: z.string().trim().min(1, 'الرسالة فارغة').max(4000) });
-export const messageReactSchema = z.object({ emoji: z.enum(CHAT_REACTIONS).nullable() });
+export const messageReactSchema = z.object({ emoji: z.string().trim().max(32, 'الإيموجي طويل جدًا').nullable() });
 export const pinSchema = z.object({ messageId: id.nullable() });
 export const chatSettingsSchema = z.object({ readReceipts: z.boolean() });
 export const reportSchema = z.object({ messageId: id.optional(), userId: id.optional(), announcementId: id.optional(), mediaId: id.optional(), reason: z.string().trim().min(3).max(500) })

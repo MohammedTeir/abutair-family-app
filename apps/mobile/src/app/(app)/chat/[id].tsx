@@ -289,7 +289,7 @@ export default function ChatScreen() {
           {item.mediaId ? <RemoteImage id={item.mediaId} label={`صورة من ${mine ? 'أنت' : item.senderName}`} style={{ width: photoOnly ? 250 : 230, height: photoOnly ? 250 : 230, borderRadius: photoOnly ? 18 : 12 }} onPress={() => setViewing(item.mediaId!)} /> : null}
           {/* D63: short text keeps the time on the same line; longer text fills the width and the time drops under it. */}
           <View style={inlineMeta ? styles.textRow : undefined}>
-          {item.body && item.kind !== 'voice' ? <Text selectable style={{ color: mine ? sk.mineText : sk.otherText, maxWidth: '100%' }}>{item.body}</Text> : null}
+          {item.body && item.kind !== 'voice' ? <Text style={{ color: mine ? sk.mineText : sk.otherText, maxWidth: '100%' }}>{item.body}</Text> : null}
           <View style={[styles.meta, photoOnly && styles.metaOnPhoto, inlineMeta && { marginStart: 'auto' }]}>
             {item.editedAt ? <Text variant="caption" style={{ color: photoOnly ? '#fff' : metaC }}>معدّلة</Text> : null}
             <Text variant="caption" color={item.failed ? 'danger' : undefined} style={item.failed ? undefined : { color: photoOnly ? '#fff' : metaC }}>{item.failed ? `⚠ ${item.failed}` : item.pending ? 'بانتظار الإرسال' : formatTime(item.createdAt)}</Text>
