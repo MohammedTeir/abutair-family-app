@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import { useState } from 'react';
 import { router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AppNotification } from '@abutair/shared';
@@ -13,6 +14,7 @@ import { useMe } from '@/hooks/use-me';
 /** D35: the inbox. The push on the lock screen is generic; the text is only here. */
 export default function Notifications() {
   const { isAdmin } = useMe(); const qc = useQueryClient();
+  const [today] = useState(() => new Date());
   const q = useQuery({ queryKey: ['notifications'], queryFn: () => api<{ items: AppNotification[]; unread: number }>('/notifications') });
   const unread = q.data?.unread ?? 0;
   const markAllRead = () => api('/notifications/read', { body: {} }).then(() => qc.invalidateQueries({ queryKey: ['notifications'] })).catch(() => {});
@@ -21,7 +23,7 @@ export default function Notifications() {
     const existing = list.find((x) => `${x.notification.kind}|${x.notification.title}|${x.notification.body}` === key);
     if (existing) existing.count += 1; else list.push({ notification: n, count: 1 }); return out;
   }, {});
-  const section = (date: string) => { const age = Math.floor((Date.now() - new Date(`${date}T00:00:00`).getTime()) / 86_400_000); return age === 0 ? 'اليوم' : age < 7 ? 'هذا الأسبوع' : 'أقدم'; };
+  const section = (date: string) => { const age = Math.floor((today.getTime() - new Date(`${date}T00:00:00`).getTime()) / 86_400_000); return age === 0 ? 'اليوم' : age < 7 ? 'هذا الأسبوع' : 'أقدم'; };
   const open = (n: AppNotification) => {
     if (n.kind === 'aid_request') router.push(isAdmin ? '/admin/aid-requests' : '/(app)/(tabs)/household');
     else if (n.kind === 'campaign') router.push(isAdmin && n.refId ? `/admin/campaign/${n.refId}` : '/(app)/(tabs)/household');
