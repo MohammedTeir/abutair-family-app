@@ -682,12 +682,20 @@ export const admin = new Hono<AppEnv>()
         stmt(c.env, `UPDATE join_requests SET status = 'rejected', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'`, a.userId, nowIso(), o.id),
         auditStmt(c.env, a.userId, 'join.auto_reject', 'join_request', o.id, { reason: 'تمت الموافقة على طلب آخر لهذا الرقم', approvedRequestId: id }),
       ]);
+      // A phone may have signed in from another account without ever sending a join request.
+      // Archive those unfinished duplicate accounts when this phone is approved elsewhere.
+      const approvedAt = nowIso();
+      const archiveDuplicateAccounts = [
+        stmt(c.env, `UPDATE sessions SET revoked_at = ? WHERE user_id IN (SELECT id FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'pending' AND deleted_at IS NULL) AND revoked_at IS NULL`, approvedAt, j.user_id, j.user_id),
+        stmt(c.env, `UPDATE users SET deleted_at = ?, status = 'blocked' WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'pending' AND deleted_at IS NULL`, approvedAt, j.user_id, j.user_id),
+      ];
       await c.env.DB.batch([
         stmt(c.env, `UPDATE join_requests SET status = 'approved', decided_by = ?, decided_at = ? WHERE id = ?`, a.userId, nowIso(), id),
         stmt(c.env, `UPDATE users SET status = 'active', branch_id = ?, person_id = COALESCE(?, person_id), role = CASE WHEN role IN ('member','head') THEN ? ELSE role END WHERE id = ?`, j.branch_id, j.person_id, newRole, j.user_id),
         stmt(c.env, 'INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)', FAMILY_CHANNEL_ID, j.user_id),
         ...moving,
         ...closeOthers,
+        ...archiveDuplicateAccounts,
         auditStmt(c.env, a.userId, 'join.approve', 'join_request', id, { role: newRole }),
       ]);
       if (moving.length) await Promise.all([invalidateCensus(c.env, held!.branch_id), invalidateCensus(c.env, j.branch_id)]);
@@ -719,7 +727,9 @@ export const admin = new Hono<AppEnv>()
     // A pending row with no name is a phone that signed in and never sent a join request (owner report 2026-12-06: "بلا اسم"):
     // listed last, with the day it signed in, so the committee can tell it apart and block it if needed.
     return c.json(await all(c.env, `SELECT u.id, u.role, u.status, u.branch_id AS branchId, b.name AS branchName, u.created_at AS createdAt, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
-      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName IS NULL, fullName, u.created_at DESC LIMIT 100`, q, `%${nameKey(q)}%`));
+      FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL
+      AND NOT (u.status = 'pending' AND u.person_id IS NULL AND EXISTS (SELECT 1 FROM users active WHERE active.phone = u.phone AND active.status = 'active' AND active.deleted_at IS NULL AND active.id <> u.id))
+      AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName IS NULL, fullName, u.created_at DESC LIMIT 100`, q, `%${nameKey(q)}%`));
   })
   .patch('/users/:id', async (c) => {
     const a = c.get('actor'); if (!canManageUsers(a)) throw forbidden();
