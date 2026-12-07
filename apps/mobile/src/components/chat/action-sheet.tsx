@@ -13,19 +13,18 @@ import { MIN_TOUCH, radius, space } from '@/theme';
 export type SheetAction = { icon: IconName; label: string; onPress: () => void; danger?: boolean };
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
 const RECENT_REACTIONS_KEY = 'chat.recent-reactions.v1';
-type ReactionUsage = { emoji: string; count: number; lastUsed: number };
+type ReactionUsage = { emoji: string; count: number };
 
 export function ActionSheet({ visible, title, mine, onReact, actions, onClose }: { visible: boolean; title?: string; mine?: string | null; onReact?: (emoji: string) => void; actions: SheetAction[]; onClose: () => void }) {
   const { c } = useTheme(); const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(false);
   const [customEmoji, setCustomEmoji] = useState('');
   const [reactionUsage, setReactionUsage] = useState<ReactionUsage[]>([]);
-  const quickReactions = [...reactionUsage.sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed).map((item) => item.emoji), ...QUICK_REACTIONS]
+  const quickReactions = [...[...reactionUsage].sort((a, b) => b.count - a.count).map((item) => item.emoji), ...QUICK_REACTIONS]
     .filter((emoji, i, all) => all.indexOf(emoji) === i).slice(0, 6);
   const rememberReaction = (emoji: string) => {
-    const now = Date.now();
-    const next = [...reactionUsage.filter((item) => item.emoji !== emoji), { emoji, count: (reactionUsage.find((item) => item.emoji === emoji)?.count ?? 0) + 1, lastUsed: now }]
-      .sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed).slice(0, 12);
+    const next = [...reactionUsage.filter((item) => item.emoji !== emoji), { emoji, count: (reactionUsage.find((item) => item.emoji === emoji)?.count ?? 0) + 1 }]
+      .sort((a, b) => b.count - a.count).slice(0, 12);
     setReactionUsage(next);
     AsyncStorage.setItem(RECENT_REACTIONS_KEY, JSON.stringify(next)).catch(() => {});
   };
@@ -41,7 +40,7 @@ export function ActionSheet({ visible, title, mine, onReact, actions, onClose }:
       try {
         const parsed = JSON.parse(value);
         if (Array.isArray(parsed)) {
-          const usage = parsed.filter((item): item is ReactionUsage => item && typeof item.emoji === 'string' && typeof item.count === 'number' && typeof item.lastUsed === 'number').slice(0, 12);
+          const usage = parsed.filter((item): item is ReactionUsage => item && typeof item.emoji === 'string' && typeof item.count === 'number').slice(0, 12);
           setReactionUsage(usage);
         }
       } catch { /* ignore a corrupted local preference */ }
