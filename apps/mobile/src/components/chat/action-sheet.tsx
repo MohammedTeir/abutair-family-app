@@ -2,7 +2,7 @@
 // at most three buttons.
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CHAT_REACTIONS } from '@abutair/shared';
 import { Text } from '../text';
@@ -18,7 +18,6 @@ type ReactionUsage = { emoji: string; count: number };
 export function ActionSheet({ visible, title, mine, onReact, actions, onClose }: { visible: boolean; title?: string; mine?: string | null; onReact?: (emoji: string) => void; actions: SheetAction[]; onClose: () => void }) {
   const { c } = useTheme(); const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(false);
-  const [customEmoji, setCustomEmoji] = useState('');
   const [reactionUsage, setReactionUsage] = useState<ReactionUsage[]>([]);
   const quickReactions = [...[...reactionUsage].sort((a, b) => b.count - a.count).map((item) => item.emoji), ...QUICK_REACTIONS]
     .filter((emoji, i, all) => all.indexOf(emoji) === i).slice(0, 6);
@@ -29,11 +28,6 @@ export function ActionSheet({ visible, title, mine, onReact, actions, onClose }:
     AsyncStorage.setItem(RECENT_REACTIONS_KEY, JSON.stringify(next)).catch(() => {});
   };
   const reactWith = (emoji: string) => { rememberReaction(emoji); onReact?.(emoji); onClose(); };
-  const submitCustom = () => {
-    const emoji = customEmoji.trim();
-    if (!emoji || !onReact) return;
-    reactWith(emoji); setCustomEmoji('');
-  };
   useEffect(() => {
     AsyncStorage.getItem(RECENT_REACTIONS_KEY).then((value) => {
       if (!value) return;
@@ -65,14 +59,6 @@ export function ActionSheet({ visible, title, mine, onReact, actions, onClose }:
               <Text style={{ color: c.text, fontSize: 30, lineHeight: 32 }}>+</Text>
             </Pressable> : null}
           </ScrollView>
-          {expanded ? <View style={styles.customReaction}>
-            <TextInput autoFocus value={customEmoji} onChangeText={setCustomEmoji} onSubmitEditing={submitCustom} returnKeyType="done" placeholder="اكتب أو اختر إيموجي من الكيبورد…" placeholderTextColor={c.muted}
-              accessibilityLabel="إيموجي مخصص" style={[styles.customInput, { color: c.text, backgroundColor: c.bg, borderColor: c.hairline }]} />
-            <Pressable accessibilityRole="button" accessibilityLabel="إضافة الإيموجي" disabled={!customEmoji.trim()} onPress={submitCustom}
-              style={[styles.addEmoji, { backgroundColor: customEmoji.trim() ? c.primary : c.hairline }]}>
-              <Text style={{ color: customEmoji.trim() ? c.onPrimary : c.muted }}>إضافة</Text>
-            </Pressable>
-          </View> : null}
           </>
         ) : null}
         {actions.map((a) => (
@@ -91,8 +77,5 @@ const styles = StyleSheet.create({
   reactions: { flexDirection: 'row', gap: 8, paddingHorizontal: space.lg, paddingVertical: space.sm },
   emoji: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: radius.pill, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   more: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: radius.pill, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  customReaction: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm },
-  customInput: { flex: 1, minHeight: MIN_TOUCH, borderWidth: 1, borderRadius: radius.input, paddingHorizontal: space.md, writingDirection: 'rtl' },
-  addEmoji: { minHeight: MIN_TOUCH, paddingHorizontal: space.md, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
 });
