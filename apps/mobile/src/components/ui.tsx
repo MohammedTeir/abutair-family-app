@@ -164,7 +164,7 @@ export function SectionTitle({ children, action }: { children: string; action?: 
   return <View style={styles.section}><Text variant="heading" accessibilityRole="header">{children}</Text>{action}</View>;
 }
 /** Initials, or the person's photo (D46: men only, set by themselves or, for the departed, by a rep). Data saver shows initials. */
-export function Avatar({ name, size = 40, photoId }: { name: string; size?: number; photoId?: string | null }) {
+export function Avatar({ name, size = 40, photoId, strong }: { name: string; size?: number; photoId?: string | null; strong?: boolean }) {
   const { c } = useTheme();
   const token = useSession((s) => s.tokens?.accessToken);
   const dataSaver = usePrefs((s) => s.dataSaver);
@@ -173,7 +173,7 @@ export function Avatar({ name, size = 40, photoId }: { name: string; size?: numb
   if (photoId && token && !dataSaver) {
     return <Image source={{ uri: mediaUrl(photoId), headers: { authorization: `Bearer ${token}` }, cacheKey: `media:${photoId}` }} cachePolicy="disk" accessibilityLabel={`صورة ${name}`} accessible style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer }} transition={120} />;
   }
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" numberOfLines={1} style={{ color: c.onPrimaryContainer }}>{initials}</Text></View>;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: strong ? c.primary : c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" numberOfLines={1} style={{ color: strong ? c.onPrimary : c.onPrimaryContainer }}>{initials}</Text></View>;
 }
 /** D80: rows that belong together in one card, divided by hairlines (household members, close family, protected data). */
 export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
