@@ -3,7 +3,7 @@ import {
   canReadNeeds, kbaWeak, pregnancyActive, pregnancyOverdue, nursingActive, ageBand, AGE_BANDS, EXPORT_COLUMNS, WAR_DAMAGE_LABELS, type ExportColumn, EXPORT_COLUMN_LABELS, RECIPIENT_STATUS_LABELS, GOVERNORATE_LABELS, LIVING_STATUS_LABELS, NEED_LABELS, type NeedsSummary,
   censusScope, canReadOrphans, canEditOrphans, canEditRegistry, canDecideRequests, canSeeAudit, canExport, canManageUsers, canModerate, reportDecideSchema,
   careSchema, sponsorSchema, sponsorshipSchema, sponsorshipUpdateSchema, personCreateSchema, personUpdateSchema, householdCreateSchema,
-  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, householdMoveManySchema, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
+  marriageCreateSchema, marriageUpdateSchema, parentLinkSchema, householdMoveSchema, householdMoveManySchema, AUDIT_GROUPS, ROLES, lateHusbandSchema, orphanFileSchema, type OrphanFileView, ancestorCreateSchema, type Actor, decideSchema, userUpdateSchema, isAdminRole, branchSchema, canGrantDevice, canOpenDeviceGrants, type Role,
 } from '@abutair/shared';
 import type { AppEnv, Env } from '../env';
 import { ApiError, body, forbidden, notFound, parse, today, uid, nowIso } from '../lib/http';
@@ -644,7 +644,7 @@ export const admin = new Hono<AppEnv>()
       ...joins.map((j) => ({
         id: j.id, type: 'join', kind: 'join', title: `طلب انضمام: ${j.full_name}`,
         // The phone is not verified by SMS (DESIGN D41): the rep calls it before approving. The score is a hint, not proof.
-        subtitle: [j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', j.held ? 'أسرته في بلا فرع، وتنتقل إلى هذا الفرع عند الموافقة' : null, `الجوال:\u00a0${j.phone}`,
+        subtitle: [j.person_name ? `يقول إنه: ${j.person_name}` : 'لم يحدد اسمه في السجل', j.held ? 'أسرته في بلا فرع، وتنتقل إلى هذا الفرع عند الموافقة' : null, `الجوال:\u00a0\u2066${j.phone}\u2069`,
           j.kba_total ? `أجاب صحيحًا ${j.kba_score} من ${j.kba_total} من أسئلة السجل` : j.person_name ? 'لم يُجب عن أسئلة السجل' : null].filter(Boolean).join(' · '),
         phone: j.phone, kbaScore: j.kba_score, kbaTotal: j.kba_total, kbaWeak: kbaWeak(j.kba_score as number | null, j.kba_total as number | null), dupes: Number(j.dupes ?? 0), branchName: j.branch_name, createdAt: j.created_at,
       })),
@@ -686,6 +686,9 @@ export const admin = new Hono<AppEnv>()
       // Archive those unfinished duplicate accounts when this phone is approved elsewhere.
       const approvedAt = nowIso();
       const archiveDuplicateAccounts = [
+        // One audit row per archived account (D78), written before the update below changes the rows it selects.
+        stmt(c.env, `INSERT INTO audit_log (id, actor_id, action, entity, entity_id, meta) SELECT lower(hex(randomblob(16))), ?, 'user.deleted', 'user', id, ? FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'pending' AND deleted_at IS NULL`,
+          a.userId, JSON.stringify({ reason: 'حساب مكرر غير مكتمل لرقم وُوفق على طلبه', approvedRequestId: id }), j.user_id, j.user_id),
         stmt(c.env, `UPDATE sessions SET revoked_at = ? WHERE user_id IN (SELECT id FROM users WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'pending' AND deleted_at IS NULL) AND revoked_at IS NULL`, approvedAt, j.user_id, j.user_id),
         stmt(c.env, `UPDATE users SET deleted_at = ?, status = 'blocked' WHERE phone = (SELECT phone FROM users WHERE id = ?) AND id <> ? AND status = 'pending' AND deleted_at IS NULL`, approvedAt, j.user_id, j.user_id),
       ];
@@ -724,12 +727,18 @@ export const admin = new Hono<AppEnv>()
   .get('/users', async (c) => {
     if (!canManageUsers(c.get('actor'))) throw forbidden();
     const q = (c.req.query('q') ?? '').trim();
+    // D78: the filters run here, so they cover every account and not only the first page.
+    const status = ['pending', 'active', 'blocked'].includes(c.req.query('status') ?? '') ? c.req.query('status')! : null;
+    const role = (ROLES as readonly string[]).includes(c.req.query('role') ?? '') ? c.req.query('role')! : null;
+    const branchId = c.req.query('branchId') || null;
+    const offset = Math.max(0, Math.min(100_000, Number(c.req.query('offset')) || 0));
     // A pending row with no name is a phone that signed in and never sent a join request (owner report 2026-12-06: "بلا اسم"):
     // listed last, with the day it signed in, so the committee can tell it apart and block it if needed.
     return c.json(await all(c.env, `SELECT u.id, u.role, u.status, u.branch_id AS branchId, b.name AS branchName, u.created_at AS createdAt, COALESCE(p.full_name, (SELECT full_name FROM join_requests j WHERE j.user_id = u.id ORDER BY created_at DESC LIMIT 1)) AS fullName
       FROM users u LEFT JOIN persons p ON p.id = u.person_id LEFT JOIN branches b ON b.id = u.branch_id WHERE u.deleted_at IS NULL
       AND NOT (u.status = 'pending' AND u.person_id IS NULL AND EXISTS (SELECT 1 FROM users active WHERE active.phone = u.phone AND active.status = 'active' AND active.deleted_at IS NULL AND active.id <> u.id))
-      AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName IS NULL, fullName, u.created_at DESC LIMIT 100`, q, `%${nameKey(q)}%`));
+      AND (? IS NULL OR u.status = ?) AND (? IS NULL OR u.role = ?) AND (? IS NULL OR u.branch_id = ?)
+      AND (? = '' OR ${nameKeySql('fullName')} LIKE ?) ORDER BY fullName IS NULL, fullName, u.created_at DESC LIMIT 100 OFFSET ?`, status, status, role, role, branchId, branchId, q, `%${nameKey(q)}%`, offset));
   })
   .patch('/users/:id', async (c) => {
     const a = c.get('actor'); if (!canManageUsers(a)) throw forbidden();
@@ -841,9 +850,17 @@ export const admin = new Hono<AppEnv>()
   })
   .get('/audit', async (c) => {
     if (!canSeeAudit(c.get('actor'))) throw forbidden();
-    const before = c.req.query('before') ?? null;
-    return c.json(await all(c.env, `SELECT l.id, l.action, l.entity, l.entity_id AS entityId, l.created_at AS createdAt, COALESCE(p.full_name, CASE WHEN l.actor_id IS NULL THEN 'النظام' ELSE 'مستخدم' END) AS actorName
-      FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id LEFT JOIN persons p ON p.id = u.person_id WHERE (? IS NULL OR l.created_at < ?) ORDER BY l.created_at DESC LIMIT 100`, before, before));
+    // D78: filtered on the server, so a filter covers the whole log and not only the page on screen:
+    // a group of actions (AUDIT_GROUPS), one account, part of the name of who did it, and a start date.
+    const before = c.req.query('before') || null; const actorId = c.req.query('actorId') || null;
+    const name = nameKey((c.req.query('q') ?? '').trim()); const since = /^\d{4}-\d{2}-\d{2}$/.test(c.req.query('since') ?? '') ? c.req.query('since')! : null;
+    const group = AUDIT_GROUPS.find((g) => g.id === c.req.query('group'));
+    const like = group ? `AND (${group.prefixes.map(() => 'l.action LIKE ?').join(' OR ')})` : '';
+    return c.json(await all(c.env, `SELECT * FROM (SELECT l.id, l.action, l.entity, l.entity_id AS entityId, l.created_at AS createdAt, l.actor_id AS actorId, COALESCE(p.full_name, CASE WHEN l.actor_id IS NULL THEN 'النظام' ELSE 'مستخدم' END) AS actorName
+      FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id LEFT JOIN persons p ON p.id = u.person_id
+      WHERE (? IS NULL OR l.created_at < ?) AND (? IS NULL OR l.actor_id = ?) AND (? IS NULL OR l.created_at >= ?) ${like}) x
+      WHERE (? = '' OR ${nameKeySql('x.actorName')} LIKE ?) ORDER BY createdAt DESC LIMIT 100`,
+      before, before, actorId, actorId, since, since, ...(group ? group.prefixes.map((x) => `${x}%`) : []), name, `%${name}%`));
   })
   .get('/needs', async (c) => {
     const a = c.get('actor');

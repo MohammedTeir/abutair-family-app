@@ -1,47 +1,52 @@
-import { useState } from 'react';
+// The audit log (D78): every action in words, filtered by group and by who did it.
+import { useDeferredValue, useState } from 'react';
 import { View } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
-import type { AuditRow } from '@abutair/shared';
+import { AUDIT_GROUPS, auditLabel, type AuditRow } from '@abutair/shared';
 import { Chip, ChipRow, EmptyState, ErrorState, ListRow, SkeletonList } from '@/components/ui';
+import { ActionSheet } from '@/components/chat/action-sheet';
 import { Field } from '@/components/field';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/format';
 import { useTheme } from '@/hooks/use-theme';
 import { space } from '@/theme';
 
-const ACTION: Record<string, string> = {
-  'national_id.read': 'عرض رقم هوية', 'text.update': 'تعديل تاريخ العائلة', 'status.update': 'تحديث حالة السكن والاحتياجات', 'needs.view': 'عرض لوحة الاحتياجات', 'orphan.view': 'فتح ملف يتيم', 'household.view': 'عرض أسرة', 'export': 'تصدير بيانات', 'person.create': 'إضافة فرد', 'person.update': 'تعديل فرد',
-  'household.create': 'إضافة أسرة', 'branch.create': 'إضافة فرع', 'marriage.create': 'تسجيل زواج', 'marriage.update': 'تعديل زواج', 'sponsorship.create': 'إضافة كفالة', 'sponsorship.update': 'تعديل كفالة',
-  'sponsor.create': 'إضافة كافل', 'orphan.care.update': 'تعديل المعيل', 'join.approve': 'قبول انضمام', 'join.reject': 'رفض انضمام', 'join.auto_reject': 'إغلاق طلب مكرر لنفس الرقم', 'join.request': 'طلب انضمام', 'join.invite': 'انضمام برمز',
-  'change.approve': 'قبول طلب تعديل', 'change.reject': 'رفض طلب تعديل', 'change_request.create': 'طلب تعديل', 'user.update': 'تغيير صلاحية/حالة', 'user.signup': 'تسجيل جديد', 'user.deleted': 'حذف حساب', 'device_grant.issue': 'السماح بتسجيل جهاز جديد', 'device_grant.use': 'تسجيل دخول من جهاز جديد', 'user.stop_access': 'إيقاف وصول الحساب', 'household.move': 'نقل أسرة من فرع إلى فرع', 'branch.rename': 'تغيير اسم الفرع', 'branch.archive': 'أرشفة فرع', 'branch.restore': 'استعادة فرع',
-  'announcement.create': 'نشر إعلان', 'announcement.delete': 'حذف إعلان', 'invite.create': 'إنشاء رمز دعوة', 'report.create': 'بلاغ', 'chat.pin': 'تثبيت رسالة في القناة', 'group.photo.set': 'تغيير صورة مجموعة', 'group.photo.remove': 'إزالة صورة مجموعة', 'chat.unpin': 'إلغاء تثبيت رسالة', 'report.dismiss': 'إغلاق بلاغ', 'report.remove_message': 'حذف رسالة مُبلّغ عنها', 'report.block_user': 'إيقاف حساب بسبب بلاغ',
-};
+/** The start day for "آخر N أيام" (today counts as one), in UTC like the log's times; worked out when a chip is pressed. */
+function sinceFor(days: number | null) { return days ? new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10) : ''; }
+
 export default function Audit() {
   const { c } = useTheme();
-  const [action, setAction] = useState('all'); const [person, setPerson] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
-  const q = useInfiniteQuery({ queryKey: ['admin', 'audit'], queryFn: ({ pageParam }) => api<AuditRow[]>(`/admin/audit${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ''}`), initialPageParam: '', getNextPageParam: (l) => (l.length === 100 ? l[l.length - 1].createdAt : undefined) });
+  const [group, setGroup] = useState<string | null>(null);
+  const [actor, setActor] = useState<{ id: string; name: string } | null>(null);
+  const [sel, setSel] = useState<AuditRow | null>(null);
+  const [name, setName] = useState(''); const [days, setDays] = useState<number | null>(null); const [since, setSince] = useState('');
+  const typed = useDeferredValue(name.trim()); const who = typed.length >= 2 ? typed : '';
+  const pickDays = (d: number | null) => { setDays(d); setSince(sinceFor(d)); };
+  const qs = (before: string) => new URLSearchParams({ ...(before ? { before } : {}), ...(group ? { group } : {}), ...(actor ? { actorId: actor.id } : {}), ...(who ? { q: who } : {}), ...(since ? { since } : {}) }).toString();
+  const q = useInfiniteQuery({ queryKey: ['admin', 'audit', group, actor?.id, who, since], queryFn: ({ pageParam }) => api<AuditRow[]>(`/admin/audit?${qs(pageParam)}`), initialPageParam: '', getNextPageParam: (l) => (l.length === 100 ? l[l.length - 1].createdAt : undefined) });
   const rows = q.data?.pages.flat() ?? [];
-  const actions = Array.from(new Set(rows.map((r) => r.action)));
-  const filtered = rows.filter((r) => {
-    const day = r.createdAt.slice(0, 10); const p = person.trim().toLocaleLowerCase('ar');
-    return (action === 'all' || r.action === action) && (!p || r.actorName.toLocaleLowerCase('ar').includes(p)) && (!from || day >= from) && (!to || day <= to);
-  });
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
-        <Field label="بحث باسم الشخص" value={person} onChangeText={setPerson} placeholder="اسم من نفّذ العملية" />
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <View style={{ flex: 1 }}><Field label="من تاريخ" value={from} onChangeText={setFrom} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" /></View>
-          <View style={{ flex: 1 }}><Field label="إلى تاريخ" value={to} onChangeText={setTo} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" /></View>
-        </View>
-        <ChipRow><Chip label="كل العمليات" selected={action === 'all'} onPress={() => setAction('all')} />{actions.map((a) => <Chip key={a} label={ACTION[a] ?? a} selected={action === a} onPress={() => setAction(a)} />)}</ChipRow>
+      <View style={{ borderBottomWidth: 1, borderBottomColor: c.hairline }}>
+        {actor ? null : <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}><Field label="بحث باسم من نفّذ العملية" value={name} onChangeText={setName} returnKeyType="search" /></View>}
+        <ChipRow>
+          {([[null, 'كل الأوقات'], [1, 'اليوم'], [7, 'آخر 7 أيام'], [30, 'آخر 30 يومًا']] as const).map(([d, label]) => <Chip key={label} label={label} selected={days === d} onPress={() => pickDays(d)} />)}
+        </ChipRow>
+        <ChipRow>
+          {actor ? <Chip label={`${actor.name} ✕`} selected onPress={() => setActor(null)} /> : null}
+          <Chip label="الكل" selected={!group} onPress={() => setGroup(null)} />
+          {AUDIT_GROUPS.map((g) => <Chip key={g.id} label={g.label} selected={group === g.id} onPress={() => setGroup(g.id)} />)}
+        </ChipRow>
       </View>
       {q.isLoading ? <View style={{ padding: space.lg }}><SkeletonList /></View> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
-        <FlashList data={filtered} keyExtractor={(r) => r.id} onEndReached={() => q.hasNextPage && q.fetchNextPage()} onRefresh={() => q.refetch()} refreshing={q.isRefetching}
-          ListEmptyComponent={<EmptyState icon="audit" title="السجل فارغ" />}
-          renderItem={({ item }) => <ListRow title={ACTION[item.action] ?? item.action} subtitle={`${item.actorName} · ${formatDate(item.createdAt)} ${formatTime(item.createdAt)}`} />} />
+        <FlashList data={rows} keyExtractor={(r) => r.id} onEndReached={() => q.hasNextPage && q.fetchNextPage()} onRefresh={() => q.refetch()} refreshing={q.isRefetching}
+          ListEmptyComponent={<EmptyState icon="audit" title={group || actor || who || since ? 'لا عمليات بهذا الفلتر' : 'السجل فارغ'} />}
+          renderItem={({ item }) => <ListRow title={auditLabel(item.action)} subtitle={`${item.actorName} · ${formatDate(item.createdAt)} ${formatTime(item.createdAt)}`}
+            onPress={item.actorId && !actor ? () => setSel(item) : undefined} />} />
       )}
+      <ActionSheet visible={!!sel} title={sel ? `${auditLabel(sel.action)} · ${sel.actorName}` : undefined} onClose={() => setSel(null)}
+        actions={sel ? [{ icon: 'person', label: `عمليات ${sel.actorName} فقط`, onPress: () => setActor({ id: sel.actorId!, name: sel.actorName }) }, { icon: 'close', label: 'إلغاء', onPress: () => {} }] : []} />
     </View>
   );
 }

@@ -32,7 +32,7 @@ export type Sponsor = { id: string; kind: 'person' | 'org'; name: string; contac
 export type RequestRow = { id: string; type: 'join' | 'change'; kind: string; title: string; subtitle: string; branchName: string | null; createdAt: string; payload?: unknown; detail?: string;
   /** D58: registry answers mostly did not match; shown to the rep as a red warning. */
   kbaWeak?: boolean; dupes?: number };
-export type AuditRow = { id: string; actorName: string; action: string; entity: string; entityId: string | null; createdAt: string };
+export type AuditRow = { id: string; actorName: string; actorId: string | null; action: string; entity: string; entityId: string | null; createdAt: string };
 export type ReportRow = { id: string; reason: string; status: 'open' | 'closed'; createdAt: string; reporterName: string; messageId: string | null; messageBody: string | null; messageDeleted: boolean; reportedUserId: string | null; reportedName: string | null;
   /** D46: a reported image (chat photo or announcement image) and the announcement it belongs to. */
   messageMediaId?: string | null; announcementId?: string | null;

@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Branch, HouseholdRow } from '@abutair/shared';
+import { nameKey, type Branch, type HouseholdRow } from '@abutair/shared';
 import { Badge, Chip, ChipRow, EmptyState, ErrorState, ListRow, SkeletonList } from '@/components/ui';
 import { Field } from '@/components/field';
 import { Button } from '@/components/button';
@@ -31,16 +31,21 @@ export default function BranchScreen() {
   const [selecting, setSelecting] = useState(false); const [picked, setPicked] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState(''); const [sort, setSort] = useState<'name' | 'members' | 'orphans'>('name'); const [filter, setFilter] = useState<'all' | 'orphans' | 'review'>('all');
   const [menu, setMenu] = useState(false);
+  // The server sends orphan counts and the missing-data flag only to those who see household details.
+  const showDetails = (q.data ?? []).some((h) => h.orphans !== null);
   const rows = (q.data ?? []).filter((h) => {
-    const matchesSearch = h.headName.toLocaleLowerCase('ar').includes(search.trim().toLocaleLowerCase('ar'));
+    // D69/D78: the same folding as the server's name search, so ابوطير finds أبو طير.
+    const matchesSearch = !search.trim() || nameKey(h.headName).includes(nameKey(search));
     const matchesFilter = filter === 'all' || (filter === 'orphans' ? (h.orphans ?? 0) > 0 : !!h.needsReview);
     return matchesSearch && matchesFilter;
   }).sort((a, b) => sort === 'members' ? b.members - a.members : sort === 'orphans' ? (b.orphans ?? 0) - (a.orphans ?? 0) : a.headName.localeCompare(b.headName, 'ar'));
+  const narrowed = !!search.trim() || filter !== 'all';
   const allPicked = rows.length > 0 && rows.every((h) => picked.has(h.id));
   const toggle = (hid: string) => setPicked((s) => { const n = new Set(s); if (n.has(hid)) n.delete(hid); else n.add(hid); return n; });
   const stop = () => { setSelecting(false); setPicked(new Set()); };
   const move = () => {
-    const ids = rows.filter((h) => picked.has(h.id)).map((h) => h.id);
+    // All picked households, also those a later search or filter hides.
+    const ids = (q.data ?? []).filter((h) => picked.has(h.id)).map((h) => h.id);
     if (!ids.length) { toast('اختر أسرة واحدة على الأقل'); return; }
     stop();
     router.push({ pathname: '/admin/household-move', params: { ids: ids.join(','), from: id } });
@@ -78,19 +83,26 @@ export default function BranchScreen() {
       <ActionSheet visible={menu} title={title} actions={actions} onClose={() => setMenu(false)} />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
         <Field label="بحث في أسر الفرع" value={search} onChangeText={setSearch} placeholder="ابحث باسم رب الأسرة" returnKeyType="search" />
-        <ChipRow>
-          <Chip label="كل الأسر" selected={filter === 'all'} onPress={() => setFilter('all')} />
-          <Chip label="فيها أيتام" selected={filter === 'orphans'} onPress={() => setFilter('orphans')} />
-          <Chip label="ناقصة البيانات" selected={filter === 'review'} onPress={() => setFilter('review')} />
-          <Chip label="حسب الاسم" selected={sort === 'name'} onPress={() => setSort('name')} />
+      </View>
+      {/* Filters and sorting in separate rows: in one row a sort chip read like a second filter. Counts of orphans and missing data
+          reach only those who see the household details. */}
+      {showDetails ? <ChipRow>
+        <Chip label={`كل الأسر (${q.data?.length ?? 0})`} selected={filter === 'all'} onPress={() => setFilter('all')} />
+        <Chip label="فيها أيتام" selected={filter === 'orphans'} onPress={() => setFilter('orphans')} />
+        <Chip label="ناقصة البيانات" selected={filter === 'review'} onPress={() => setFilter('review')} />
+      </ChipRow> : null}
+      <View style={styles.sortRow}>
+        <Text variant="caption" color="muted">الترتيب:</Text>
+        <View style={{ flex: 1 }}><ChipRow>
+          <Chip label="الاسم" selected={sort === 'name'} onPress={() => setSort('name')} />
           <Chip label="عدد الأفراد" selected={sort === 'members'} onPress={() => setSort('members')} />
-          <Chip label="عدد الأيتام" selected={sort === 'orphans'} onPress={() => setSort('orphans')} />
-        </ChipRow>
+          {showDetails ? <Chip label="عدد الأيتام" selected={sort === 'orphans'} onPress={() => setSort('orphans')} /> : null}
+        </ChipRow></View>
       </View>
       {selecting ? (
         <View style={[styles.selectBar, { backgroundColor: c.surface, borderBottomColor: c.hairline }]}>
           <Text variant="caption" color="muted" style={{ flex: 1 }}>اضغط على الأسر لتحديدها</Text>
-          <Button compact variant="text" label={allPicked ? 'إلغاء تحديد الكل' : 'تحديد الكل'} onPress={() => setPicked(allPicked ? new Set() : new Set(rows.map((h) => h.id)))} testID="branch-select-all" />
+          <Button compact variant="text" label={allPicked ? 'إلغاء تحديد الظاهر' : narrowed ? `تحديد الظاهر (${rows.length})` : 'تحديد الكل'} onPress={() => setPicked((p) => { const n = new Set(p); for (const h of rows) { if (allPicked) n.delete(h.id); else n.add(h.id); } return n; })} testID="branch-select-all" />
         </View>
       ) : null}
       {q.isLoading ? <View style={{ padding: space.lg }}><SkeletonList /></View> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
@@ -129,5 +141,6 @@ const styles = StyleSheet.create({
   selectBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.xs, borderBottomWidth: StyleSheet.hairlineWidth },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 64 },
   box: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  sortRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, gap: space.xs },
   footer: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
 });

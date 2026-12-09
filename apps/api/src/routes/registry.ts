@@ -55,7 +55,7 @@ export const registry = new Hono<AppEnv>()
       const orphans = await listOrphans(c.env, today(), maxAge(c.env), branchId);
       orphanCount = orphans.reduce((m, o) => m.set(o.householdId ?? '', (m.get(o.householdId ?? '') ?? 0) + 1), new Map<string, number>());
     }
-    return c.json(rows.map((r) => ({ id: r.id, headName: r.headName ?? '—', members: r.members, needsReview: !!r.needsReview, orphans: showCounts ? orphanCount.get(r.id) ?? 0 : null })));
+    return c.json(rows.map((r) => ({ id: r.id, headName: r.headName ?? '—', members: r.members, needsReview: showCounts ? !!r.needsReview : undefined, orphans: showCounts ? orphanCount.get(r.id) ?? 0 : null })));
   })
   .get('/households/:id', async (c) => {
     const a = c.get('actor'); const id = c.req.param('id');

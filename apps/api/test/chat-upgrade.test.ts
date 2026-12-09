@@ -44,9 +44,11 @@ describe('chat upgrade (D59)', () => {
     await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: a.token, body: { emoji: '❤️' } });
     expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: b.token, body: { emoji: '🤲' } })).json.reactions).toEqual([{ emoji: '❤️', count: 1, mine: false }, { emoji: '🤲', count: 1, mine: true }]);
     expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: b.token, body: { emoji: '🤲' } })).json.reactions).toEqual([{ emoji: '❤️', count: 1, mine: false }]);
-    expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: b.token, body: { emoji: '💩' } })).json.reactions).toEqual([{ emoji: '❤️', count: 1, mine: false }, { emoji: '💩', count: 1, mine: true }]);
+    expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: b.token, body: { emoji: '💩' } })).status).toBe(400);
+    expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: b.token, body: { emoji: 'كلام' } })).status).toBe(400);
+    expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: b.token, body: { emoji: '🔥' } })).json.reactions).toEqual([{ emoji: '❤️', count: 1, mine: false }, { emoji: '🔥', count: 1, mine: true }]);
     expect((await api(`/messages/${m.id}/reaction`, { method: 'PUT', token: out.token, body: { emoji: '❤️' } })).status).toBe(404);
-    expect((await api(`/messages/${m.id}`, { token: a.token })).json.reactions).toEqual([{ emoji: '❤️', count: 1, mine: true }, { emoji: '💩', count: 1, mine: false }]);
+    expect((await api(`/messages/${m.id}`, { token: a.token })).json.reactions).toEqual([{ emoji: '❤️', count: 1, mine: true }, { emoji: '🔥', count: 1, mine: false }]);
     expect((await api(`/messages/${m.id}`, { token: out.token })).status).toBe(404);
   });
 

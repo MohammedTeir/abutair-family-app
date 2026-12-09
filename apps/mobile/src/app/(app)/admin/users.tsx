@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ROLES, ROLE_LABELS, type Role } from '@abutair/shared';
 import { Screen } from '@/components/screen';
 import { Field } from '@/components/field';
+import { Button } from '@/components/button';
 import { Chip, ChipRow, EmptyState, ErrorState, ListRow, SkeletonList, Badge } from '@/components/ui';
 import { ActionSheet, type SheetAction } from '@/components/chat/action-sheet';
 import { toast } from '@/components/toast';
@@ -20,9 +21,12 @@ export default function Users() {
   const [status, setStatus] = useState<'all' | 'pending' | 'blocked' | 'active'>('all');
   const [role, setRole] = useState<'all' | Role>('all'); const [branch, setBranch] = useState('all');
   const [sel, setSel] = useState<U | null>(null);
-  const users = useQuery({ queryKey: ['admin', 'users', q.trim()], queryFn: () => api<U[]>(`/admin/users?q=${encodeURIComponent(q.trim())}`) });
+  // D78: the filters go to the server, so they cover every account, 100 at a time.
+  const params = (offset: number) => new URLSearchParams({ q: q.trim(), offset: String(offset), ...(status !== 'all' ? { status } : {}), ...(role !== 'all' ? { role } : {}), ...(branch !== 'all' ? { branchId: branch } : {}) }).toString();
+  const users = useInfiniteQuery({ queryKey: ['admin', 'users', q.trim(), status, role, branch], queryFn: ({ pageParam }) => api<U[]>(`/admin/users?${params(pageParam)}`),
+    initialPageParam: 0, getNextPageParam: (last, all) => (last.length === 100 ? all.length * 100 : undefined) });
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<{ id: string; name: string }[]>('/branches') });
-  const visibleUsers = (users.data ?? []).filter((u) => (status === 'all' || u.status === status) && (role === 'all' || u.role === role) && (branch === 'all' || u.branchId === branch));
+  const visibleUsers = users.data?.pages.flat() ?? [];
   const update = async (u: U, body: Record<string, unknown>, msg: string) => {
     try { await api(`/admin/users/${u.id}`, { method: 'PATCH', body }); qc.invalidateQueries({ queryKey: ['admin', 'users'] }); toast(msg); }
     catch (e) { toast(errorMessage(e), { tone: 'error' }); }
@@ -63,6 +67,7 @@ export default function Users() {
       {users.isLoading ? <SkeletonList /> : users.isError ? <ErrorState message={errorMessage(users.error)} onRetry={() => users.refetch()} />
         : visibleUsers.length === 0 ? <EmptyState icon="provider" title="لا مستخدمين" body="جرّب تغيير الفلاتر أو البحث باسم آخر." />
         : visibleUsers.map((u) => <ListRow key={u.id} title={title(u)} subtitle={subtitle(u)} badges={u.status === 'blocked' ? <Badge kind="adminOnly" text="موقوف" /> : undefined} onPress={() => open(u)} />)}
+      {users.hasNextPage ? <Button variant="secondary" label="عرض المزيد" busy={users.isFetchingNextPage} onPress={() => users.fetchNextPage()} /> : null}
       <ActionSheet visible={!!sel} title={sel ? `${title(sel)} · الصلاحية الحالية: ${ROLE_LABELS[sel.role]}` : undefined} actions={sel ? actions(sel) : []} onClose={() => setSel(null)} />
     </Screen>
   );
