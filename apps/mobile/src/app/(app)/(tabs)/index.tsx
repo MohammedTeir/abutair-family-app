@@ -1,9 +1,9 @@
-import { Fragment, useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, View, StyleSheet } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
-import { canPostAnnouncement, type Announcement, type FamilyStats, type MemorialRow, type RequestRow } from '@abutair/shared';
+import { canPostAnnouncement, type Announcement, type MemorialRow, type RequestRow } from '@abutair/shared';
 import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
 import { Card, Chip, ChipRow, EmptyState, ErrorState, SkeletonList, Avatar } from '@/components/ui';
@@ -31,7 +31,6 @@ export default function Home() {
     getNextPageParam: (last) => (last.length === 30 ? last[last.length - 1].createdAt : undefined),
   });
   const requests = useQuery({ queryKey: ['admin', 'requests'], queryFn: () => api<RequestRow[]>('/admin/requests'), enabled: isAdmin && me?.role !== 'orphans_committee' });
-  const stats = useQuery({ queryKey: ['stats'], queryFn: () => api<FamilyStats>('/stats'), staleTime: 600_000 });
   const anniversaries = useQuery({ queryKey: ['memorial', 'today'], queryFn: () => api<MemorialRow[]>('/memorial/today'), staleTime: 3_600_000 });
   const items = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
   const canPost = !!me && (canPostAnnouncement({ userId: me.id, role: me.role, branchId: me.branchId, personId: me.personId }, me.branchId) || me.role === 'high_committee');
@@ -51,8 +50,8 @@ export default function Home() {
     ) });
   }, [nav, me?.fullName, me?.photoId, unread, c]);
 
-  // D79: the home page, layout A (owner's choice 2026-12-09) with the family numbers from layout B:
-  // a quiet greeting, the family in three numbers, four shortcuts, today's memory, then the announcements.
+  // D79: the home page, layout A (owner's choice 2026-12-09) (numbers moved out 2026-12-09: the family tab already shows them):
+  // a quiet greeting, four shortcuts, today's memory, then the announcements.
   const shortcuts: { icon: IconName; label: string; onPress: () => void }[] = [
     { icon: 'tree', label: 'الشجرة', onPress: () => (me?.personId ? router.push(`/tree/${me.personId}`) : router.push('/(app)/(tabs)/family')) },
     { icon: 'household', label: 'أسرتي', onPress: () => router.push('/(app)/(tabs)/household') },
@@ -62,20 +61,6 @@ export default function Home() {
   const header = (
     <View style={{ gap: space.lg, paddingBottom: space.md }}>
       {me?.fullName ? <Welcome name={me.fullName} branch={me.branchName} /> : null}
-      {stats.data ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`أرقام العائلة: ${stats.data.households} أسرة، ${stats.data.members} فرد، ${stats.data.branches} فرع`} onPress={() => router.push('/(app)/(tabs)/family')}
-          style={({ pressed }) => [styles.stats, { backgroundColor: c.primaryContainer, opacity: pressed ? 0.85 : 1 }]}>
-          {([[stats.data.households, 'أسرة'], [stats.data.members, 'فرد'], [stats.data.branches, 'فرع']] as const).map(([n, label], i) => (
-            <Fragment key={label}>
-              {i > 0 ? <View style={[styles.statRule, { backgroundColor: c.onPrimaryContainer + '26' }]} /> : null}
-              <View style={styles.stat}>
-                <Text variant="title" style={{ color: c.onPrimaryContainer, fontFamily: font.bold }}>{n.toLocaleString('en-US')}</Text>
-                <Text variant="caption" style={{ color: c.onPrimaryContainer }}>{label}</Text>
-              </View>
-            </Fragment>
-          ))}
-        </Pressable>
-      ) : null}
       <View style={styles.shortcuts}>
         {shortcuts.map((sc) => (
           <Pressable key={sc.label} accessibilityRole="button" accessibilityLabel={sc.label} onPress={sc.onPress} style={styles.shortcut}>
@@ -189,9 +174,6 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
   );
 }
 const styles = StyleSheet.create({
-  stats: { flexDirection: 'row', borderRadius: 16, paddingVertical: space.md },
-  stat: { flex: 1, alignItems: 'center' },
-  statRule: { width: 1, alignSelf: 'stretch' },
   shortcuts: { flexDirection: 'row', justifyContent: 'space-between' },
   shortcut: { flex: 1, alignItems: 'center', gap: 6, minHeight: MIN_TOUCH },
   shortcutIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
