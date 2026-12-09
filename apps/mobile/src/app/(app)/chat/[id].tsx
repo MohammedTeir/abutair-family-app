@@ -380,7 +380,7 @@ export default function ChatScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel={newer > 0 ? `الانتقال إلى آخر الرسائل، ${newer} جديدة` : 'الانتقال إلى آخر الرسائل'} onPress={() => { listRef.current?.scrollToOffset({ offset: 0, animated: true }); setAnchor(null); }}
             style={[styles.toBottom, { backgroundColor: c.surface, borderColor: c.hairline }]} testID="chat-to-bottom">
             <Icon name="down" size={22} color={c.text} />
-            {newer > 0 ? <View style={[styles.newBadge, { backgroundColor: sk.accent }]}><Text variant="caption" style={{ color: sk.onAccent, fontFamily: font.medium }}>{newer > 99 ? '99+' : newer}</Text></View> : null}
+            {newer > 0 ? <View style={[styles.newBadge, { backgroundColor: sk.accent }]}><Text variant="caption" style={{ color: sk.onAccent, fontFamily: font.medium }}>{newer > 99 ? '\u206699+\u2069' : newer}</Text></View> : null}
           </Pressable>
         ) : null}
       </View>

@@ -41,7 +41,7 @@ export default function Home() {
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: space.sm }}>
         <Pressable accessibilityRole="button" accessibilityLabel={unread ? `الإشعارات، ${unread} جديد` : 'الإشعارات'} testID="home-inbox" onPress={() => router.push('/notifications')} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="bell" color={c.text} />
-          {unread ? <View style={[styles.dot, { backgroundColor: c.accent, borderColor: c.bg }]}><Text variant="caption" style={{ color: c.bg, fontSize: 10, lineHeight: 14 }}>{unread > 9 ? '9+' : unread}</Text></View> : null}
+          {unread ? <View style={[styles.dot, { backgroundColor: c.accent, borderColor: c.bg }]}><Text variant="caption" style={{ color: c.bg, fontSize: 10, lineHeight: 14 }}>{unread > 9 ? '\u20669+\u2069' : unread}</Text></View> : null}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="الحساب والإعدادات" testID="home-avatar" onPress={() => router.push('/account')} hitSlop={8} style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
           <Avatar name={me?.fullName ?? 'أ ط'} size={36} photoId={me?.photoId} />

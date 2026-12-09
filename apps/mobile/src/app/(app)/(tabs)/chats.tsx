@@ -51,7 +51,7 @@ function ChatRow({ item }: { item: Conversation }) {
         <View style={styles.line}>
           <Text color="muted" numberOfLines={1} style={{ flex: 1 }}>{last}</Text>
           {item.muted ? <Icon name="mute" size={16} color={c.muted} /> : null}
-          {item.unread ? <View style={[styles.badge, { backgroundColor: c.primary }]}><Text variant="caption" style={{ color: c.onPrimary, fontFamily: font.medium }}>{item.unread > 99 ? '99+' : item.unread}</Text></View> : null}
+          {item.unread ? <View style={[styles.badge, { backgroundColor: c.primary }]}><Text variant="caption" style={{ color: c.onPrimary, fontFamily: font.medium }}>{item.unread > 99 ? '\u206699+\u2069' : item.unread}</Text></View> : null}
         </View>
       </View>
     </Pressable>

@@ -21,7 +21,7 @@ export default function TabsLayout() {
       tabBarLabelStyle: { fontFamily: font.medium, fontSize: 12 }, tabBarAllowFontScaling: false, sceneStyle: { backgroundColor: c.bg },
     }}>
       <Tabs.Screen name="index" options={{ title: 'الرئيسية', headerTitle: 'عائلة أبو طير', tabBarIcon: tab('home'), tabBarAccessibilityLabel: 'الرئيسية' }} />
-      <Tabs.Screen name="chats" options={{ title: 'المحادثات', tabBarIcon: tab('chats'), tabBarBadge: unread ? (unread > 99 ? '99+' : unread) : undefined, tabBarBadgeStyle: { backgroundColor: c.accent, fontFamily: font.medium }, tabBarAccessibilityLabel: unread ? `المحادثات، ${unread} غير مقروءة` : 'المحادثات' }} />
+      <Tabs.Screen name="chats" options={{ title: 'المحادثات', tabBarIcon: tab('chats'), tabBarBadge: unread ? (unread > 99 ? '\u206699+\u2069' : unread) : undefined, tabBarBadgeStyle: { backgroundColor: c.accent, fontFamily: font.medium }, tabBarAccessibilityLabel: unread ? `المحادثات، ${unread} غير مقروءة` : 'المحادثات' }} />
       <Tabs.Screen name="family" options={{ title: 'العائلة', tabBarIcon: tab('family') }} />
       <Tabs.Screen name="household" options={{ title: 'أسرتي', tabBarIcon: tab('household') }} />
       <Tabs.Screen name="admin" options={{ title: 'الإدارة', headerTitle: 'لوحة الحصر', tabBarIcon: tab('census'), href: isAdmin ? undefined : null }} />
