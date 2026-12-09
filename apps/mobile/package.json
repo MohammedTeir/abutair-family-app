@@ -1,6 +1,6 @@
 {
   "name": "@abutair/mobile",
-  "version": "2.5.4",
+  "version": "2.5.14",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-sans-arabic": "^0.4.2",
