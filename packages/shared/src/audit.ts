@@ -6,7 +6,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'join.request': 'طلب انضمام', 'join.approve': 'قبول طلب انضمام', 'join.reject': 'رفض طلب انضمام', 'join.auto_reject': 'إغلاق طلب انضمام مكرر لنفس الرقم', 'join.invite': 'انضمام برمز دعوة', 'invite.create': 'إنشاء رمز دعوة',
   'device_grant.issue': 'السماح بدخول جهاز جديد', 'device_grant.use': 'دخول بإذن من المندوب أو اللجنة', 'question_login.use': 'دخول بالأسئلة', 'question_login.fail': 'محاولة دخول بالأسئلة فشلت',
   // registry
-  'person.create': 'إضافة فرد', 'person.update': 'تعديل بيانات فرد', 'person.link_parent': 'ربط فرد بوالده أو والدته', 'person.unlink_parent': 'إلغاء ربط فرد بوالده أو والدته', 'national_id.read': 'عرض رقم هوية',
+  'person.create': 'إضافة فرد', 'person.update': 'تعديل بيانات فرد', 'person.gender': 'تصحيح جنس فرد', 'person.link_parent': 'ربط فرد بوالده أو والدته', 'person.unlink_parent': 'إلغاء ربط فرد بوالده أو والدته', 'national_id.read': 'عرض رقم هوية',
   'household.create': 'إضافة أسرة', 'household.view': 'عرض تفاصيل أسرة', 'household.move': 'نقل أسرة إلى فرع آخر', 'household.split': 'فصل أسرة مستقلة', 'household.file': 'طباعة ملف أسرة',
   'marriage.create': 'تسجيل زواج', 'marriage.update': 'تعديل حالة زواج',
   'branch.create': 'إضافة فرع', 'branch.rename': 'تغيير اسم فرع', 'branch.archive': 'أرشفة فرع', 'branch.restore': 'إعادة فرع من الأرشيف',

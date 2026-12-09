@@ -474,8 +474,27 @@ export const admin = new Hono<AppEnv>()
     const ach = achievementSets(input as Record<string, unknown>); sets.push(...ach.cols); vals.push(...ach.vals);
     if (input.nationalId !== undefined) { sets.push('national_id_enc = ?'); vals.push(input.nationalId ? await encryptField(input.nationalId, c.env.ID_ENC_KEY) : null); }
     if (!sets.length) return c.json({ ok: true });
+    // D82: correcting a person's gender (imported files where a widow's family was saved as a man's). Parent links move with it:
+    // as a man he was his children's father, as a woman she is their mother. Refused where the record would contradict itself.
+    const genderFix: ReturnType<typeof stmt>[] = [];
+    if (input.gender) {
+      const cur = await first<{ gender: 'm' | 'f'; photo_id: string | null }>(c.env, 'SELECT gender, photo_id FROM persons WHERE id = ?', id);
+      if (!cur) throw notFound('الشخص غير موجود');
+      if (cur.gender !== input.gender) {
+        if (await first(c.env, 'SELECT 1 FROM marriages WHERE husband_id = ? OR wife_id = ?', id, id)) throw new ApiError(409, 'gender_has_marriage', 'له زواج مسجل. لا يمكن تصحيح الجنس قبل تصحيح الزواج');
+        if (input.gender === 'f' && cur.photo_id) throw new ApiError(409, 'gender_has_photo', 'له صورة، والصور للرجال فقط. أزل الصورة أولًا');
+        const toMother = input.gender === 'f';
+        const kids = await all<{ id: string; other: string | null }>(c.env, toMother ? 'SELECT id, mother_id AS other FROM persons WHERE father_id = ?' : 'SELECT id, father_id AS other FROM persons WHERE mother_id = ?', id);
+        if (kids.some((k) => k.other && k.other !== id)) throw new ApiError(409, 'gender_child_linked', toMother ? 'أحد أبنائه مربوط بأم أخرى. صحّح ربطه أولًا' : 'أحد أبنائها مربوط بأب آخر. صحّح ربطه أولًا');
+        if (!toMother && await first(c.env, 'SELECT 1 FROM houses WHERE mother_person_id = ?', id)) throw new ApiError(409, 'gender_house_mother', 'هي أم لبيت في أسرة. لا يمكن تصحيح الجنس');
+        genderFix.push(
+          stmt(c.env, toMother ? 'UPDATE persons SET mother_id = ?, father_id = NULL, updated_at = ? WHERE father_id = ?' : 'UPDATE persons SET father_id = ?, mother_id = NULL, updated_at = ? WHERE mother_id = ?', id, nowIso(), id),
+          auditStmt(c.env, a.userId, 'person.gender', 'person', id, { from: cur.gender, to: input.gender, children: kids.length }),
+        );
+      }
+    }
     sets.push('updated_at = ?'); vals.push(nowIso());
-    const batch = [stmt(c.env, `UPDATE persons SET ${sets.join(', ')} WHERE id = ?`, ...vals, id), auditStmt(c.env, a.userId, 'person.update', 'person', id, { fields: Object.keys(input).filter((k) => k !== 'nationalId') })];
+    const batch = [stmt(c.env, `UPDATE persons SET ${sets.join(', ')} WHERE id = ?`, ...vals, id), ...genderFix, auditStmt(c.env, a.userId, 'person.update', 'person', id, { fields: Object.keys(input).filter((k) => k !== 'nationalId') })];
     if (input.vitalStatus && input.vitalStatus !== 'alive') batch.push(stmt(c.env, `UPDATE marriages SET status = 'widowed', end_date = COALESCE(?, end_date) WHERE husband_id = ? AND status = 'active'`, input.deathDate ?? null, id));
     await c.env.DB.batch(batch);
     if (branchId) await invalidateCensus(c.env, branchId);
