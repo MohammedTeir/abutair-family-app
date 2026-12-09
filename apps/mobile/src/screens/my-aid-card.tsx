@@ -26,7 +26,7 @@ export function MyAidCard({ isHead }: { isHead: boolean }) {
   const upcoming = campaigns.filter((x) => x.status === 'pending' && x.campaignStatus === 'open');
   return (
     <Card style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="parcel" color={c.primary} /><Text variant="heading" accessibilityRole="header">المساعدات</Text></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="parcel" color={c.primary} size={20} /><Text variant="label" accessibilityRole="header" style={{ flex: 1 }}>المساعدات</Text>{isHead ? <Button variant="text" compact label="طلب مساعدة" onPress={() => router.push('/household/aid-request')} /> : null}</View>
       {upcoming.map((x) => <Text key={x.id}>موعد: {K[x.kind] ?? x.kind} · {x.title} · {formatDate(x.date)}{x.place ? ` · ${x.place}` : ''}</Text>)}
       {campaigns.filter((x) => !upcoming.includes(x)).slice(0, 5).map((x) => <Text key={x.id} variant="caption" color="muted">{x.title} · {formatDate(x.date)} · {RECIPIENT_STATUS_LABELS[x.status]}</Text>)}
       {!campaigns.length ? <Text color="muted">لا توزيعات مسجلة لأسرتكم بعد.</Text> : null}
@@ -39,7 +39,6 @@ export function MyAidCard({ isHead }: { isHead: boolean }) {
               <AidDocs requestId={r.id} docs={r.documents ?? []} editable={r.status === 'pending'} />
             </View>
           ))}
-          <Button variant="secondary" icon="aid" label="طلب مساعدة" onPress={() => router.push('/household/aid-request')} />
         </>
       ) : null}
     </Card>

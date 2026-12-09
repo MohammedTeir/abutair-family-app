@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { Children, type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, ScrollView } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Text } from './text';
@@ -38,8 +38,8 @@ export type BadgeKind = keyof typeof BADGE;
 export function Badge({ kind, text }: { kind: BadgeKind; text?: string }) {
   const { c } = useTheme(); const b = BADGE[kind];
   return (
-    <View style={[styles.badge, { borderColor: c[b.color] }]} accessible accessibilityLabel={text ?? b.label}>
-      <Icon name={b.icon} size={16} color={c[b.color]} />
+    <View style={[styles.badge, { backgroundColor: c[b.color] + '17' }]} accessible accessibilityLabel={text ?? b.label}>
+      <Icon name={b.icon} size={14} color={c[b.color]} />
       <Text variant="caption" style={{ color: c[b.color], fontFamily: 'IBMPlexSansArabic_500Medium' }}>{text ?? b.label}</Text>
     </View>
   );
@@ -175,6 +175,39 @@ export function Avatar({ name, size = 40, photoId }: { name: string; size?: numb
   }
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" numberOfLines={1} style={{ color: c.onPrimaryContainer }}>{initials}</Text></View>;
 }
+/** D80: rows that belong together in one card, divided by hairlines (household members, close family, protected data). */
+export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const items = Children.toArray(children).filter(Boolean);
+  return (
+    <View style={[styles.group, { backgroundColor: c.surface, borderColor: c.hairline }, style]}>
+      {items.map((child, i) => <View key={i} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hairline } : undefined}>{child}</View>)}
+    </View>
+  );
+}
+/** A small muted heading above a Group. */
+export function GroupTitle({ children }: { children: string }) {
+  return <Text variant="label" color="muted" accessibilityRole="header" style={styles.groupTitle}>{children}</Text>;
+}
+/** One row inside a Group: something at the start (picture or icon), title, subtitle, badges, and a chevron when it opens something. */
+export function GroupRow({ title, subtitle, onPress, icon, leading, badges, right, label, tone, testID, chevron = true }: { title: string; subtitle?: ReactNode; onPress?: () => void; icon?: IconName; leading?: ReactNode; badges?: ReactNode; right?: ReactNode; label?: string; tone?: 'primary'; testID?: string; chevron?: boolean }) {
+  const { c } = useTheme();
+  const col = tone ? c[tone] : undefined;
+  const body = (pressed: boolean) => (
+    <View style={[styles.groupRow, pressed && { backgroundColor: c.primaryContainer }]}>
+      {leading ?? (icon ? <Icon name={icon} size={22} color={col ?? c.muted} /> : null)}
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text variant="label" style={[{ fontSize: 15, lineHeight: 22 }, col ? { color: col } : null]} numberOfLines={2}>{title}</Text>
+        {typeof subtitle === 'string' ? <Text variant="caption" color="muted">{subtitle}</Text> : subtitle}
+        {badges ? <View style={styles.badges}>{badges}</View> : null}
+      </View>
+      {right}
+      {onPress && chevron ? <Icon name="back" size={18} color={col ?? c.muted} /> : null}
+    </View>
+  );
+  if (!onPress) return <View accessible accessibilityLabel={label ?? [title, typeof subtitle === 'string' ? subtitle : ''].filter(Boolean).join('، ')}>{body(false)}</View>;
+  return <Pressable accessibilityRole="button" testID={testID} accessibilityLabel={label ?? [title, typeof subtitle === 'string' ? subtitle : ''].filter(Boolean).join('، ')} onPress={onPress}>{({ pressed }) => body(pressed)}</Pressable>;
+}
 export function Notice({ icon = 'lock', text }: { icon?: IconName; text: string }) {
   const { c } = useTheme();
   return <View style={[styles.notice, { backgroundColor: c.primaryContainer }]}><Icon name={icon} size={18} color={c.onPrimaryContainer} /><Text variant="caption" style={{ color: c.onPrimaryContainer, flex: 1 }}>{text}</Text></View>;
@@ -182,7 +215,7 @@ export function Notice({ icon = 'lock', text }: { icon?: IconName; text: string 
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.card, borderWidth: 1, padding: space.md },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 2, alignSelf: 'flex-start' },
   chip: { minHeight: 40, borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: space.md, justifyContent: 'center' },
   chipRow: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
   state: { alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xxl, flexGrow: 1 },
@@ -195,5 +228,8 @@ const styles = StyleSheet.create({
   statIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   info: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: MIN_TOUCH, paddingVertical: space.sm },
   section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.lg, marginBottom: space.sm },
+  group: { borderRadius: radius.card, borderWidth: 1, overflow: 'hidden' },
+  groupTitle: { fontFamily: 'IBMPlexSansArabic_700Bold', marginTop: space.md, marginBottom: -space.xs },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: MIN_TOUCH + 8 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.input, padding: space.md },
 });

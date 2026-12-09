@@ -23,3 +23,14 @@ export const ltr = (s: string | null | undefined) => (s ? `⁦${s}⁩` : '');
  */
 export const onlySent = <T extends Record<string, unknown>>(parsed: T, input: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(parsed).filter(([k]) => k in input)) as Partial<T>;
+
+/** An Arabic count with the right noun form: 1 فرد، 2 فردان، 3–10 أفراد، 11+ فردًا. forms = [one, two, few, many]. */
+export function countAr(n: number, forms: [string, string, string, string]): string {
+  if (n === 1) return forms[0];
+  if (n === 2) return forms[1];
+  const r = n % 100;
+  return `${n} ${r >= 3 && r <= 10 ? forms[2] : forms[3]}`;
+}
+export const PEOPLE: [string, string, string, string] = ['فرد واحد', 'فردان', 'أفراد', 'فردًا'];
+export const HOUSES: [string, string, string, string] = ['بيت واحد', 'بيتان', 'بيوت', 'بيتًا'];
+export const YEARS: [string, string, string, string] = ['سنة واحدة', 'سنتان', 'سنوات', 'سنة'];

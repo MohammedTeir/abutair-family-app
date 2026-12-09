@@ -22,7 +22,8 @@ export function ProfileCard({ householdId, canEdit, canSetPriority }: { househol
   return (
     <Card style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Icon name="phone" color={c.primary} /><Text variant="heading" accessibilityRole="header">بيانات التواصل والبيت</Text>
+        <Icon name="phone" color={c.primary} size={20} /><Text variant="label" accessibilityRole="header" style={{ flex: 1 }}>بيانات التواصل والبيت</Text>
+        {canEdit ? <Button variant="text" compact label={empty ? 'إضافة' : 'تعديل'} onPress={() => router.push({ pathname: '/household/profile', params: { id: householdId } })} /> : null}
       </View>
       {p.needsReview ? <Notice icon="alert" text="بيانات منقولة من النظام القديم، تحتاج تأكيدًا من المندوب." /> : null}
       {empty ? <Text color="muted">{canEdit ? 'لم تُسجَّل بعد. أضف رقم تواصل ليصل إليكم المندوب.' : 'لم تُسجَّل بعد.'}</Text> : (
@@ -34,14 +35,12 @@ export function ProfileCard({ householdId, canEdit, canSetPriority }: { househol
           {p.warDamage ? <Text>البيت: {WAR_DAMAGE_LABELS[p.warDamage]}</Text> : null}
         </>
       )}
-      {canEdit ? <Button variant="secondary" icon="edit" label={empty ? 'إضافة البيانات' : 'تعديل البيانات'} onPress={() => router.push({ pathname: '/household/profile', params: { id: householdId } })} /> : null}
       {ad ? (
         <View style={{ gap: space.xs, borderTopWidth: 1, borderTopColor: c.hairline, paddingTop: space.sm, marginTop: space.xs }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="flag" color={c.accent} size={20} /><Text variant="label">للمشرفين فقط</Text></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}><Icon name="flag" color={c.accent} size={20} /><Text variant="label" style={{ flex: 1 }}>للمشرفين فقط</Text>{canSetPriority ? <Button variant="text" compact label="الأولوية والملاحظات" onPress={() => router.push({ pathname: '/admin/priority', params: { id: householdId } })} /> : null}</View>
           <Text>{ad.priority ? PRIORITY_LABELS[ad.priority] : 'لم تُحدَّد الأولوية'}</Text>
           <Text variant="caption" color="muted">{`الأولوية المقترحة ${ad.suggested.priority}. ${ad.suggested.reasons.length ? `الأسباب: ${ad.suggested.reasons.join('، ')}.` : 'لا عوامل مسجلة.'}`}</Text>
           {ad.adminNotes ? <Text variant="caption">ملاحظات: {ad.adminNotes}</Text> : null}
-          {canSetPriority ? <Button variant="secondary" icon="flag" label="الأولوية والملاحظات" onPress={() => router.push({ pathname: '/admin/priority', params: { id: householdId } })} /> : null}
         </View>
       ) : null}
     </Card>
