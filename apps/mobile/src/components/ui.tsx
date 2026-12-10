@@ -1,4 +1,4 @@
-import { Children, type ReactNode, useEffect, useState } from 'react';
+import { Children, type ReactNode, useEffect } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, ScrollView } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Text } from './text';
@@ -8,8 +8,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { MIN_TOUCH, radius, space } from '@/theme';
 import { Image } from 'expo-image';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { isRTL } from '@/lib/rtl';
 import { useSession } from '@/lib/session';
 import { usePrefs } from '@/lib/prefs';
 import { mediaUrl } from '@/lib/media';
@@ -54,21 +52,10 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
     </Pressable>
   );
 }
-/** A row of chips that scrolls sideways. When it is wider than the screen, its far edge fades so it reads as more to see, not cut off. */
+/** A row of chips that scrolls sideways. */
 export function ChipRow({ children }: { children: ReactNode }) {
-  const { c } = useTheme(); const [box, setBox] = useState(0); const [content, setContent] = useState(0);
-  const more = content > box + 4;
-  const edge = isRTL() ? { left: 0 } : { right: 0 };
   return (
-    <View onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chipRow} onContentSizeChange={(w) => setContent(w)}>{children}</ScrollView>
-      {more ? (
-        <Svg pointerEvents="none" width={36} height="100%" style={[{ position: 'absolute', top: 0, bottom: 0 }, edge]}>
-          <Defs><LinearGradient id="chipfade" x1={isRTL() ? '0' : '1'} y1="0" x2={isRTL() ? '1' : '0'} y2="0"><Stop offset="0" stopColor={c.bg} stopOpacity="1" /><Stop offset="1" stopColor={c.bg} stopOpacity="0" /></LinearGradient></Defs>
-          <Rect x="0" y="0" width="36" height="100%" fill="url(#chipfade)" />
-        </Svg>
-      ) : null}
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chipRow}>{children}</ScrollView>
   );
 }
 
